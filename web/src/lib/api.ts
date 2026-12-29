@@ -26,6 +26,15 @@ export interface Coupler {
   active: boolean
 }
 
+export interface Enclosure {
+  id: string
+  label: string
+  name: string
+  position: number
+  channels: number[]
+  input: string | null
+}
+
 export interface Tremulant {
   id: string
   name: string
@@ -120,6 +129,7 @@ export type LearnTarget =
   | { target: 'tremulant'; tremulant_id: string; is_enable: boolean }
   | { target: 'preset'; preset_slot: number }
   | { target: 'keyboard'; channel: number }
+  | { target: 'enclosure'; enclosure_id: string }
 
 const request = async <T>(method: string, path: string, body?: unknown) => {
   const response = await fetch(path, {
@@ -157,6 +167,9 @@ export const api = {
   savePreset: (slot: number, name: string) => post(`/presets/${slot}/save`, { name }),
   couplers: () => get<Coupler[]>('/couplers'),
   setCoupler: (id: string, active: boolean) => post(`/couplers/${encodeURIComponent(id)}`, { active }),
+  enclosures: () => get<Enclosure[]>('/enclosures'),
+  setEnclosure: (id: string, position: number) => post(`/enclosures/${encodeURIComponent(id)}`, { position }),
+  clearEnclosureBinding: (id: string) => remove(`/midi-bindings/enclosure/${encodeURIComponent(id)}`),
   tremulants: () => get<Tremulant[]>('/tremulants'),
   setTremulant: (id: string, active: boolean) => post(`/tremulants/${encodeURIComponent(id)}`, { active }),
   keyboards: () => get<Keyboard[]>('/keyboards'),

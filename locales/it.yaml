@@ -39,6 +39,7 @@ gui:
   coupler_unison_off: "Unisono escluso"
   coupler_bass: "basso"
   coupler_melody: "melodia"
+  swell_pedal: "Pedale d'espressione"
   tremulants_heading: "Tremolanti"
   no_tremulants: "Nessun tremolante trovato."
 
@@ -486,5 +487,6 @@ web:
 keyboards:
   title: "Tastiere"
   hint: "Scegli una tastiera dell'organo, poi premi un tasto su quella che deve suonarla."
+  pedal_hint: "Per un pedale d'espressione, sceglilo e muovi quello reale."
   none: "Questo organo non elenca le sue tastiere."
   not_assigned: "Non assegnata"

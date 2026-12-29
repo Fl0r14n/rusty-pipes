@@ -39,6 +39,7 @@ gui:
   coupler_unison_off: "Unison fra"
   coupler_bass: "bas"
   coupler_melody: "melodi"
+  swell_pedal: "Svellepedal"
   tremulants_heading: "Tremulanter"
   no_tremulants: "Ingen tremulanter fundet."
 
@@ -486,5 +487,6 @@ web:
 keyboards:
   title: "Klaviaturer"
   hint: "Vælg et af orglets klaviaturer, og tryk derefter på en tangent på det, der skal spille det."
+  pedal_hint: "Vælg en svellepedal, og bevæg derefter den rigtige."
   none: "Dette orgel angiver ikke sine klaviaturer."
   not_assigned: "Ikke tildelt"

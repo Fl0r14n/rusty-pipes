@@ -1,7 +1,9 @@
 use actix_web::dev::ServerHandle;
 use actix_web::{App, HttpRequest, HttpResponse, HttpServer, Responder, web};
+use anyhow::Context;
 use futures_util::StreamExt;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Sender};
@@ -13,7 +15,9 @@ use utoipa::{OpenApi, ToSchema};
 use utoipa_swagger_ui::SwaggerUi;
 
 use crate::app::{AppMessage, LoadingState, MainLoopAction, WsMessage};
-use crate::app_state::{AppState, WebLearnSession, WebLearnTarget};
+use crate::app_state::{
+    AppState, ConsolePart, WebLearnSession, WebLearnTarget, describe_pedal_input,
+};
 use crate::audio::get_supported_sample_rates;
 use crate::config::{
     self, ConfigShared, MidiDeviceConfig, MidiEventSpec, MidiMappingMode, OrganProfile,
@@ -91,7 +95,7 @@ pub struct PresetSlotResponse {
 
 #[derive(Deserialize, ToSchema)]
 pub struct MidiLearnStartRequest {
-    /// "stop", "tremulant", "preset", or "keyboard"
+    /// "stop", "tremulant", "preset", "keyboard", or "enclosure"
     target: String,
     /// Required for "stop"
     stop_index: Option<usize>,
@@ -104,6 +108,8 @@ pub struct MidiLearnStartRequest {
     tremulant_id: Option<String>,
     /// Required for "preset": 1-based slot id
     preset_slot: Option<usize>,
+    /// Required for "enclosure"
+    enclosure_id: Option<String>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -203,6 +209,57 @@ pub struct CouplerResponse {
     channel: u8,
     keyboard: String,
     active: bool,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct EnclosureResponse {
+    id: String,
+    /// Named after its keyboards if possible, e.g. "Swell pedal: Swell"
+    label: String,
+    /// Name in the organ definition
+    name: String,
+    /// 0 is closed, 127 open
+    position: u8,
+    /// Virtual channels (0-15) of the keyboards that have stops behind it
+    channels: BTreeSet<u8>,
+    /// MIDI device, channel and controller that move it. Unset if none is assigned.
+    input: Option<String>,
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct EnclosureUpdateRequest {
+    /// 0 is closed, 127 open
+    position: u8,
+}
+
+/// What clients can send over the WebSocket, for everything that changes while
+/// the organ is played. Each does the same as its REST endpoint. There is no
+/// answer besides the message about the change, or `CommandFailed`.
+#[derive(Deserialize, Debug)]
+#[serde(tag = "type")]
+enum WsCommand {
+    SetStop {
+        index: usize,
+        active: bool,
+        /// Without it, the stop is switched for its own keyboard
+        channel: Option<u8>,
+    },
+    SetCoupler {
+        id: String,
+        active: bool,
+    },
+    SetTremulant {
+        id: String,
+        active: bool,
+    },
+    SetEnclosure {
+        id: String,
+        position: u8,
+    },
+    LoadPreset {
+        slot: usize,
+    },
+    Panic,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -330,6 +387,9 @@ macro_rules! require_config {
         set_reverb_mix,
         get_couplers,
         set_coupler,
+        get_enclosures,
+        set_enclosure,
+        clear_enclosure_binding,
         get_tremulants,
         set_tremulant,
         midi_learn_start,
@@ -356,6 +416,8 @@ macro_rules! require_config {
             ReverbEntry,
             AudioSettingsResponse,
             CouplerResponse,
+            EnclosureResponse,
+            EnclosureUpdateRequest,
             TremulantResponse,
             TremulantSetRequest,
             MidiLearnStartRequest,
@@ -910,6 +972,55 @@ async fn set_coupler(
     }
 }
 
+/// Lists the swell pedals with their positions.
+#[utoipa::path(
+    get, path = "/enclosures", tag = "Stops",
+    responses((status = 200, body = Vec<EnclosureResponse>))
+)]
+async fn get_enclosures(data: web::Data<ApiData>) -> impl Responder {
+    let play = require_play!(data);
+    let state = play.app_state.lock().unwrap();
+    let organ = &state.organ;
+    let pedals = &state.midi_control_map.swell_pedals;
+    let enclosures: Vec<EnclosureResponse> = organ
+        .enclosures
+        .iter()
+        .enumerate()
+        .map(|(index, enclosure)| EnclosureResponse {
+            id: enclosure.id_str.clone(),
+            label: organ.enclosure_label(index),
+            name: enclosure.name.clone(),
+            position: state.enclosure_positions[index],
+            channels: organ.list_enclosure_channels(index),
+            input: pedals.get(&enclosure.id_str).map(describe_pedal_input),
+        })
+        .collect();
+    HttpResponse::Ok().json(enclosures)
+}
+
+/// Moves a swell pedal.
+#[utoipa::path(
+    post, path = "/enclosures/{enclosure_id}", tag = "Stops",
+    request_body = EnclosureUpdateRequest,
+    params(("enclosure_id" = String, Path, description = "Enclosure ID")),
+    responses((status = 200), (status = 404))
+)]
+async fn set_enclosure(
+    path: web::Path<String>,
+    body: web::Json<EnclosureUpdateRequest>,
+    data: web::Data<ApiData>,
+) -> impl Responder {
+    let play = require_play!(data);
+    let mut state = play.app_state.lock().unwrap();
+    let Some(index) = state.organ.find_enclosure(&path) else {
+        return HttpResponse::NotFound().body("Enclosure not found");
+    };
+    match state.set_enclosure_position(index, body.position, &play.audio_tx) {
+        Ok(()) => HttpResponse::Ok().json(serde_json::json!({"status": "success"})),
+        Err(e) => HttpResponse::InternalServerError().body(e.to_string()),
+    }
+}
+
 /// Get list of Tremulants and their status.
 #[utoipa::path(
     get, path = "/tremulants", tag = "Tremulants",
@@ -1091,7 +1202,17 @@ async fn midi_learn_start(
                 Some(keyboard) => keyboard,
                 None => return HttpResponse::NotFound().body("Keyboard not found"),
             };
-            (WebLearnTarget::Keyboard { channel }, name)
+            let part = ConsolePart::Keyboard(channel);
+            (WebLearnTarget::ConsolePart(part), name)
+        }
+        "enclosure" => {
+            let id = body.enclosure_id.as_deref().unwrap_or_default();
+            let Some(index) = state.organ.find_enclosure(id) else {
+                return HttpResponse::NotFound().body("Enclosure not found");
+            };
+            let part = ConsolePart::SwellPedal(index);
+            let label = state.organ.enclosure_label(index);
+            (WebLearnTarget::ConsolePart(part), label)
         }
         other => {
             return HttpResponse::BadRequest()
@@ -1145,9 +1266,8 @@ fn tick_learn_session(state: &mut AppState) -> Option<MidiLearnStatusResponse> {
         });
     }
 
-    if let WebLearnTarget::Keyboard { channel } = session.target {
-        let input = state.assign_pressed_keyboard(channel, session.started_at)?;
-        let description = format!("{} (Ch {})", input.device, input.channel + 1);
+    if let WebLearnTarget::ConsolePart(part) = session.target {
+        let description = state.assign_played_part(part, session.started_at)?;
         state.web_learn_session = None;
         return Some(MidiLearnStatusResponse {
             state: "captured".into(),
@@ -1183,7 +1303,7 @@ fn tick_learn_session(state: &mut AppState) -> Option<MidiLearnStatusResponse> {
             state.midi_control_map.learn_preset(*slot_index, event);
         }
         // Handled above, it needs the device instead of the event
-        WebLearnTarget::Keyboard { .. } => {}
+        WebLearnTarget::ConsolePart(_) => {}
     }
     let _ = state.midi_control_map.save(&organ_id);
     state.add_midi_log(format!(
@@ -1349,7 +1469,27 @@ async fn clear_keyboard_binding(path: web::Path<u8>, data: web::Data<ApiData>) -
     if channel > 15 {
         return HttpResponse::BadRequest().body("Channel ID > 15");
     }
-    play.app_state.lock().unwrap().clear_keyboard(channel);
+    let mut state = play.app_state.lock().unwrap();
+    state.clear_console_part(ConsolePart::Keyboard(channel));
+    HttpResponse::Ok().json(serde_json::json!({"status": "cleared"}))
+}
+
+/// Removes the pedal assigned to an enclosure. Idempotent.
+#[utoipa::path(
+    delete, path = "/midi-bindings/enclosure/{enclosure_id}", tag = "MIDI Learn",
+    params(("enclosure_id" = String, Path, description = "Enclosure ID")),
+    responses((status = 200), (status = 404))
+)]
+async fn clear_enclosure_binding(
+    path: web::Path<String>,
+    data: web::Data<ApiData>,
+) -> impl Responder {
+    let play = require_play!(data);
+    let mut state = play.app_state.lock().unwrap();
+    let Some(index) = state.organ.find_enclosure(&path) else {
+        return HttpResponse::NotFound().body("Enclosure not found");
+    };
+    state.clear_console_part(ConsolePart::SwellPedal(index));
     HttpResponse::Ok().json(serde_json::json!({"status": "cleared"}))
 }
 
@@ -2063,8 +2203,54 @@ async fn config_remove_organ(
 
 // --- WebSocket ---
 
+fn run_command(data: &web::Data<ApiData>, text: &str) -> anyhow::Result<()> {
+    let command = serde_json::from_str(text)?;
+    let play = get_play(data).context("No organ is loaded")?;
+    let mut state = play.app_state.lock().unwrap();
+    let tx = &play.audio_tx;
+    match command {
+        WsCommand::SetStop {
+            index,
+            active,
+            channel,
+        } => {
+            anyhow::ensure!(index < state.organ.stops.len(), "Stop not found");
+            match channel {
+                Some(channel) => {
+                    anyhow::ensure!(channel < 16, "Channel ID > 15");
+                    state.set_stop_channel_state(index, channel, active, tx)
+                }
+                None => state.set_stop_active(index, active, tx),
+            }
+        }
+        WsCommand::SetCoupler { id, active } => {
+            let is_known = state.set_coupler_active(&id, active, tx)?;
+            anyhow::ensure!(is_known, "Coupler not found");
+            Ok(())
+        }
+        WsCommand::SetTremulant { id, active } => {
+            let is_known = state.organ.tremulants.contains_key(&id);
+            anyhow::ensure!(is_known, "Tremulant not found");
+            state.set_tremulant_active(id, active, tx);
+            Ok(())
+        }
+        WsCommand::SetEnclosure { id, position } => {
+            let index = state.organ.find_enclosure(&id);
+            state.set_enclosure_position(index.context("Enclosure not found")?, position, tx)
+        }
+        WsCommand::LoadPreset { slot } => {
+            let slot = slot.checked_sub(1).filter(|&slot| slot < 12);
+            let slot = slot.context("Invalid slot")?;
+            anyhow::ensure!(state.presets[slot].is_some(), "Preset empty");
+            state.recall_preset(slot, tx)
+        }
+        WsCommand::Panic => state.stop_all_notes(tx),
+    }
+}
+
 /// WebSocket endpoint that streams state-change hints to the connected
 /// client. Each broadcast message is forwarded as a single JSON text frame.
+/// Clients can send a `WsCommand` as a JSON text frame.
 async fn ws_handler(
     req: HttpRequest,
     stream: web::Payload,
@@ -2115,6 +2301,17 @@ async fn ws_handler(
                     Some(Ok(actix_ws::Message::Close(reason))) => {
                         let _ = session.close(reason).await;
                         break;
+                    }
+                    Some(Ok(actix_ws::Message::Text(text))) => {
+                        if let Err(e) = run_command(&data, &text) {
+                            log::warn!("WebSocket command failed: {:#}", e);
+                            let failed = WsMessage::CommandFailed { reason: format!("{:#}", e) };
+                            if let Ok(json) = serde_json::to_string(&failed) {
+                                if session.text(json).await.is_err() {
+                                    break;
+                                }
+                            }
+                        }
                     }
                     Some(Err(_)) | None => break,
                     _ => {}
@@ -2310,6 +2507,12 @@ pub fn start_api_server(
                 .route("/record/midi", web::post().to(start_stop_midi_recording))
                 .route("/record/audio", web::post().to(start_stop_audio_recording))
                 // Tremulants
+                .route("/enclosures", web::get().to(get_enclosures))
+                .route("/enclosures/{enclosure_id}", web::post().to(set_enclosure))
+                .route(
+                    "/midi-bindings/enclosure/{enclosure_id}",
+                    web::delete().to(clear_enclosure_binding),
+                )
                 .route("/couplers", web::get().to(get_couplers))
                 .route("/couplers/{coupler_id}", web::post().to(set_coupler))
                 .route("/tremulants", web::get().to(get_tremulants))

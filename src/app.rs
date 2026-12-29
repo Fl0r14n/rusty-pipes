@@ -18,6 +18,14 @@ pub enum WsMessage {
     CouplersChanged {
         active: BTreeSet<String>, // IDs of the couplers that are on
     },
+    EnclosureChanged {
+        id: String,
+        position: u8, // 0 is closed, 127 open
+    },
+    /// Only sent to the client whose command failed
+    CommandFailed {
+        reason: String,
+    },
     PresetsChanged,
     TremulantsChanged,
     KeyboardsChanged,
@@ -75,6 +83,8 @@ pub enum AppMessage {
     SetPolyphony(usize),
     /// Activate or Deactivate a specific Tremulant (ID, Active)
     SetTremulantActive(String, bool),
+    /// Volume of the ranks behind a swell pedal (index of the enclosure, volume)
+    SetEnclosureVolume(usize, f32),
     StartAudioRecording,
     StopAudioRecording,
     StartMidiRecording,
@@ -117,6 +127,8 @@ pub enum TuiMessage {
     MidiProgress(f32, u32, u32),
     MidiSeekChannel(Sender<i32>),
     MidiSysEx(Vec<u8>),
+    /// An assigned swell pedal was moved. (index of the enclosure, position)
+    MidiEnclosure(usize, u8),
     ForceClose,
 }
 

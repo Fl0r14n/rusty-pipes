@@ -39,6 +39,7 @@ gui:
   coupler_unison_off: "Unisson coupé"
   coupler_bass: "basse"
   coupler_melody: "mélodie"
+  swell_pedal: "Pédale d'expression"
   tremulants_heading: "Trémolos"
   no_tremulants: "Aucun trémolo trouvé."
 
@@ -486,5 +487,6 @@ web:
 keyboards:
   title: "Claviers"
   hint: "Choisissez un clavier de l'orgue, puis appuyez sur une touche de celui qui doit le jouer."
+  pedal_hint: "Pour une pédale d'expression, choisissez-la puis bougez la vraie."
   none: "Cet orgue n'indique pas ses claviers."
   not_assigned: "Non attribué"

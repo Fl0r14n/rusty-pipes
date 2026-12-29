@@ -39,6 +39,7 @@ gui:
   coupler_unison_off: "Aonsan as"
   coupler_bass: "dord"
   coupler_melody: "fonn"
+  swell_pedal: "Troitheán borrtha"
   tremulants_heading: "Creatháin"
   no_tremulants: "Níor aimsíodh aon chreathán."
 
@@ -486,5 +487,6 @@ web:
 keyboards:
   title: "Méarchláir"
   hint: "Roghnaigh méarchlár de chuid an orgáin, ansin brúigh eochair ar an gceann a sheinnfidh é."
+  pedal_hint: "I gcás troitheáin bhorrtha, roghnaigh é agus bog an ceann fíor."
   none: "Ní liostaíonn an t-orgán seo a mhéarchláir."
   not_assigned: "Gan sannadh"

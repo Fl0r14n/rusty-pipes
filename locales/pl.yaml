@@ -39,6 +39,7 @@ gui:
   coupler_unison_off: "Unison wyłączony"
   coupler_bass: "bas"
   coupler_melody: "melodia"
+  swell_pedal: "Pedał ekspresji"
   tremulants_heading: "Tremulanty"
   no_tremulants: "Nie znaleziono tremulantów."
 
@@ -486,5 +487,6 @@ web:
 keyboards:
   title: "Klawiatury"
   hint: "Wybierz klawiaturę organów, a następnie naciśnij klawisz na tej, która ma na niej grać."
+  pedal_hint: "Aby przypisać pedał ekspresji, wybierz go i porusz prawdziwym."
   none: "Te organy nie podają swoich klawiatur."
   not_assigned: "Nieprzypisana"

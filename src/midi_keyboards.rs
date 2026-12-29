@@ -30,11 +30,24 @@ impl KeyboardInput {
 /// The assigned input of each keyboard, by the internal channel it plays.
 pub type KeyboardInputs = BTreeMap<u8, KeyboardInput>;
 
+/// Where the position of a real swell pedal comes from.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct PedalInput {
+    pub device: String,
+    pub channel: u8,
+    pub controller: u8,
+}
+
+/// The assigned input of each swell pedal, by the ID of its enclosure.
+pub type PedalInputs = BTreeMap<String, PedalInput>;
+
 /// Shared with the MIDI input callbacks, which look up every message here.
 #[derive(Default)]
 pub struct KeyboardRouter {
     inputs: KeyboardInputs,
     last_key: Option<(KeyboardInput, Instant)>,
+    pedals: Vec<(usize, PedalInput)>,
+    last_pedal: Option<(PedalInput, Instant)>,
 }
 
 pub type SharedKeyboardRouter = Arc<Mutex<KeyboardRouter>>;
@@ -42,6 +55,36 @@ pub type SharedKeyboardRouter = Arc<Mutex<KeyboardRouter>>;
 impl KeyboardRouter {
     pub fn set_inputs(&mut self, inputs: KeyboardInputs) {
         self.inputs = inputs;
+    }
+
+    /// Each pedal with the index of its enclosure.
+    pub fn set_pedals(&mut self, pedals: Vec<(usize, PedalInput)>) {
+        self.pedals = pedals;
+    }
+
+    /// Remembers the pedal and returns the index of the enclosure it is assigned to.
+    pub fn pedal_moved(&mut self, device: &str, channel: u8, controller: u8) -> Option<usize> {
+        // Bank and parameter numbers and channel modes aren't pedals
+        if matches!(controller, 0 | 6 | 32 | 38 | 98..=101 | 120..) {
+            return None;
+        }
+        let input = PedalInput {
+            device: stable_midi_name(device).to_string(),
+            channel,
+            controller,
+        };
+        let pedal = self.pedals.iter().find(|(_, pedal)| *pedal == input);
+        let index = pedal.map(|(index, _)| *index);
+        self.last_pedal = Some((input, Instant::now()));
+        index
+    }
+
+    /// Returns the pedal that was moved last, if that was after `since`.
+    pub fn get_pedal_moved_after(&self, since: Instant) -> Option<PedalInput> {
+        self.last_pedal
+            .as_ref()
+            .filter(|(_, time)| *time > since)
+            .map(|(input, _)| input.clone())
     }
 
     /// Returns the internal channel an input is assigned to. `device` is the
@@ -69,6 +112,28 @@ impl KeyboardRouter {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn finds_the_enclosure_of_a_pedal() {
+        let started = Instant::now();
+        let mut router = KeyboardRouter::default();
+        assert_eq!(router.pedal_moved("Piano", 0, 11), None);
+        let pedal = router.get_pedal_moved_after(started).unwrap();
+        router.set_pedals(vec![(1, pedal)]);
+        assert_eq!(router.pedal_moved("Piano", 0, 11), Some(1));
+        assert_eq!(router.pedal_moved("Piano", 0, 64), None);
+        assert_eq!(router.pedal_moved("Piano", 1, 11), None);
+        assert_eq!(router.pedal_moved("Organ", 0, 11), None);
+    }
+
+    #[test]
+    fn bank_changes_are_no_pedals() {
+        let started = Instant::now();
+        let mut router = KeyboardRouter::default();
+        router.pedal_moved("Piano", 0, 0);
+        router.pedal_moved("Piano", 0, 123);
+        assert_eq!(router.get_pedal_moved_after(started), None);
+    }
 
     #[test]
     fn tells_keyboards_apart_by_device_and_channel() {

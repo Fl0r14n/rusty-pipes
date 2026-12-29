@@ -4,7 +4,7 @@ use crate::{
     input::KeyboardLayout,
     midi,
     midi_control::{ControlAction, MidiControlMap},
-    midi_keyboards::{KeyboardInput, SharedKeyboardRouter},
+    midi_keyboards::{KeyboardInput, PedalInput, SharedKeyboardRouter},
     midi_recorder::MidiRecorder,
     organ::{Coupler, Organ, SwitchLogic},
     organ_couplers::{SoundingPipes, find_wanted_pipes},
@@ -15,6 +15,7 @@ use tokio::sync::broadcast;
 
 use anyhow::Result;
 use midir::{MidiInput, MidiInputConnection, MidiInputPort, MidiOutputConnection};
+use rust_i18n::t;
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeSet, HashMap, VecDeque},
@@ -108,6 +109,8 @@ pub struct AppState {
     /// IDs of the couplers that are on
     pub active_couplers: BTreeSet<String>,
     sounding_pipes: SoundingPipes,
+    /// Position of each swell pedal of the organ, 0 is closed and 127 open
+    pub enclosure_positions: Vec<u8>,
     /// Set of currently active tremulant IDs
     pub active_tremulants: BTreeSet<String>,
     pub is_recording_midi: bool,
@@ -176,9 +179,29 @@ pub enum WebLearnTarget {
     Preset {
         slot_index: usize,
     },
-    Keyboard {
-        channel: u8,
-    },
+    ConsolePart(ConsolePart),
+}
+
+/// A part of the organ's console that a real one can be assigned to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ConsolePart {
+    /// By internal channel
+    Keyboard(u8),
+    /// By index of the enclosure
+    SwellPedal(usize),
+}
+
+fn describe_input(device: &str, channel: u8) -> String {
+    format!(
+        "{}, {}",
+        device,
+        t!("midi_learn.channel_fmt", num = channel + 1)
+    )
+}
+
+pub fn describe_pedal_input(input: &PedalInput) -> String {
+    let input_name = describe_input(&input.device, input.channel);
+    format!("{}, CC {}", input_name, input.controller)
 }
 
 pub fn get_preset_file_path() -> PathBuf {
@@ -213,10 +236,7 @@ impl AppState {
         let presets = Self::load_presets(organ_id, &organ.name);
         let midi_control_map = MidiControlMap::load(organ_id, &organ.name);
         let keyboard_router = SharedKeyboardRouter::default();
-        keyboard_router
-            .lock()
-            .unwrap()
-            .set_inputs(midi_control_map.keyboards.clone());
+        let enclosure_positions = vec![127; organ.enclosures.len()];
         let organ_state_tx = start_organ_state_writer(OrganState::get_file_path(organ_id));
         let mut midi_log = VecDeque::with_capacity(MIDI_LOG_CAPACITY);
         // Initialize with empty lines
@@ -224,7 +244,7 @@ impl AppState {
             midi_log.push_back("".to_string());
         }
 
-        Ok(Self {
+        let state = Self {
             organ,
             stop_channels: HashMap::new(),
             midi_log,
@@ -246,6 +266,7 @@ impl AppState {
             selected_reverb_index: None,
             active_couplers: BTreeSet::new(),
             sounding_pipes: SoundingPipes::default(),
+            enclosure_positions,
             active_tremulants: BTreeSet::new(),
             is_recording_midi: false,
             is_recording_audio: false,
@@ -269,7 +290,9 @@ impl AppState {
             ws_broadcaster: None,
             organ_id: organ_id.to_string(),
             organ_state_tx,
-        })
+        };
+        state.update_router();
+        Ok(state)
     }
 
     /// Switches the stops, couplers and tremulants on that were on when this organ was last used.
@@ -286,6 +309,11 @@ impl AppState {
         }
         for id in &saved.couplers {
             self.set_coupler_active(id, true, audio_tx)?;
+        }
+        for (index, enclosure) in Arc::clone(&self.organ).enclosures.iter().enumerate() {
+            if let Some(&position) = saved.enclosures.get(&enclosure.id_str) {
+                self.set_enclosure_position(index, position, audio_tx)?;
+            }
         }
         for id in saved.tremulants {
             if self.organ.tremulants.contains_key(&id) {
@@ -314,6 +342,13 @@ impl AppState {
             stop_count: self.organ.stops.len(),
             stops,
             couplers: self.active_couplers.clone(),
+            enclosures: self
+                .organ
+                .enclosures
+                .iter()
+                .zip(&self.enclosure_positions)
+                .map(|(enclosure, &position)| (enclosure.id_str.clone(), position))
+                .collect(),
             tremulants: self.active_tremulants.clone(),
         });
     }
@@ -628,6 +663,9 @@ impl AppState {
                     }
                 }
             }
+            TuiMessage::MidiEnclosure(index, position) => {
+                self.set_enclosure_position(index, position, audio_tx)?;
+            }
             TuiMessage::MidiChannelNotesOff(channel) => {
                 // Handle channel-specific all notes off
                 self.channel_active_notes.remove(&channel);
@@ -680,11 +718,7 @@ impl AppState {
     }
 
     /// Assigns the real keyboard on which a key was pressed after `since`, if there is one.
-    pub fn assign_pressed_keyboard(
-        &mut self,
-        channel: u8,
-        since: Instant,
-    ) -> Option<KeyboardInput> {
+    fn assign_pressed_keyboard(&mut self, channel: u8, since: Instant) -> Option<KeyboardInput> {
         let input = self
             .keyboard_router
             .lock()
@@ -706,16 +740,72 @@ impl AppState {
         self.keyboards_changed();
     }
 
-    pub fn clear_keyboard(&mut self, channel: u8) {
-        self.midi_control_map.clear_keyboard(channel);
+    /// The parts of the console that a real one can be assigned to, with their name
+    /// and what is assigned.
+    pub fn list_console_parts(&self) -> Vec<(ConsolePart, String, Option<String>)> {
+        let keyboards = self
+            .get_keyboards()
+            .into_iter()
+            .map(|(channel, name, input)| {
+                let input = input.map(|i| describe_input(&i.device, i.channel));
+                (ConsolePart::Keyboard(channel), name, input)
+            });
+        let pedals = self.organ.enclosures.iter().enumerate().map(|(index, e)| {
+            let input = self.midi_control_map.swell_pedals.get(&e.id_str);
+            let input = input.map(describe_pedal_input);
+            let name = self.organ.enclosure_label(index);
+            (ConsolePart::SwellPedal(index), name, input)
+        });
+        keyboards.chain(pedals).collect()
+    }
+
+    /// Assigns the real keyboard or pedal that was played after `since`, if there is
+    /// one, and returns its description.
+    pub fn assign_played_part(&mut self, part: ConsolePart, since: Instant) -> Option<String> {
+        match part {
+            ConsolePart::Keyboard(channel) => self
+                .assign_pressed_keyboard(channel, since)
+                .map(|input| describe_input(&input.device, input.channel)),
+            ConsolePart::SwellPedal(index) => {
+                let router = self.keyboard_router.lock().unwrap();
+                let input = router.get_pedal_moved_after(since)?;
+                drop(router);
+                let id = self.organ.enclosures.get(index)?.id_str.clone();
+                let description = describe_pedal_input(&input);
+                let label = self.organ.enclosure_label(index);
+                self.add_midi_log(format!("{}: {}", label, description));
+                self.midi_control_map.learn_swell_pedal(id, input);
+                self.keyboards_changed();
+                Some(description)
+            }
+        }
+    }
+
+    pub fn clear_console_part(&mut self, part: ConsolePart) {
+        match part {
+            ConsolePart::Keyboard(channel) => self.midi_control_map.clear_keyboard(channel),
+            ConsolePart::SwellPedal(index) => {
+                if let Some(enclosure) = self.organ.enclosures.get(index) {
+                    self.midi_control_map.swell_pedals.remove(&enclosure.id_str);
+                }
+            }
+        }
         self.keyboards_changed();
     }
 
+    fn update_router(&self) {
+        let map = &self.midi_control_map;
+        let enclosures = self.organ.enclosures.iter().enumerate();
+        let pedals = enclosures
+            .filter_map(|(index, e)| Some((index, map.swell_pedals.get(&e.id_str)?.clone())))
+            .collect();
+        let mut router = self.keyboard_router.lock().unwrap();
+        router.set_inputs(map.keyboards.clone());
+        router.set_pedals(pedals);
+    }
+
     fn keyboards_changed(&mut self) {
-        self.keyboard_router
-            .lock()
-            .unwrap()
-            .set_inputs(self.midi_control_map.keyboards.clone());
+        self.update_router();
         if let Err(e) = self.midi_control_map.save(&self.organ_id) {
             log::error!("Failed to save the keyboards: {}", e);
         }
@@ -814,6 +904,31 @@ impl AppState {
         });
         self.save_organ_state();
         Ok(true)
+    }
+
+    /// Moves a swell pedal of the organ. 0 is closed and 127 open.
+    pub fn set_enclosure_position(
+        &mut self,
+        index: usize,
+        position: u8,
+        audio_tx: &Sender<AppMessage>,
+    ) -> Result<()> {
+        let position = position.min(127);
+        let Some(enclosure) = self.organ.enclosures.get(index) else {
+            return Ok(());
+        };
+        if self.enclosure_positions[index] == position {
+            return Ok(());
+        }
+        self.enclosure_positions[index] = position;
+        let volume = enclosure.volume_at(position);
+        audio_tx.send(AppMessage::SetEnclosureVolume(index, volume))?;
+        self.ws_broadcast(WsMessage::EnclosureChanged {
+            id: enclosure.id_str.clone(),
+            position,
+        });
+        self.save_organ_state();
+        Ok(())
     }
 
     pub fn set_stop_channel_state(

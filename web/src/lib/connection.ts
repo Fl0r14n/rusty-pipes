@@ -1,13 +1,15 @@
 import { useSyncExternalStore } from 'react'
-import { attempt, notify } from './actions'
+import { attempt, notify, notifyError } from './actions'
 import { api, type LearnTarget, type Mode } from './api'
 import { setTranslations, t } from './i18n'
-import { queryClient, setActiveChannels, setActiveCouplers } from './queries'
+import { queryClient, setActiveChannels, setActiveCouplers, setEnclosurePosition } from './queries'
 
 type ServerMessage =
   | { type: 'Refetch' }
   | { type: 'StopsChanged'; active_channels: Record<string, number[]> }
   | { type: 'CouplersChanged'; active: string[] }
+  | { type: 'EnclosureChanged'; id: string; position: number }
+  | { type: 'CommandFailed'; reason: string }
   | { type: 'PresetsChanged' }
   | { type: 'TremulantsChanged' }
   | { type: 'KeyboardsChanged' }
@@ -15,6 +17,11 @@ type ServerMessage =
   | { type: 'LoadingProgress'; percent: number; message: string }
   | { type: 'LoadingComplete' }
   | { type: 'MidiLearn'; state: string; event_description: string | null }
+
+type Command =
+  | { type: 'SetStop'; index: number; active: boolean; channel: number | null }
+  | { type: 'SetCoupler' | 'SetTremulant'; id: string; active: boolean }
+  | { type: 'SetEnclosure'; id: string; position: number }
 
 interface State {
   status: 'connecting' | 'connected' | 'reconnecting'
@@ -123,6 +130,13 @@ const handleMessage = (message: ServerMessage) => {
     case 'CouplersChanged':
       void setActiveCouplers(message.active)
       break
+    case 'EnclosureChanged':
+      setEnclosurePosition(message.id, message.position)
+      break
+    case 'CommandFailed':
+      notifyError('err_update_fmt', message.reason)
+      void refetchAll()
+      break
     case 'PresetsChanged':
       void refresh('presets')
       break
@@ -131,6 +145,7 @@ const handleMessage = (message: ServerMessage) => {
       break
     case 'KeyboardsChanged':
       void refresh('keyboards')
+      void refresh('enclosures')
       break
     case 'AudioChanged':
       void refresh('audio')
@@ -175,6 +190,13 @@ export const connect = () => {
     retryTimer = setTimeout(connect, retryDelay)
     retryDelay = Math.min(retryDelay * 2, MAX_DELAY_MS)
   }
+}
+
+/** Returns false if the command has to be sent over REST instead. */
+export const sendCommand = (command: Command) => {
+  if (socket?.readyState !== WebSocket.OPEN) return false
+  socket.send(JSON.stringify(command))
+  return true
 }
 
 export const reconnectNow = () => {

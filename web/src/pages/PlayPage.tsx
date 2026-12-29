@@ -4,7 +4,7 @@ import { attempt } from '../lib/actions'
 import { api } from '../lib/api'
 import { channelChoices } from '../lib/format'
 import { t } from '../lib/i18n'
-import { useCouplers, useOrgan, useStops } from '../lib/queries'
+import { useCouplers, useEnclosures, useOrgan, useStops } from '../lib/queries'
 import { SelectSetting } from '../molecules/SelectSetting'
 import { AddOrganButton } from '../organisms/AddOrganButton'
 import { AudioSection } from '../organisms/AudioSection'
@@ -25,6 +25,7 @@ export const PlayPage = ({ tab, onTabChange }: PlayPageProps) => {
   const { data: organ } = useOrgan()
   const { data: stops = [] } = useStops()
   const { data: couplers = [] } = useCouplers()
+  const { data: enclosures = [] } = useEnclosures()
   const [chosenChannel, setChannel] = useState<number | null>(null)
   const hasOwnKeyboards = stops.some(stop => stop.channel !== null)
   const channel = hasOwnKeyboards ? chosenChannel : (chosenChannel ?? 0)
@@ -60,7 +61,7 @@ export const PlayPage = ({ tab, onTabChange }: PlayPageProps) => {
     {
       id: 'keyboards',
       label: t('keyboards_title'),
-      hint: t('keyboards_hint'),
+      hint: enclosures.length > 0 ? `${t('keyboards_hint')} ${t('pedal_hint')}` : t('keyboards_hint'),
       content: <KeyboardsSection />
     },
     { id: 'audio', label: t('tab_audio'), content: <AudioSection /> },

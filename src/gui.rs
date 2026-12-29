@@ -679,6 +679,7 @@ impl EguiApp {
                             });
 
                         self.draw_couplers(ui, &organ);
+                        self.draw_swell_pedals(ui, &organ);
 
                         ui.separator();
                         ui.heading(t!("gui.tremulants_heading"));
@@ -1062,6 +1063,24 @@ impl EguiApp {
                 }
             }
         });
+    }
+
+    fn draw_swell_pedals(&self, ui: &mut egui::Ui, organ: &Organ) {
+        if organ.enclosures.is_empty() {
+            return;
+        }
+        ui.separator();
+        let mut app_state = self.app_state.lock().unwrap();
+        for index in 0..organ.enclosures.len() {
+            ui.label(organ.enclosure_label(index));
+            let mut position = app_state.enclosure_positions[index];
+            let slider = egui::Slider::new(&mut position, 0..=127).show_value(false);
+            if ui.add(slider).changed() {
+                if let Err(e) = app_state.set_enclosure_position(index, position, &self.audio_tx) {
+                    app_state.add_midi_log(format!("ERROR: {}", e));
+                }
+            }
+        }
     }
 
     fn draw_couplers(&self, ui: &mut egui::Ui, organ: &Organ) {

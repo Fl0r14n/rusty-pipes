@@ -109,6 +109,11 @@ fn process_live_midi_message(
         if msg_type == 0x90 && message[2] > 0 {
             router.key_pressed(device_name, raw_channel);
         }
+        if msg_type == 0xB0 {
+            if let Some(index) = router.pedal_moved(device_name, raw_channel, message[1]) {
+                let _ = tui_tx.send(TuiMessage::MidiEnclosure(index, message[2]));
+            }
+        }
         router.get_channel(device_name, raw_channel)
     });
     // Keyboards that aren't assigned use the mapping of their device

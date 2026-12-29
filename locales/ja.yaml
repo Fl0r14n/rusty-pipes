@@ -39,6 +39,7 @@ gui:
   coupler_unison_off: "ユニゾンオフ"
   coupler_bass: "バス"
   coupler_melody: "メロディー"
+  swell_pedal: "スウェルペダル"
   tremulants_heading: "トレムラント"
   no_tremulants: "トレムラントが見つかりません。"
 
@@ -486,5 +487,6 @@ web:
 keyboards:
   title: "鍵盤"
   hint: "オルガンの鍵盤を選び、それを演奏する鍵盤のキーを押してください。"
+  pedal_hint: "スウェルペダルの場合は、選んでから実物を動かしてください。"
   none: "このオルガンには鍵盤の情報がありません。"
   not_assigned: "未割り当て"

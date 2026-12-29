@@ -125,6 +125,14 @@ pub struct Enclosure {
     pub min_level_percent: u8, // Volume left when the pedal is fully closed
 }
 
+impl Enclosure {
+    /// Returns the volume for the position of the pedal, 0 is closed and 127 open.
+    pub fn volume_at(&self, position: u8) -> f32 {
+        let closed = f32::from(self.min_level_percent.min(100)) / 100.0;
+        closed + (1.0 - closed) * f32::from(position.min(127)) / 127.0
+    }
+}
+
 /// Represents a switch of the console, e.g. a drawstop knob.
 #[allow(dead_code)]
 #[derive(Debug, Clone, Default)]
@@ -164,7 +172,7 @@ pub enum SwitchFunction {
 
 /// Represents a rank (a set of pipes).
 #[allow(dead_code)]
-#[derive(Debug)]
+#[derive(Debug, Default)]
 pub struct Rank {
     pub name: String,
     pub id_str: String,      // e.g., "013"
@@ -174,6 +182,7 @@ pub struct Rank {
     pub gain_db: f32,
     pub tracker_delay_ms: u32,
     pub windchest_group_id: Option<String>, // Link to a WindchestGroup
+    pub enclosures: Arc<[usize]>,           // Indices of the swell pedals that change its volume
     /// Keyed by MIDI note number (e.g., 36)
     pub pipes: HashMap<u8, Pipe>,
     pub is_percussive: bool,
@@ -389,6 +398,55 @@ impl Organ {
             .zip(&self.manuals)
             .find(|(_, manual)| manual.id_str == manual_id)
             .map(|(channel, _)| channel)
+    }
+
+    /// Finds the swell pedals of each rank through its windchest group.
+    pub fn link_enclosures(&mut self) {
+        let without_zeros = |id: &str| id.trim_start_matches('0').to_string();
+        for rank in self.ranks.values_mut() {
+            let Some(group_id) = rank.windchest_group_id.as_deref().map(without_zeros) else {
+                continue;
+            };
+            let group = self
+                .windchest_groups
+                .iter()
+                .find(|(id, _)| without_zeros(id) == group_id);
+            let Some((_, group)) = group else {
+                continue;
+            };
+            rank.enclosures = (0..self.enclosures.len())
+                .filter(|&index| group.enclosure_ids.contains(&self.enclosures[index].id_str))
+                .collect();
+        }
+    }
+
+    pub fn find_enclosure(&self, id: &str) -> Option<usize> {
+        self.enclosures.iter().position(|e| e.id_str == id)
+    }
+
+    /// The channels of the keyboards that have stops behind a swell pedal.
+    pub fn list_enclosure_channels(&self, index: usize) -> BTreeSet<u8> {
+        let is_enclosed = |stop: &&Stop| {
+            let mut ranks = stop.rank_ids.iter().filter_map(|id| self.ranks.get(id));
+            !stop.is_key_noise && ranks.any(|rank| rank.enclosures.contains(&index))
+        };
+        let stops = self.stops.iter().filter(is_enclosed);
+        stops.filter_map(|s| self.channel_of_stop(s)).collect()
+    }
+
+    /// Names a swell pedal after its keyboards, unless that isn't clear.
+    pub fn enclosure_label(&self, index: usize) -> String {
+        let channels = self.list_enclosure_channels(index);
+        let is_shared = (0..self.enclosures.len())
+            .any(|other| other != index && self.list_enclosure_channels(other) == channels);
+        if channels.is_empty() || is_shared {
+            return self.enclosures[index].name.clone();
+        }
+        let keyboards: Vec<_> = channels
+            .iter()
+            .map(|&channel| self.keyboard_name(&self.manuals[channel as usize].id_str))
+            .collect();
+        format!("{}: {}", t!("gui.swell_pedal"), keyboards.join(", "))
     }
 
     /// The name of a keyboard without the number that some organs put in front.
@@ -1202,6 +1260,17 @@ mod tests {
         organ.name_unnamed_manuals();
         let names: Vec<_> = organ.manuals.iter().map(|m| m.name.as_str()).collect();
         assert_eq!(names, ["Pedal", "Great", "Manual 2"]);
+    }
+
+    #[test]
+    fn a_closed_swell_box_is_quieter() {
+        let enclosure = Enclosure {
+            min_level_percent: 60,
+            ..Default::default()
+        };
+        assert_eq!(enclosure.volume_at(127), 1.0);
+        assert_eq!(enclosure.volume_at(0), 0.6);
+        assert!((0.79..0.81).contains(&enclosure.volume_at(64)));
     }
 
     #[test]

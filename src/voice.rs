@@ -15,6 +15,8 @@ pub const CHANNEL_COUNT: usize = 2;
 pub const VOICE_BUFFER_FRAMES: usize = 14400;
 pub const CROSSFADE_TIME: f32 = 0.10;
 pub const VOICE_STEALING_FADE_TIME: f32 = 1.00;
+/// Seconds that a swell box takes to open, at least
+pub const ENCLOSURE_TRAVEL_TIME: f32 = 0.10;
 pub const MAX_NEW_VOICES_PER_BLOCK: usize = 28;
 pub const TREMULANT_AM_BOOST: f32 = 1.0;
 
@@ -55,6 +57,7 @@ pub struct Voice {
     pub fade_increment: f32,
 
     pub windchest_group_id: Option<String>,
+    pub enclosures: Arc<[usize]>,
 
     pub input_buffer: Vec<f32>,
     pub buffer_start_idx: usize,
@@ -74,6 +77,7 @@ impl Voice {
         preloaded: Option<Arc<PreloadedSample>>,
         loader_pool: &LoaderPool,
         windchest_group_id: Option<String>,
+        enclosures: Arc<[usize]>,
     ) -> Result<Self> {
         let fade_frames = (sample_rate as f32 * CROSSFADE_TIME) as usize;
         let fade_increment = if fade_frames > 0 {
@@ -118,6 +122,7 @@ impl Voice {
             is_attack_sample,
             fade_increment,
             windchest_group_id,
+            enclosures,
             input_buffer: Vec::new(),
             buffer_start_idx: 0,
             cursor_pos: 0.0,

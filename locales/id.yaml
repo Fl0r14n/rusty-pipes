@@ -39,6 +39,7 @@ gui:
   coupler_unison_off: "Unison mati"
   coupler_bass: "bas"
   coupler_melody: "melodi"
+  swell_pedal: "Pedal swell"
   tremulants_heading: "Tremulant"
   no_tremulants: "Tidak ada tremulant ditemukan."
 
@@ -486,5 +487,6 @@ web:
 keyboards:
   title: "Papan tuts"
   hint: "Pilih papan tuts organ, lalu tekan tuts pada papan tuts yang akan memainkannya."
+  pedal_hint: "Untuk pedal swell, pilih lalu gerakkan pedal yang asli."
   none: "Organ ini tidak mencantumkan papan tutsnya."
   not_assigned: "Belum ditetapkan"

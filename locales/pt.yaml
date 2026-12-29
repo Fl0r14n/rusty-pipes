@@ -39,6 +39,7 @@ gui:
   coupler_unison_off: "Uníssono desligado"
   coupler_bass: "baixo"
   coupler_melody: "melodia"
+  swell_pedal: "Pedal de expressão"
   tremulants_heading: "Tremulantes"
   no_tremulants: "Nenhum tremulante encontrado."
 
@@ -486,5 +487,6 @@ web:
 keyboards:
   title: "Teclados"
   hint: "Escolha um teclado do órgão e pressione uma tecla no que deve tocá-lo."
+  pedal_hint: "Para um pedal de expressão, escolha-o e mova o real."
   none: "Este órgão não informa os seus teclados."
   not_assigned: "Não atribuído"

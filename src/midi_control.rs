@@ -6,7 +6,7 @@ use std::io::{BufReader, BufWriter};
 use std::path::PathBuf;
 
 use crate::config::MidiEventSpec;
-use crate::midi_keyboards::{KeyboardInput, KeyboardInputs};
+use crate::midi_keyboards::{KeyboardInput, KeyboardInputs, PedalInput, PedalInputs};
 
 // Defines how a control (Stop channel or Tremulant) is toggled
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
@@ -47,6 +47,9 @@ pub struct MidiControlMap {
 
     #[serde(default)]
     pub keyboards: KeyboardInputs,
+
+    #[serde(default)]
+    pub swell_pedals: PedalInputs,
 }
 
 impl MidiControlMap {
@@ -56,6 +59,7 @@ impl MidiControlMap {
             tremulants: HashMap::new(),
             presets: HashMap::new(),
             keyboards: KeyboardInputs::new(),
+            swell_pedals: PedalInputs::new(),
         }
     }
 
@@ -133,6 +137,12 @@ impl MidiControlMap {
     }
 
     /// An input can only play one keyboard, so it's taken away from any other one.
+    /// A pedal only moves the enclosure it was assigned to last.
+    pub fn learn_swell_pedal(&mut self, enclosure_id: String, input: PedalInput) {
+        self.swell_pedals.retain(|_, assigned| *assigned != input);
+        self.swell_pedals.insert(enclosure_id, input);
+    }
+
     pub fn learn_keyboard(&mut self, internal_channel: u8, input: KeyboardInput) {
         self.keyboards.retain(|_, assigned| *assigned != input);
         self.keyboards.insert(internal_channel, input);

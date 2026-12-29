@@ -96,7 +96,8 @@ impl TuiState {
         let items_per_column = (stops_count + NUM_COLUMNS - 1) / NUM_COLUMNS;
 
         let mut coupler_list_state = ListState::default();
-        if !app_state_locked.organ.list_couplers().is_empty() {
+        let organ = &app_state_locked.organ;
+        if !organ.list_couplers().is_empty() || !organ.enclosures.is_empty() {
             coupler_list_state.select(Some(0));
         }
 
@@ -143,7 +144,7 @@ impl TuiState {
                 self.stop_list_state.select(Some(i));
             }
             MainViewMode::Couplers => {
-                let count = self.app_state.lock().unwrap().organ.list_couplers().len();
+                let count = self.count_coupler_rows();
                 if count > 0 {
                     let i = self.coupler_list_state.selected();
                     let next = i.map_or(0, |i| (i + 1) % count);
@@ -191,7 +192,7 @@ impl TuiState {
                 self.stop_list_state.select(Some(i));
             }
             MainViewMode::Couplers => {
-                let count = self.app_state.lock().unwrap().organ.list_couplers().len();
+                let count = self.count_coupler_rows();
                 if count > 0 {
                     let i = self.coupler_list_state.selected();
                     let previous = i.map_or(0, |i| (i + count - 1) % count);
@@ -230,6 +231,26 @@ impl TuiState {
                 self.preset_list_state.select(Some(i));
             }
         }
+    }
+
+    /// The swell pedals are below the couplers.
+    fn count_coupler_rows(&self) -> usize {
+        let organ = &self.app_state.lock().unwrap().organ;
+        organ.list_couplers().len() + organ.enclosures.len()
+    }
+
+    fn move_swell_pedal(&mut self, change: i16, audio_tx: &Sender<AppMessage>) -> Result<()> {
+        let mut app_state = self.app_state.lock().unwrap();
+        let first = app_state.organ.list_couplers().len();
+        let selected = self.coupler_list_state.selected();
+        let Some(index) = selected.and_then(|i| i.checked_sub(first)) else {
+            return Ok(());
+        };
+        if let Some(&position) = app_state.enclosure_positions.get(index) {
+            let position = (i16::from(position) + change).clamp(0, 127) as u8;
+            app_state.set_enclosure_position(index, position, audio_tx)?;
+        }
+        Ok(())
     }
 
     fn next_col(&mut self) {
@@ -599,6 +620,15 @@ pub fn run_tui_loop(
                                                 }
                                                 KeyCode::Down => tui_state.next_item(),
                                                 KeyCode::Up => tui_state.prev_item(),
+                                                KeyCode::Right | KeyCode::Left
+                                                    if tui_state.main_view_mode
+                                                        == MainViewMode::Couplers =>
+                                                {
+                                                    let is_right = key.code == KeyCode::Right;
+                                                    let change = if is_right { 8 } else { -8 };
+                                                    tui_state
+                                                        .move_swell_pedal(change, &audio_tx)?;
+                                                }
                                                 KeyCode::Right => tui_state.next_col(),
                                                 KeyCode::Left => tui_state.prev_col(),
                                                 KeyCode::Char('p') => {
@@ -1115,7 +1145,7 @@ fn draw_couplers_view(
 ) {
     let organ = &app_state.organ;
     let couplers = organ.list_couplers();
-    if couplers.is_empty() {
+    if couplers.is_empty() && organ.enclosures.is_empty() {
         let msg = Paragraph::new(t!("gui.no_couplers")).alignment(Alignment::Center);
         frame.render_widget(msg, area);
         return;
@@ -1133,9 +1163,15 @@ fn draw_couplers_view(
         };
         ListItem::new(content).style(style)
     });
+    let positions = app_state.enclosure_positions.iter().enumerate();
+    let pedals = positions.map(|(index, &position)| {
+        let percent = u32::from(position) * 100 / 127;
+        let label = organ.enclosure_label(index);
+        ListItem::new(format!("[{percent:3}%] {label}  ← →"))
+    });
 
     let title = t!("gui.couplers_heading");
-    let list = List::new(items)
+    let list = List::new(items.chain(pedals))
         .block(Block::default().borders(Borders::ALL).title(title))
         .highlight_style(Style::default().fg(Color::Black).bg(Color::Cyan));
 

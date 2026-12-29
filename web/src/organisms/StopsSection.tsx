@@ -3,11 +3,12 @@ import { Button } from '../atoms/button'
 import { Tile } from '../atoms/Tile'
 import { attempt } from '../lib/actions'
 import { api, type Coupler, type Stop } from '../lib/api'
-import { startLearning } from '../lib/connection'
+import { sendCommand, startLearning } from '../lib/connection'
 import { describeOtherChannels, isStopOn, listDivisions, stopName } from '../lib/format'
 import { t } from '../lib/i18n'
-import { patch, refresh, useCouplers, useKeyboards, useStops } from '../lib/queries'
+import { patch, refresh, useCouplers, useEnclosures, useKeyboards, useStops } from '../lib/queries'
 import { ActionDialog } from './ActionDialog'
+import { SwellPedal } from './SwellPedal'
 
 const setStop = async (stop: Stop, channel: number | null, active: boolean) => {
   const { index } = stop
@@ -17,12 +18,14 @@ const setStop = async (stop: Stop, channel: number | null, active: boolean) => {
   const channels = isOffEverywhere ? [] : active ? [...others, switched].sort((a, b) => a - b) : others
 
   patch<Stop[]>('stops', stops => stops.map(other => (other.index === index ? { ...other, active_channels: channels } : other)))
+  if (sendCommand({ type: 'SetStop', index, active, channel })) return
   const save = () => (channel === null ? api.setStop(index, active) : api.setStopChannel(index, channel, active))
   if (!(await attempt(save, 'err_stop_toggle_fmt'))) await refresh('stops')
 }
 
 const setCoupler = async (id: string, active: boolean) => {
   patch<Coupler[]>('couplers', couplers => couplers.map(coupler => (coupler.id === id ? { ...coupler, active } : coupler)))
+  if (sendCommand({ type: 'SetCoupler', id, active })) return
   if (!(await attempt(() => api.setCoupler(id, active), 'err_coupler_fmt'))) await refresh('couplers')
 }
 
@@ -34,6 +37,7 @@ interface StopsSectionProps {
 export const StopsSection = ({ channel }: StopsSectionProps) => {
   const { data: stops = [] } = useStops()
   const { data: couplers = [] } = useCouplers()
+  const { data: enclosures = [] } = useEnclosures()
   const { data: keyboards = [] } = useKeyboards()
   const [selected, setSelected] = useState<Stop>()
   const isUnassigned = keyboards.length > 0 && keyboards.every(keyboard => keyboard.input_device === null)
@@ -83,8 +87,18 @@ export const StopsSection = ({ channel }: StopsSectionProps) => {
               ))}
             </div>
           )}
+          {enclosures
+            .filter(({ channels }) => group.some(stop => !stop.is_key_noise && stop.channel !== null && channels.includes(stop.channel)))
+            .map(enclosure => (
+              <SwellPedal key={enclosure.id} enclosure={enclosure} />
+            ))}
         </section>
       ))}
+      {enclosures
+        .filter(({ channels }) => channels.length === 0)
+        .map(enclosure => (
+          <SwellPedal key={enclosure.id} enclosure={enclosure} />
+        ))}
       {selected && (
         <ActionDialog
           title={selected.name}

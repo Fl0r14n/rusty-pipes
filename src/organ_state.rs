@@ -1,8 +1,9 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Sender};
 use std::thread;
+use std::time::Duration;
 
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
@@ -17,6 +18,7 @@ pub struct OrganState {
     pub stop_count: usize,
     pub stops: Vec<SavedStop>,
     pub couplers: BTreeSet<String>,
+    pub enclosures: BTreeMap<String, u8>, // Positions of the swell pedals
     pub tremulants: BTreeSet<String>,
 }
 
@@ -90,6 +92,8 @@ pub fn start_organ_state_writer(path: PathBuf) -> Sender<OrganState> {
             if let Err(e) = state.save(&path) {
                 log::error!("Failed to save the organ state to {:?}: {}", path, e);
             }
+            // A swell pedal changes the state many times per second
+            thread::sleep(Duration::from_millis(200));
         }
     });
     tx
@@ -147,6 +151,7 @@ mod tests {
             stop_count: 3,
             stops: vec![saved(1, "Flute 4'")],
             couplers: BTreeSet::from(["002".to_string()]),
+            enclosures: BTreeMap::from([("001".to_string(), 64)]),
             tremulants: BTreeSet::from(["001".to_string()]),
         };
         state.save(&path).unwrap();

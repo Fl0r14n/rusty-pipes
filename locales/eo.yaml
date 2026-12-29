@@ -39,6 +39,7 @@ gui:
   coupler_unison_off: "Unisono malŝaltita"
   coupler_bass: "baso"
   coupler_melody: "melodio"
+  swell_pedal: "Ŝvelpedalo"
   tremulants_heading: "Tremoliloj"
   no_tremulants: "Neniu tremolilo trovita."
 
@@ -486,5 +487,6 @@ web:
 keyboards:
   title: "Klavaroj"
   hint: "Elektu klavaron de la orgeno, poste premu klavon sur tiu, kiu ludu ĝin."
+  pedal_hint: "Por ŝvelpedalo, elektu ĝin kaj movu la realan."
   none: "Ĉi tiu orgeno ne listigas siajn klavarojn."
   not_assigned: "Ne asignita"

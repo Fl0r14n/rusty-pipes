@@ -38,6 +38,7 @@ gui:
   coupler_unison_off: "Unison off"
   coupler_bass: "bass"
   coupler_melody: "melody"
+  swell_pedal: "Swell pedal"
   tremulants_heading: "Tremulants"
   no_tremulants: "No tremulants found."
 
@@ -524,5 +525,6 @@ web:
 keyboards:
   title: "Keyboards"
   hint: "Choose a keyboard of the organ, then press a key on the one that should play it."
+  pedal_hint: "For a swell pedal, choose it, then move the real one."
   none: "This organ doesn't list its keyboards."
   not_assigned: "Not assigned"
