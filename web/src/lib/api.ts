@@ -1,0 +1,183 @@
+export type Mode = 'idle' | 'config' | 'play'
+
+export interface Stop {
+  index: number
+  name: string
+  active_channels: number[]
+  division: string
+  is_key_noise: boolean
+}
+
+export interface Preset {
+  slot: number
+  name: string | null
+  occupied: boolean
+  is_last_loaded: boolean
+}
+
+export interface Tremulant {
+  id: string
+  name: string
+  active: boolean
+}
+
+export interface Keyboard {
+  name: string
+  is_pedal: boolean
+  channel: number
+  input_device: string | null
+  input_channel: number | null
+}
+
+export interface OrganEntry {
+  name: string
+  path: string
+  is_current: boolean
+}
+
+export interface AudioSettings {
+  gain: number
+  polyphony: number
+  reverb_mix: number
+  active_reverb_index: number | null
+  is_recording_midi: boolean
+  is_recording_audio: boolean
+}
+
+export interface Reverb {
+  index: number
+  name: string
+}
+
+export interface MidiDevice {
+  name: string
+  enabled: boolean
+  mapping_mode: 'Simple' | 'Complex'
+  simple_target_channel: number
+  complex_mapping: number[]
+}
+
+export interface AudioConfig {
+  gain: number
+  polyphony: number
+  reverb_mix: number
+  audio_buffer_frames: number
+  max_ram_gb: number
+  precache: boolean
+  compress_precache: boolean
+  convert_to_16bit: boolean
+  original_tuning: boolean
+}
+
+export interface Config {
+  settings: AudioConfig & {
+    organ_file: string | null
+    ir_file: string | null
+    sample_rate: number
+    midi_devices: MidiDevice[]
+  }
+  available_audio_devices: string[]
+  selected_audio_device_name: string | null
+  available_sample_rates: number[]
+  available_ir_files: { name: string; path: string }[]
+  system_midi_ports: { name: string }[]
+  organ_library: { name: string; path: string }[]
+}
+
+export interface FileEntry {
+  name: string
+  path: string
+  is_dir: boolean
+  size: number | null
+}
+
+export interface Folder {
+  current_path: string
+  parent_path: string | null
+  entries: FileEntry[]
+  is_drives_view: boolean
+}
+
+export interface Translations {
+  locale: string
+  strings: Record<string, string>
+  languages: { code: string; native_name: string; flag: string }[]
+}
+
+export type LearnTarget =
+  | { target: 'stop'; stop_index: number; channel: number; is_enable: boolean }
+  | { target: 'tremulant'; tremulant_id: string; is_enable: boolean }
+  | { target: 'preset'; preset_slot: number }
+  | { target: 'keyboard'; channel: number }
+
+const request = async <T>(method: string, path: string, body?: unknown) => {
+  const response = await fetch(path, {
+    method,
+    // The answers change when another organ is loaded
+    cache: 'no-store',
+    headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
+    body: body === undefined ? null : JSON.stringify(body)
+  })
+  if (!response.ok) {
+    const text = await response.text().catch(() => '')
+    throw new Error(`${method} ${path} → ${response.status} ${text}`)
+  }
+  const isJson = response.headers.get('content-type')?.includes('json')
+  return (isJson ? response.json() : response.text()) as Promise<T>
+}
+
+const get = <T>(path: string) => request<T>('GET', path)
+const post = (path: string, body?: unknown) => request<unknown>('POST', path, body)
+const remove = (path: string) => request<unknown>('DELETE', path)
+
+export const api = {
+  mode: () => get<{ mode: Mode }>('/mode'),
+  translations: () => get<Translations>('/i18n'),
+
+  organ: () => get<{ name: string }>('/organ'),
+  organs: () => get<OrganEntry[]>('/organs'),
+  loadOrgan: (path: string) => post('/organs/load', { path }),
+  panic: () => post('/panic'),
+  stops: () => get<Stop[]>('/stops'),
+  setStop: (index: number, channel: number, active: boolean) => post(`/stops/${index}/channels/${channel}`, { active }),
+  presets: () => get<Preset[]>('/presets'),
+  loadPreset: (slot: number) => post(`/presets/${slot}/load`),
+  savePreset: (slot: number, name: string) => post(`/presets/${slot}/save`, { name }),
+  tremulants: () => get<Tremulant[]>('/tremulants'),
+  setTremulant: (id: string, active: boolean) => post(`/tremulants/${encodeURIComponent(id)}`, { active }),
+  keyboards: () => get<Keyboard[]>('/keyboards'),
+  audio: () => get<AudioSettings>('/audio/settings'),
+  setGain: (value: number) => post('/audio/gain', { value }),
+  setPolyphony: (value: number) => post('/audio/polyphony', { value }),
+  reverbs: () => get<Reverb[]>('/audio/reverbs'),
+  selectReverb: (index: number) => post('/audio/reverbs/select', { index }),
+  setReverbMix: (mix: number) => post('/audio/reverbs/mix', { mix }),
+  recordMidi: (active: boolean) => post('/record/midi', { active }),
+  recordAudio: (active: boolean) => post('/record/audio', { active }),
+  startLearning: (target: LearnTarget) => request<{ target_name: string | null }>('POST', '/midi-learn/start', target),
+  cancelLearning: () => post('/midi-learn/cancel'),
+  clearStopBinding: (index: number, channel: number) => remove(`/midi-bindings/stop/${index}/${channel}`),
+  clearTremulantBinding: (id: string) => remove(`/midi-bindings/tremulant/${encodeURIComponent(id)}`),
+  clearPresetBinding: (slot: number) => remove(`/midi-bindings/preset/${slot}`),
+  clearKeyboardBinding: (channel: number) => remove(`/midi-bindings/keyboard/${channel}`),
+
+  config: () => get<Config>('/config'),
+  setAudioDevice: (name: string | null) => post('/config/audio-device', { name }),
+  setSampleRate: (rate: number) => post('/config/sample-rate', { rate }),
+  setIrFile: (path: string | null) => post('/config/ir-file', { path }),
+  setOrgan: (path: string) => post('/config/organ', { path }),
+  setAudioConfig: (settings: Partial<AudioConfig>) => post('/config/audio-settings', settings),
+  updateMidiDevice: (device: Partial<MidiDevice> & { name: string }) => post('/config/midi-device', device),
+  rescanMidi: () => post('/config/midi/rescan'),
+  start: () => post('/config/start'),
+  quit: () => post('/config/quit'),
+  setLocale: (locale: string) => post('/config/locale', { locale }),
+
+  browse: (path: string | null, exts: string) => {
+    const query = new URLSearchParams({ exts })
+    if (path) query.set('path', path)
+    return get<Folder>(`/config/browse?${query}`)
+  },
+  addOrgan: (path: string) => post('/config/library/add-organ', { path, name: null }),
+  removeOrgan: (path: string) => post('/config/library/remove-organ', { path })
+}
