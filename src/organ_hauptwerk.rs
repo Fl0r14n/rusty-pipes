@@ -5,15 +5,15 @@ use quick_xml::events::{BytesStart, Event};
 use quick_xml::reader::Reader;
 use rust_i18n::t;
 use serde::Deserialize;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fs::{File, canonicalize};
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 
 use crate::organ::{
-    ConversionTask, CoupleThrough, Coupler, Manual, Organ, Pipe, Rank, ReleaseSample, Stop,
-    SwitchFunction, SwitchLogic,
+    ConversionTask, CoupleThrough, Coupler, Enclosure, Manual, Organ, Pipe, Rank, ReleaseSample,
+    Stop, SwitchFunction, SwitchLogic,
 };
 use crate::wav_converter;
 
@@ -156,6 +156,24 @@ struct XmlPipe {
     rank_id: String,
     #[serde(rename = "NormalMIDINoteNumber", default = "default_u8")]
     midi_note: u8,
+}
+
+#[derive(Debug, Deserialize, PartialEq)]
+struct XmlEnclosure {
+    #[serde(rename = "EnclosureID")]
+    id: String,
+    #[serde(rename = "Name", default = "default_string")]
+    name: String,
+}
+
+#[derive(Debug, Deserialize, PartialEq)]
+struct XmlEnclosurePipe {
+    #[serde(rename = "EnclosureID")]
+    enclosure_id: String,
+    #[serde(rename = "PipeID")]
+    pipe_id: String,
+    #[serde(rename = "FiltParamWhenClsd_OverallAttnDb", default = "default_string")]
+    closed_attenuation_db: String,
 }
 
 #[derive(Debug, Deserialize, PartialEq)]
@@ -432,6 +450,8 @@ pub fn load_hauptwerk(
     let mut xml_divisions = Vec::new();
     let mut xml_keyboards: Vec<XmlKeyboard> = Vec::new();
     let mut xml_key_actions: Vec<XmlKeyAction> = Vec::new();
+    let mut xml_enclosures: Vec<XmlEnclosure> = Vec::new();
+    let mut xml_enclosure_pipes: Vec<XmlEnclosurePipe> = Vec::new();
     let mut organ_defined_name = String::new();
 
     let mut buf = Vec::new();
@@ -547,6 +567,20 @@ pub fn load_hauptwerk(
                         if let Ok(raw) = read_element_raw(&mut reader, e, tag_name) {
                             if let Ok(a) = parse_snippet(&raw) {
                                 xml_key_actions.push(a);
+                            }
+                        }
+                    }
+                    b"Enclosure" if current_object_type == "Enclosure" => {
+                        if let Ok(raw) = read_element_raw(&mut reader, e, tag_name) {
+                            if let Ok(e) = parse_snippet(&raw) {
+                                xml_enclosures.push(e);
+                            }
+                        }
+                    }
+                    b"EnclosurePipe" if current_object_type == "EnclosurePipe" => {
+                        if let Ok(raw) = read_element_raw(&mut reader, e, tag_name) {
+                            if let Ok(p) = parse_snippet(&raw) {
+                                xml_enclosure_pipes.push(p);
                             }
                         }
                     }
@@ -836,12 +870,22 @@ pub fn load_hauptwerk(
                 gain_db: 0.0,
                 tracker_delay_ms: 0,
                 windchest_group_id: None,
+                enclosures: Default::default(),
                 is_percussive: false,
             },
         );
     }
 
     let pipe_map: HashMap<String, &XmlPipe> = xml_pipes.iter().map(|p| (p.id.clone(), p)).collect();
+    let rank_of_pipe = |id: &str| pipe_map.get(id).map(|pipe| pipe.rank_id.as_str());
+    let (enclosures, enclosures_of_rank) =
+        read_enclosures(&xml_enclosures, &xml_enclosure_pipes, rank_of_pipe);
+    organ.enclosures = enclosures;
+    for (rank_id, enclosures) in enclosures_of_rank {
+        if let Some(rank) = ranks_map.get_mut(&rank_id) {
+            rank.enclosures = enclosures.into_iter().collect();
+        }
+    }
     let sample_map: HashMap<String, &XmlSample> = xml_samples
         .iter()
         .filter(|s| !s.path.is_empty())
@@ -1357,6 +1401,44 @@ pub fn load_hauptwerk(
     Ok(organ)
 }
 
+/// Returns the swell boxes and the indices of those that each rank is in. All pipes
+/// of a rank are treated the same. A closed box also dulls the sound, which isn't
+/// imitated.
+fn read_enclosures<'a>(
+    xml_enclosures: &[XmlEnclosure],
+    xml_enclosure_pipes: &[XmlEnclosurePipe],
+    rank_of_pipe: impl Fn(&str) -> Option<&'a str>,
+) -> (Vec<Enclosure>, HashMap<String, BTreeSet<usize>>) {
+    let mut enclosures: Vec<Enclosure> = xml_enclosures
+        .iter()
+        .map(|xml| Enclosure {
+            name: xml.name.clone(),
+            id_str: xml.id.clone(),
+            min_level_percent: 100,
+        })
+        .collect();
+    let mut enclosures_of_rank: HashMap<String, BTreeSet<usize>> = HashMap::new();
+    for pipe in xml_enclosure_pipes {
+        let index = enclosures
+            .iter()
+            .position(|enclosure| enclosure.id_str == pipe.enclosure_id);
+        let (Some(index), Some(rank_id)) = (index, rank_of_pipe(&pipe.pipe_id)) else {
+            continue;
+        };
+        let attenuation_db: f32 = pipe.closed_attenuation_db.trim().parse().unwrap_or(0.0);
+        let closed_percent = 100.0 * 10f32.powf(-attenuation_db.abs() / 20.0);
+        let enclosure = &mut enclosures[index];
+        enclosure.min_level_percent = enclosure
+            .min_level_percent
+            .min(closed_percent.round() as u8);
+        enclosures_of_rank
+            .entry(rank_id.to_string())
+            .or_default()
+            .insert(index);
+    }
+    (enclosures, enclosures_of_rank)
+}
+
 /// Returns the key actions that a switch turns on or off. The rules of the other kinds
 /// (bass, melody, silencing) aren't known well enough to play them.
 fn read_couplers(
@@ -1521,6 +1603,27 @@ mod tests {
         assert_eq!(manual_of_division["20"], "2");
         assert_eq!(manual_of_division["10"], "1");
         assert!(!manual_of_division.contains_key("40"));
+    }
+
+    #[test]
+    fn reads_swell_boxes() {
+        let enclosures = [XmlEnclosure {
+            id: "1".into(),
+            name: "Swell".into(),
+        }];
+        let pipes = ["11", "12", "99"].map(|pipe_id| XmlEnclosurePipe {
+            enclosure_id: "1".into(),
+            pipe_id: pipe_id.into(),
+            closed_attenuation_db: "8".into(),
+        });
+        let (enclosures, of_rank) = read_enclosures(&enclosures, &pipes, |pipe_id| {
+            pipe_id.starts_with('1').then_some("rank")
+        });
+        assert_eq!(enclosures[0].min_level_percent, 40);
+        assert_eq!(
+            of_rank,
+            HashMap::from([("rank".to_string(), BTreeSet::from([0]))])
+        );
     }
 
     #[test]

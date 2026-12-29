@@ -39,6 +39,7 @@ gui:
   coupler_unison_off: "Alaphang ki"
   coupler_bass: "basszus"
   coupler_melody: "dallam"
+  swell_pedal: "Redőnypedál"
   tremulants_heading: "Tremulánsok"
   no_tremulants: "Nem található tremuláns."
 
@@ -486,5 +487,6 @@ web:
 keyboards:
   title: "Billentyűzetek"
   hint: "Válassza ki az orgona egyik billentyűzetét, majd nyomjon le egy billentyűt azon, amelyik megszólaltassa."
+  pedal_hint: "Redőnypedálhoz válaszd ki, majd mozgasd meg az igazit."
   none: "Ez az orgona nem sorolja fel a billentyűzeteit."
   not_assigned: "Nincs hozzárendelve"

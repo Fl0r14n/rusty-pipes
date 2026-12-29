@@ -5,13 +5,15 @@ import { patchConfig, refresh } from './queries'
 
 export const notify = (message: string) => toast(message)
 
+export const notifyError = (errorKey: string, reason: string) => toast.error(t(errorKey, { err: reason }))
+
 export const attempt = async (action: () => Promise<unknown>, errorKey: string, success?: string) => {
   try {
     await action()
     if (success) notify(success)
     return true
   } catch (error) {
-    toast.error(t(errorKey, { err: error instanceof Error ? error.message : String(error) }))
+    notifyError(errorKey, error instanceof Error ? error.message : String(error))
     return false
   }
 }

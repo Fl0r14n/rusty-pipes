@@ -1,5 +1,5 @@
 import { QueryClient, useQuery } from '@tanstack/react-query'
-import { api, type AudioConfig, type AudioSettings, type Config, type Coupler, type Stop } from './api'
+import { api, type AudioConfig, type AudioSettings, type Config, type Coupler, type Enclosure, type Stop } from './api'
 
 export const queryClient = new QueryClient({
   defaultOptions: {
@@ -10,6 +10,7 @@ export const queryClient = new QueryClient({
 
 export const useOrgan = () => useQuery({ queryKey: ['organ'], queryFn: api.organ })
 export const useStops = () => useQuery({ queryKey: ['stops'], queryFn: api.stops })
+export const useEnclosures = () => useQuery({ queryKey: ['enclosures'], queryFn: api.enclosures })
 export const useCouplers = () => useQuery({ queryKey: ['couplers'], queryFn: api.couplers })
 export const usePresets = () => useQuery({ queryKey: ['presets'], queryFn: api.presets })
 export const useTremulants = () => useQuery({ queryKey: ['tremulants'], queryFn: api.tremulants })
@@ -36,6 +37,9 @@ export const setActiveCouplers = async (active: string[]) => {
   await finishRequest('couplers', api.couplers)
   patch<Coupler[]>('couplers', couplers => couplers.map(coupler => ({ ...coupler, active: active.includes(coupler.id) })))
 }
+
+export const setEnclosurePosition = (id: string, position: number) =>
+  patch<Enclosure[]>('enclosures', enclosures => enclosures.map(other => (other.id === id ? { ...other, position } : other)))
 
 export const setActiveChannels = async (active: Record<string, number[]>) => {
   await finishRequest('stops', api.stops)

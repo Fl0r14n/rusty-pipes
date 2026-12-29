@@ -39,6 +39,7 @@ gui:
   coupler_unison_off: "wa' QoQ chu'Ha'"
   coupler_bass: "'IwghargH"
   coupler_melody: "bom"
+  swell_pedal: "wab choHwI' qam"
   tremulants_heading: "Qommey"
   no_tremulants: "Qom tu'be'."
 
@@ -486,5 +487,6 @@ web:
 keyboards:
   title: "SeHlawmey"
   hint: "'o'rghan SeHlaw yIwIv, ghIq SeHlaw DalI'bogh yI'uy."
+  pedal_hint: "wab choHwI' qam yIwIv, ghIq teH yIvIH."
   none: "SeHlawmeyDaj 'agh'be' 'o'rghanvam."
   not_assigned: "ngaQHa'"

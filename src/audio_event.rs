@@ -85,6 +85,7 @@ pub fn trigger_note_release(
                     release.preloaded_bytes.clone(),
                     loader_pool,
                     rank.windchest_group_id.clone(),
+                    rank.enclosures.clone(),
                 ) {
                     Ok(mut voice) => {
                         voice.fade_level = 0.0;
@@ -170,6 +171,7 @@ pub fn process_note_on(
                             pipe.preloaded_bytes.clone(),
                             loader_pool,
                             rank.windchest_group_id.clone(),
+                            rank.enclosures.clone(),
                         ) {
                             Ok(voice) => {
                                 let voice_id = *voice_counter;

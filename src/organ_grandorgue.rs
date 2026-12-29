@@ -921,6 +921,7 @@ where
                 gain_db,
                 tracker_delay_ms,
                 windchest_group_id,
+                enclosures: Default::default(),
                 pipes,
                 is_percussive,
             },
@@ -1074,6 +1075,7 @@ where
     organ.windchest_groups = windchest_groups_map;
     organ.tremulants = tremulants_map;
     load_console(&conf, &mut organ);
+    organ.link_enclosures();
 
     Ok(organ)
 }
@@ -1406,5 +1408,17 @@ Enclosure001=001
         );
         assert_eq!(organ.enclosures[0].min_level_percent, 60);
         assert_eq!(organ.windchest_groups["001"].enclosure_ids, ["001"]);
+
+        // Windchest groups are sometimes given without the leading zeros
+        for (id, group) in [("a", "1"), ("b", "002")] {
+            let rank = Rank {
+                windchest_group_id: Some(group.to_string()),
+                ..Default::default()
+            };
+            organ.ranks.insert(id.to_string(), rank);
+        }
+        organ.link_enclosures();
+        assert_eq!(*organ.ranks["a"].enclosures, [0]);
+        assert!(organ.ranks["b"].enclosures.is_empty());
     }
 }

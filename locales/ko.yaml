@@ -39,6 +39,7 @@ gui:
   coupler_unison_off: "유니즌 끔"
   coupler_bass: "베이스"
   coupler_melody: "멜로디"
+  swell_pedal: "스웰 페달"
   tremulants_heading: "트레물런트 (Tremulants)"
   no_tremulants: "트레물런트를 찾을 수 없습니다."
 
@@ -486,5 +487,6 @@ web:
 keyboards:
   title: "건반"
   hint: "오르간의 건반을 선택한 다음, 그 건반을 연주할 건반의 키를 누르세요."
+  pedal_hint: "스웰 페달은 선택한 다음 실제 페달을 움직이세요."
   none: "이 오르간에는 건반 정보가 없습니다."
   not_assigned: "할당되지 않음"

@@ -39,6 +39,7 @@ gui:
   coupler_unison_off: "Unisonus exclusus"
   coupler_bass: "bassus"
   coupler_melody: "melodia"
+  swell_pedal: "Pedale expressivum"
   tremulants_heading: "Tremulantes"
   no_tremulants: "Nulli tremulantes inventi sunt."
 
@@ -486,5 +487,6 @@ web:
 keyboards:
   title: "Claviaturae"
   hint: "Elige claviaturam organi, deinde preme clavem in ea quae eam canat."
+  pedal_hint: "Pedale expressivum elige, deinde verum move."
   none: "Hoc organum claviaturas suas non enumerat."
   not_assigned: "Non assignata"

@@ -39,6 +39,7 @@ gui:
   coupler_unison_off: "Unison oprit"
   coupler_bass: "bas"
   coupler_melody: "melodie"
+  swell_pedal: "Pedală de expresie"
   tremulants_heading: "Tremulante"
   no_tremulants: "Nu s-au găsit tremulante."
 
@@ -486,5 +487,6 @@ web:
 keyboards:
   title: "Claviaturi"
   hint: "Alege o claviatură a orgii, apoi apasă o clapă pe cea care trebuie să o cânte."
+  pedal_hint: "Pentru o pedală de expresie, alege-o și mișc-o pe cea reală."
   none: "Această orgă nu își enumeră claviaturile."
   not_assigned: "Neatribuită"

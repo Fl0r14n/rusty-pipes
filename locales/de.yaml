@@ -39,6 +39,7 @@ gui:
   coupler_unison_off: "Äquallage ab"
   coupler_bass: "Bass"
   coupler_melody: "Melodie"
+  swell_pedal: "Schwellpedal"
   tremulants_heading: "Tremulanten"
   no_tremulants: "Keine Tremulanten gefunden."
 
@@ -486,5 +487,6 @@ web:
 keyboards:
   title: "Klaviaturen"
   hint: "Wählen Sie eine Klaviatur der Orgel und drücken Sie dann eine Taste auf der, die sie spielen soll."
+  pedal_hint: "Für ein Schwellpedal wähle es aus und bewege das echte."
   none: "Diese Orgel gibt ihre Klaviaturen nicht an."
   not_assigned: "Nicht zugewiesen"

@@ -39,6 +39,7 @@ gui:
   coupler_unison_off: "Aon-ghuth dheth"
   coupler_bass: "beus"
   coupler_melody: "fonn"
+  swell_pedal: "Troighean at"
   tremulants_heading: "Critheachan"
   no_tremulants: "Cha deach critheach a lorg."
 
@@ -486,5 +487,6 @@ web:
 keyboards:
   title: "Meur-chlàir"
   hint: "Tagh meur-chlàr den organ, an uair sin brùth iuchair air an fhear a chluicheas e."
+  pedal_hint: "Airson troighean at, tagh e agus gluais am fear fìor."
   none: "Chan eil an t-organ seo a' liostadh nam meur-chlàr aige."
   not_assigned: "Gun sònrachadh"

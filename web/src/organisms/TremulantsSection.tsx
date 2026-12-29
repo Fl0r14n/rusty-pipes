@@ -3,13 +3,14 @@ import { Empty } from '../atoms/Empty'
 import { Tile } from '../atoms/Tile'
 import { attempt } from '../lib/actions'
 import { api, type Tremulant } from '../lib/api'
-import { startLearning } from '../lib/connection'
+import { sendCommand, startLearning } from '../lib/connection'
 import { t } from '../lib/i18n'
 import { patch, refresh, useTremulants } from '../lib/queries'
 import { ActionDialog } from './ActionDialog'
 
 const setTremulant = async (id: string, active: boolean) => {
   patch<Tremulant[]>('tremulants', tremulants => tremulants.map(tremulant => (tremulant.id === id ? { ...tremulant, active } : tremulant)))
+  if (sendCommand({ type: 'SetTremulant', id, active })) return
   const worked = await attempt(() => api.setTremulant(id, active), 'err_tremulant_fmt')
   if (!worked) await refresh('tremulants')
 }

@@ -39,6 +39,7 @@ gui:
   coupler_unison_off: "Perussoitto pois"
   coupler_bass: "basso"
   coupler_melody: "melodia"
+  swell_pedal: "Paisutuspoljin"
   tremulants_heading: "Tremulantit"
   no_tremulants: "Tremulantteja ei löytynyt."
 
@@ -486,5 +487,6 @@ web:
 keyboards:
   title: "Koskettimistot"
   hint: "Valitse urkujen koskettimisto ja paina sitten kosketinta siinä, jolla sitä soitetaan."
+  pedal_hint: "Valitse paisutuspoljin ja liikuta sitten oikeaa poljinta."
   none: "Nämä urut eivät ilmoita koskettimistojaan."
   not_assigned: "Ei määritetty"

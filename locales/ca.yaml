@@ -39,6 +39,7 @@ gui:
   coupler_unison_off: "Uníson desactivat"
   coupler_bass: "baix"
   coupler_melody: "melodia"
+  swell_pedal: "Pedal expressiu"
   tremulants_heading: "Tremolants"
   no_tremulants: "No s'han trobat tremolants."
 
@@ -486,5 +487,6 @@ web:
 keyboards:
   title: "Teclats"
   hint: "Tria un teclat de l'orgue i després prem una tecla del teclat que l'ha de tocar."
+  pedal_hint: "Per a un pedal expressiu, tria'l i mou el real."
   none: "Aquest orgue no indica els seus teclats."
   not_assigned: "No assignat"

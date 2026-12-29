@@ -1,4 +1,4 @@
-use crate::app_state::AppState;
+use crate::app_state::{AppState, ConsolePart};
 use crossterm::event::KeyCode;
 use ratatui::{
     prelude::*,
@@ -8,11 +8,12 @@ use rust_i18n::t;
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
-/// Screen that lists the keyboards of the organ and lets the user assign a real one to each.
+/// Screen that lists the keyboards and swell pedals of the organ and lets the user assign a real
+/// one to each.
 pub struct KeyboardsTuiState {
     list_state: ListState,
-    /// The channel of the keyboard that waits for a key, and since when
-    learning: Option<(u8, Instant)>,
+    /// The part that waits for the real one to be played, and since when
+    learning: Option<(ConsolePart, Instant)>,
 }
 
 impl KeyboardsTuiState {
@@ -33,22 +34,22 @@ impl KeyboardsTuiState {
         }
 
         let mut state = app_state.lock().unwrap();
-        let keyboards = state.get_keyboards();
+        let parts = state.list_console_parts();
         let selected = self.list_state.selected().unwrap_or(0);
-        let channel = keyboards.get(selected).map(|(channel, ..)| *channel);
+        let part = parts.get(selected).map(|(part, ..)| *part);
         match key {
             KeyCode::Esc => return true,
             KeyCode::Up => self.list_state.select(Some(selected.saturating_sub(1))),
-            KeyCode::Down if selected + 1 < keyboards.len() => {
+            KeyCode::Down if selected + 1 < parts.len() => {
                 self.list_state.select(Some(selected + 1));
             }
             KeyCode::Enter | KeyCode::Char('i') => {
-                self.learning = channel.map(|channel| (channel, Instant::now()));
+                self.learning = part.map(|part| (part, Instant::now()));
             }
             // Most letters play notes
             KeyCode::Delete => {
-                if let Some(channel) = channel {
-                    state.clear_keyboard(channel);
+                if let Some(part) = part {
+                    state.clear_console_part(part);
                 }
             }
             _ => {}
@@ -57,9 +58,9 @@ impl KeyboardsTuiState {
     }
 
     pub fn check_for_midi_input(&mut self, app_state: &Arc<Mutex<AppState>>) {
-        if let Some((channel, since)) = self.learning {
+        if let Some((part, since)) = self.learning {
             let mut state = app_state.lock().unwrap();
-            if state.assign_pressed_keyboard(channel, since).is_some() {
+            if state.assign_played_part(part, since).is_some() {
                 self.learning = None;
             }
         }
@@ -82,35 +83,35 @@ pub fn draw_keyboards(frame: &mut Frame, state: &mut KeyboardsTuiState, app_stat
         .constraints([Constraint::Min(5), Constraint::Length(4)])
         .split(area);
 
-    let keyboards = app_state.get_keyboards();
-    let items = keyboards.iter().map(|(_, name, input)| {
-        let input = match input {
-            Some(input) => format!(
-                "{}, {}",
-                input.device,
-                t!("midi_learn.channel_fmt", num = input.channel + 1)
-            ),
-            None => t!("keyboards.not_assigned").to_string(),
-        };
+    let parts = app_state.list_console_parts();
+    let items = parts.iter().map(|(_, name, input)| {
+        let not_assigned = t!("keyboards.not_assigned");
+        let input = input.as_deref().unwrap_or(&not_assigned);
         ListItem::new(format!(" {}\n     {}", name, input))
     });
     let list = List::new(items).highlight_style(Style::default().fg(Color::Black).bg(Color::Cyan));
     frame.render_stateful_widget(list, layout[0], &mut state.list_state);
 
-    let learning_name = state.learning.and_then(|(learning_channel, _)| {
-        keyboards
+    let pedal_hint = if app_state.organ.enclosures.is_empty() {
+        String::new()
+    } else {
+        t!("keyboards.pedal_hint").to_string()
+    };
+    let learning_name = state.learning.and_then(|(learning_part, _)| {
+        parts
             .iter()
-            .find(|(channel, ..)| *channel == learning_channel)
+            .find(|(part, ..)| *part == learning_part)
             .map(|(_, name, _)| name)
     });
-    let footer = if keyboards.is_empty() {
+    let footer = if parts.is_empty() {
         t!("keyboards.none").to_string()
     } else if let Some(name) = learning_name {
         format!("{} '{}'", t!("midi_learn.status_listening"), name)
     } else {
         format!(
-            "{}\nEnter: {} | Del: {} | Esc",
+            "{} {}\nEnter: {} | Del: {} | Esc",
             t!("keyboards.hint"),
+            pedal_hint,
             t!("midi_learn.btn_learn"),
             t!("midi_learn.btn_clear")
         )

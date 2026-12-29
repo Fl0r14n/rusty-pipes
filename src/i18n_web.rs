@@ -407,6 +407,8 @@ pub fn web_translations() -> Value {
         t!("web.modal_learn_title").into(),
     );
     s.insert("learn_waiting".into(), t!("web.learn_waiting").into());
+    s.insert("swell_pedal".into(), t!("gui.swell_pedal").into());
+    s.insert("pedal_hint".into(), t!("keyboards.pedal_hint").into());
     s.insert("learn_done".into(), t!("web.learn_done").into());
     s.insert("learn_timed_out".into(), t!("web.learn_timed_out").into());
 

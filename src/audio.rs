@@ -21,7 +21,7 @@ use crate::audio_convolver::StereoConvolver;
 use crate::audio_event::{enforce_voice_limit, process_message, process_note_on};
 use crate::audio_loader::LoaderPool;
 use crate::audio_recorder::AudioRecorder;
-use crate::voice::{CHANNEL_COUNT, TREMULANT_AM_BOOST, TremulantLfo, Voice};
+use crate::voice::{CHANNEL_COUNT, ENCLOSURE_TRAVEL_TIME, TREMULANT_AM_BOOST, TremulantLfo, Voice};
 
 // Handle struct that manages the lifecycle for the audio thread
 #[allow(dead_code)]
@@ -330,6 +330,12 @@ fn spawn_audio_processing_thread<P>(
         let mut prev_windchest_mods: HashMap<String, f32> = HashMap::new();
         let mut audio_recorder: Option<AudioRecorder> = None;
 
+        let mut enclosure_targets = vec![1.0f32; organ.enclosures.len()];
+        let mut enclosure_volumes = enclosure_targets.clone();
+        let mut prev_enclosure_volumes = enclosure_targets.clone();
+        // MIDI pedals move in steps, which would be audible without this
+        let max_enclosure_step = buffer_duration_secs / ENCLOSURE_TRAVEL_TIME;
+
         loop {
             // Check for stop signal
             if stop_signal.load(Ordering::Relaxed) {
@@ -348,6 +354,11 @@ fn spawn_audio_processing_thread<P>(
                 }
                 match msg {
                     AppMessage::NoteOn(..) => pending_note_queue.push_back(msg),
+                    AppMessage::SetEnclosureVolume(index, volume) => {
+                        if let Some(target) = enclosure_targets.get_mut(index) {
+                            *target = volume;
+                        }
+                    }
                     _ => process_message(
                         msg,
                         &mut wet_dry_ratio,
@@ -401,6 +412,12 @@ fn spawn_audio_processing_thread<P>(
 
             mix_buffer.fill(0.0);
             enforce_voice_limit(&mut voices, sample_rate, polyphony);
+
+            // Update swell pedals
+            prev_enclosure_volumes.copy_from_slice(&enclosure_volumes);
+            for (volume, target) in enclosure_volumes.iter_mut().zip(&enclosure_targets) {
+                *volume += (target - *volume).clamp(-max_enclosure_step, max_enclosure_step);
+            }
 
             // Update Tremulants
             let dt = buffer_size_frames as f32 / sample_rate as f32;
@@ -567,9 +584,18 @@ fn spawn_audio_processing_thread<P>(
                 }
                 voice.fade_level = env_end;
 
-                let gain_delta =
-                    (trem_end_am * env_end - trem_start_am * env_start) / buffer_size_frames as f32;
-                let mut current_gain_scalar = trem_start_am * env_start * voice.gain;
+                let volume_in = |volumes: &[f32]| -> f32 {
+                    voice
+                        .enclosures
+                        .iter()
+                        .map(|&index| volumes[index])
+                        .product()
+                };
+                let gain_start = trem_start_am * env_start * volume_in(&prev_enclosure_volumes);
+                let gain_end = trem_end_am * env_end * volume_in(&enclosure_volumes);
+
+                let gain_delta = (gain_end - gain_start) / buffer_size_frames as f32;
+                let mut current_gain_scalar = gain_start * voice.gain;
 
                 let mix_chunks = mix_buffer.chunks_exact_mut(CHANNEL_COUNT);
                 let is_fast_path = (avg_pitch - 1.0).abs() < 0.00001;

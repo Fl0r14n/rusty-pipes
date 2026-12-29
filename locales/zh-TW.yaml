@@ -39,6 +39,7 @@ gui:
   coupler_unison_off: "同度關閉"
   coupler_bass: "低音"
   coupler_melody: "旋律"
+  swell_pedal: "表情踏板"
   tremulants_heading: "顫音器 (Tremulants)"
   no_tremulants: "未找到顫音器。"
 
@@ -486,5 +487,6 @@ web:
 keyboards:
   title: "鍵盤"
   hint: "選擇管風琴的一個鍵盤,然後在要彈奏它的鍵盤上按一個鍵。"
+  pedal_hint: "對於表情踏板,請選擇它,然後移動真實的踏板。"
   none: "此管風琴沒有列出其鍵盤。"
   not_assigned: "未指派"

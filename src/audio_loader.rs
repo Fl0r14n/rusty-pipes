@@ -321,6 +321,7 @@ mod tests {
             Some(preloaded),
             &pool,
             None,
+            Default::default(),
         )
         .unwrap();
 

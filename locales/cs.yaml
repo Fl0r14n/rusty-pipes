@@ -39,6 +39,7 @@ gui:
   coupler_unison_off: "Bez základní polohy"
   coupler_bass: "bas"
   coupler_melody: "melodie"
+  swell_pedal: "Žaluziový pedál"
   tremulants_heading: "Tremulanty"
   no_tremulants: "Nebyly nalezeny žádné tremulanty."
 
@@ -486,5 +487,6 @@ web:
 keyboards:
   title: "Klaviatury"
   hint: "Vyberte klaviaturu varhan a potom stiskněte klávesu na té, která ji má hrát."
+  pedal_hint: "U žaluziového pedálu jej vyberte a pohněte skutečným."
   none: "Tyto varhany neuvádějí své klaviatury."
   not_assigned: "Nepřiřazeno"

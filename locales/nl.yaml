@@ -39,6 +39,7 @@ gui:
   coupler_unison_off: "Unisono uit"
   coupler_bass: "bas"
   coupler_melody: "melodie"
+  swell_pedal: "Zwelpedaal"
   tremulants_heading: "Tremulanten"
   no_tremulants: "Geen tremulanten gevonden."
 
@@ -486,5 +487,6 @@ web:
 keyboards:
   title: "Klavieren"
   hint: "Kies een klavier van het orgel en druk dan op een toets van het klavier dat het moet bespelen."
+  pedal_hint: "Kies een zwelpedaal en beweeg daarna het echte."
   none: "Dit orgel vermeldt zijn klavieren niet."
   not_assigned: "Niet toegewezen"
