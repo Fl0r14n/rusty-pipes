@@ -34,6 +34,11 @@ gui:
   default_preset_name_fmt: "Předvolba F%{num}"
   default_pedal_name: "Pedál"
   default_manual_name_fmt: "Manuál %{num}"
+  couplers_heading: "Spojky"
+  no_couplers: "Tyto varhany nemají spojky."
+  coupler_unison_off: "Bez základní polohy"
+  coupler_bass: "bas"
+  coupler_melody: "melodie"
   tremulants_heading: "Tremulanty"
   no_tremulants: "Nebyly nalezeny žádné tremulanty."
 
@@ -304,6 +309,7 @@ web:
 
   tab_presets: "Presety"
   tab_stops: "Rejstříky"
+  tab_stops_couplers: "Rejstříky a spojky"
   tab_tremulants: "Tremulanty"
   tab_audio: "Zvuk"
   tab_recording: "Nahrávání"
@@ -442,6 +448,7 @@ web:
   err_load_fmt: "Načtení selhalo: %{err}"
   err_save_fmt: "Uložení selhalo: %{err}"
   err_clear_fmt: "Mazání selhalo: %{err}"
+  err_coupler_fmt: "Spojku se nepodařilo přepnout: %{err}"
   err_tremulant_fmt: "Přepnutí tremulantu selhalo: %{err}"
   err_recording_fmt: "Nahrávání selhalo: %{err}"
   err_panic_fmt: "Panika selhala: %{err}"

@@ -34,6 +34,11 @@ gui:
   default_preset_name_fmt: "Preset F%{num}"
   default_pedal_name: "Pedal"
   default_manual_name_fmt: "Manual %{num}"
+  couplers_heading: "Kopler"
+  no_couplers: "Dette orgelet har ingen kopler."
+  coupler_unison_off: "Unison av"
+  coupler_bass: "bass"
+  coupler_melody: "melodi"
   tremulants_heading: "Tremulanter"
   no_tremulants: "Ingen tremulanter funnet."
 
@@ -304,6 +309,7 @@ web:
 
   tab_presets: "Presets"
   tab_stops: "Registre"
+  tab_stops_couplers: "Stemmer og kopler"
   tab_tremulants: "Tremulanter"
   tab_audio: "Lyd"
   tab_recording: "Opptak"
@@ -442,6 +448,7 @@ web:
   err_load_fmt: "Lasting mislyktes: %{err}"
   err_save_fmt: "Lagring mislyktes: %{err}"
   err_clear_fmt: "Fjerning mislyktes: %{err}"
+  err_coupler_fmt: "Kunne ikke bytte koppel: %{err}"
   err_tremulant_fmt: "Tremulantveksling mislyktes: %{err}"
   err_recording_fmt: "Opptak mislyktes: %{err}"
   err_panic_fmt: "Panikk mislyktes: %{err}"

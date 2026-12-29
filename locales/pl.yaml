@@ -34,6 +34,11 @@ gui:
   default_preset_name_fmt: "Preset F%{num}"
   default_pedal_name: "Pedał"
   default_manual_name_fmt: "Manuał %{num}"
+  couplers_heading: "Połączenia"
+  no_couplers: "Te organy nie mają połączeń."
+  coupler_unison_off: "Unison wyłączony"
+  coupler_bass: "bas"
+  coupler_melody: "melodia"
   tremulants_heading: "Tremulanty"
   no_tremulants: "Nie znaleziono tremulantów."
 
@@ -304,6 +309,7 @@ web:
 
   tab_presets: "Presety"
   tab_stops: "Głosy"
+  tab_stops_couplers: "Głosy i połączenia"
   tab_tremulants: "Tremulanty"
   tab_audio: "Audio"
   tab_recording: "Nagrywanie"
@@ -442,6 +448,7 @@ web:
   err_load_fmt: "Ładowanie nie powiodło się: %{err}"
   err_save_fmt: "Zapis nie powiódł się: %{err}"
   err_clear_fmt: "Czyszczenie nie powiodło się: %{err}"
+  err_coupler_fmt: "Nie udało się przełączyć połączenia: %{err}"
   err_tremulant_fmt: "Przełączenie tremulanta nie powiodło się: %{err}"
   err_recording_fmt: "Nagrywanie nie powiodło się: %{err}"
   err_panic_fmt: "Panika nie powiodła się: %{err}"

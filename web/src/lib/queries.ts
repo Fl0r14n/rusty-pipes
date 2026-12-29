@@ -1,5 +1,5 @@
 import { QueryClient, useQuery } from '@tanstack/react-query'
-import { api, type AudioConfig, type AudioSettings, type Config, type Stop } from './api'
+import { api, type AudioConfig, type AudioSettings, type Config, type Coupler, type Stop } from './api'
 
 export const queryClient = new QueryClient({
   defaultOptions: {
@@ -10,6 +10,7 @@ export const queryClient = new QueryClient({
 
 export const useOrgan = () => useQuery({ queryKey: ['organ'], queryFn: api.organ })
 export const useStops = () => useQuery({ queryKey: ['stops'], queryFn: api.stops })
+export const useCouplers = () => useQuery({ queryKey: ['couplers'], queryFn: api.couplers })
 export const usePresets = () => useQuery({ queryKey: ['presets'], queryFn: api.presets })
 export const useTremulants = () => useQuery({ queryKey: ['tremulants'], queryFn: api.tremulants })
 export const useKeyboards = () => useQuery({ queryKey: ['keyboards'], queryFn: api.keyboards })
@@ -24,11 +25,20 @@ export const patch = <T>(key: string, change: (data: T) => T) => {
   queryClient.setQueryData<T>([key], data => data && change(data))
 }
 
-export const setActiveChannels = async (active: Record<string, number[]>) => {
-  // The answer of a running request may be older than this change
-  if (queryClient.isFetching({ queryKey: ['stops'] }) > 0) {
-    await queryClient.fetchQuery({ queryKey: ['stops'], queryFn: api.stops }).catch(console.warn)
+// The answer of a running request may be older than a change that has just arrived
+const finishRequest = async (key: string, queryFn: () => Promise<unknown>) => {
+  if (queryClient.isFetching({ queryKey: [key] }) > 0) {
+    await queryClient.fetchQuery({ queryKey: [key], queryFn }).catch(console.warn)
   }
+}
+
+export const setActiveCouplers = async (active: string[]) => {
+  await finishRequest('couplers', api.couplers)
+  patch<Coupler[]>('couplers', couplers => couplers.map(coupler => ({ ...coupler, active: active.includes(coupler.id) })))
+}
+
+export const setActiveChannels = async (active: Record<string, number[]>) => {
+  await finishRequest('stops', api.stops)
   patch<Stop[]>('stops', stops => stops.map(stop => ({ ...stop, active_channels: active[stop.index] ?? [] })))
 }
 

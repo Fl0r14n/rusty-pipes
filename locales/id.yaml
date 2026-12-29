@@ -34,6 +34,11 @@ gui:
   default_preset_name_fmt: "Preset F%{num}"
   default_pedal_name: "Pedal"
   default_manual_name_fmt: "Manual %{num}"
+  couplers_heading: "Kopel"
+  no_couplers: "Organ ini tidak memiliki kopel."
+  coupler_unison_off: "Unison mati"
+  coupler_bass: "bas"
+  coupler_melody: "melodi"
   tremulants_heading: "Tremulant"
   no_tremulants: "Tidak ada tremulant ditemukan."
 
@@ -304,6 +309,7 @@ web:
 
   tab_presets: "Preset"
   tab_stops: "Stop"
+  tab_stops_couplers: "Register & kopel"
   tab_tremulants: "Tremulan"
   tab_audio: "Audio"
   tab_recording: "Rekaman"
@@ -442,6 +448,7 @@ web:
   err_load_fmt: "Pemuatan gagal: %{err}"
   err_save_fmt: "Penyimpanan gagal: %{err}"
   err_clear_fmt: "Penghapusan gagal: %{err}"
+  err_coupler_fmt: "Gagal mengubah kopel: %{err}"
   err_tremulant_fmt: "Pengalihan tremulan gagal: %{err}"
   err_recording_fmt: "Perekaman gagal: %{err}"
   err_panic_fmt: "Panik gagal: %{err}"

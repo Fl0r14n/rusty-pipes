@@ -1280,6 +1280,8 @@ fn read_coupler(id_str: String, manual_id: &str, props: &IniProps) -> Coupler {
             upward_intramanual: through("UpwardIntramanual"),
             downward_intramanual: through("DownwardIntramanual"),
         },
+        first_midi_note: read_number(props, "FirstMIDINoteNumber", 0),
+        key_count: read_number(props, "NumberOfKeys", 127),
         control: read_switch_logic(props),
     }
 }

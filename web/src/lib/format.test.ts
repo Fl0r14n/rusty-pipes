@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'bun:test'
-import type { MidiDevice } from './api'
-import { describeMapping, describeOtherChannels, formatFileSize, groupStops, isStopOn, stopName } from './format'
+import type { Coupler, MidiDevice } from './api'
+import { describeMapping, describeOtherChannels, formatFileSize, isStopOn, listDivisions, stopName } from './format'
 import { findLanguage, setTranslations, t } from './i18n'
 
 const languages = ['en', 'de', 'pt-BR'].map(code => ({ code, native_name: code, flag: '' }))
@@ -24,11 +24,25 @@ const stop = (name: string, division = '', is_key_noise = false) => ({
   name,
   division,
   channel: 1,
+  keyboard: null as string | null,
   is_key_noise,
   active_channels: [] as number[]
 })
 
 describe('stops', () => {
+  it('stops and couplers are grouped by the keyboard that they belong to', () => {
+    const coupler = (id: string, keyboard: string): Coupler => ({ id, label: '+ Swell', name: id, channel: 1, keyboard, active: false })
+    const divisions = listDivisions(
+      [{ ...stop('Bourdon', 'SW'), keyboard: 'Schwellwerk' }, stop('Keys', 'HW', true)],
+      [coupler('1', 'Schwellwerk'), coupler('2', 'Solowerk'), coupler('3', 'Solowerk')]
+    )
+    expect(divisions.map(({ name, stops, couplers }) => [name, stops.length, couplers.length])).toEqual([
+      ['Schwellwerk', 1, 1],
+      ['Solowerk', 0, 2],
+      ['Key noises', 1, 0]
+    ])
+  })
+
   it('a stop is only on if its own keyboard plays it', () => {
     expect(isStopOn({ ...stop('Principal'), active_channels: [0] })).toBe(false)
     expect(isStopOn({ ...stop('Principal'), active_channels: [0, 1] })).toBe(true)
@@ -51,7 +65,7 @@ describe('stops', () => {
   })
 
   it('key noises come last in a group of their own', () => {
-    const groups = groupStops([stop('Keys', 'HW', true), stop('Principal', 'HW'), stop('Bell'), stop('Octave', 'HW')])
+    const groups = listDivisions([stop('Keys', 'HW', true), stop('Principal', 'HW'), stop('Bell'), stop('Octave', 'HW')], [])
     expect(groups.map(({ name, stops }) => [name, stops.length])).toEqual([
       ['Hauptwerk (HW)', 2],
       ['Stops', 1],

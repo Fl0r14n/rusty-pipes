@@ -34,6 +34,11 @@ gui:
   default_preset_name_fmt: "프리셋 F%{num}"
   default_pedal_name: "페달"
   default_manual_name_fmt: "손건반 %{num}"
+  couplers_heading: "커플러"
+  no_couplers: "이 오르간에는 커플러가 없습니다."
+  coupler_unison_off: "유니즌 끔"
+  coupler_bass: "베이스"
+  coupler_melody: "멜로디"
   tremulants_heading: "트레물런트 (Tremulants)"
   no_tremulants: "트레물런트를 찾을 수 없습니다."
 
@@ -304,6 +309,7 @@ web:
 
   tab_presets: "프리셋"
   tab_stops: "스톱"
+  tab_stops_couplers: "스톱 및 커플러"
   tab_tremulants: "트레뮬런트"
   tab_audio: "오디오"
   tab_recording: "녹음"
@@ -442,6 +448,7 @@ web:
   err_load_fmt: "로드 실패: %{err}"
   err_save_fmt: "저장 실패: %{err}"
   err_clear_fmt: "지우기 실패: %{err}"
+  err_coupler_fmt: "커플러 전환 실패: %{err}"
   err_tremulant_fmt: "트레뮬런트 토글 실패: %{err}"
   err_recording_fmt: "녹음 실패: %{err}"
   err_panic_fmt: "패닉 실패: %{err}"

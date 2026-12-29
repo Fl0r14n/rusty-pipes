@@ -6,6 +6,7 @@ export interface Stop {
   active_channels: number[]
   division: string
   channel: number | null
+  keyboard: string | null
   is_key_noise: boolean
 }
 
@@ -14,6 +15,15 @@ export interface Preset {
   name: string | null
   occupied: boolean
   is_last_loaded: boolean
+}
+
+export interface Coupler {
+  id: string
+  label: string
+  name: string
+  channel: number
+  keyboard: string
+  active: boolean
 }
 
 export interface Tremulant {
@@ -145,6 +155,8 @@ export const api = {
   presets: () => get<Preset[]>('/presets'),
   loadPreset: (slot: number) => post(`/presets/${slot}/load`),
   savePreset: (slot: number, name: string) => post(`/presets/${slot}/save`, { name }),
+  couplers: () => get<Coupler[]>('/couplers'),
+  setCoupler: (id: string, active: boolean) => post(`/couplers/${encodeURIComponent(id)}`, { active }),
   tremulants: () => get<Tremulant[]>('/tremulants'),
   setTremulant: (id: string, active: boolean) => post(`/tremulants/${encodeURIComponent(id)}`, { active }),
   keyboards: () => get<Keyboard[]>('/keyboards'),

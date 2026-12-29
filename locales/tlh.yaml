@@ -34,6 +34,11 @@ gui:
   default_preset_name_fmt: "ghun F%{num}"
   default_pedal_name: "qam SeHlaw"
   default_manual_name_fmt: "ghop SeHlaw %{num}"
+  couplers_heading: "rarwI'mey"
+  no_couplers: "rarwI' ghajbe' orghanvam."
+  coupler_unison_off: "wa' QoQ chu'Ha'"
+  coupler_bass: "'IwghargH"
+  coupler_melody: "bom"
   tremulants_heading: "Qommey"
   no_tremulants: "Qom tu'be'."
 
@@ -304,6 +309,7 @@ web:
 
   tab_presets: "lojmIt cher"
   tab_stops: "ghu'"
+  tab_stops_couplers: "wab rarwI' je"
   tab_tremulants: "tremulants"
   tab_audio: "wab"
   tab_recording: "ghItlh"
@@ -442,6 +448,7 @@ web:
   err_load_fmt: "lI' Qapbe': %{err}"
   err_save_fmt: "pol Qapbe': %{err}"
   err_clear_fmt: "Qaw' Qapbe': %{err}"
+  err_coupler_fmt: "rarwI' choHlu'be': %{err}"
   err_tremulant_fmt: "tremulant choHmoH Qapbe': %{err}"
   err_recording_fmt: "ghItlh Qapbe': %{err}"
   err_panic_fmt: "QIHchu' Qapbe': %{err}"

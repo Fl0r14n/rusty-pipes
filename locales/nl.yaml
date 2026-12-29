@@ -34,6 +34,11 @@ gui:
   default_preset_name_fmt: "Preset F%{num}"
   default_pedal_name: "Pedaal"
   default_manual_name_fmt: "Manuaal %{num}"
+  couplers_heading: "Koppelingen"
+  no_couplers: "Dit orgel heeft geen koppelingen."
+  coupler_unison_off: "Unisono uit"
+  coupler_bass: "bas"
+  coupler_melody: "melodie"
   tremulants_heading: "Tremulanten"
   no_tremulants: "Geen tremulanten gevonden."
 
@@ -304,6 +309,7 @@ web:
 
   tab_presets: "Presets"
   tab_stops: "Registers"
+  tab_stops_couplers: "Registers en koppelingen"
   tab_tremulants: "Tremulanten"
   tab_audio: "Audio"
   tab_recording: "Opname"
@@ -442,6 +448,7 @@ web:
   err_load_fmt: "Laden mislukt: %{err}"
   err_save_fmt: "Opslaan mislukt: %{err}"
   err_clear_fmt: "Wissen mislukt: %{err}"
+  err_coupler_fmt: "Koppeling schakelen mislukt: %{err}"
   err_tremulant_fmt: "Tremulant schakelen mislukt: %{err}"
   err_recording_fmt: "Opname mislukt: %{err}"
   err_panic_fmt: "Paniek mislukt: %{err}"

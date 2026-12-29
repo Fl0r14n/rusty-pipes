@@ -64,8 +64,7 @@ pub struct Manual {
 }
 
 /// Represents a coupler, which plays the keys of one manual on another one.
-#[allow(dead_code)]
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct Coupler {
     pub name: String,
     pub id_str: String,
@@ -75,7 +74,27 @@ pub struct Coupler {
     pub unison_off: bool,              // Silences the manual's own stops instead of coupling
     pub kind: CouplerKind,
     pub couples_through: CoupleThrough,
+    pub first_midi_note: u8, // First key that it acts on
+    pub key_count: usize,
     pub control: SwitchLogic,
+}
+
+impl Default for Coupler {
+    fn default() -> Self {
+        Self {
+            name: String::new(),
+            id_str: String::new(),
+            manual_id: String::new(),
+            destination_manual_id: String::new(),
+            key_shift: 0,
+            unison_off: false,
+            kind: CouplerKind::default(),
+            couples_through: CoupleThrough::default(),
+            first_midi_note: 0,
+            key_count: 128,
+            control: SwitchLogic::default(),
+        }
+    }
 }
 
 /// Which of the pressed keys a coupler passes on.
@@ -88,7 +107,6 @@ pub enum CouplerKind {
 }
 
 /// Which couplers of the destination manual also act on the coupled keys.
-#[allow(dead_code)]
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct CoupleThrough {
     pub unison_intermanual: bool,
@@ -362,11 +380,62 @@ impl Organ {
     /// The virtual MIDI channel that plays the keyboard this stop belongs to, if
     /// the organ definition names one. Keyboards are on the channels in their order.
     pub fn channel_of_stop(&self, stop: &Stop) -> Option<u8> {
-        let manual_id = stop.manual_id.as_ref()?;
+        self.channel_of_manual(stop.manual_id.as_ref()?)
+    }
+
+    /// The virtual MIDI channel that plays a keyboard. More than 16 can't be played.
+    pub fn channel_of_manual(&self, manual_id: &str) -> Option<u8> {
         (0..16)
             .zip(&self.manuals)
-            .find(|(_, manual)| manual.id_str == *manual_id)
+            .find(|(_, manual)| manual.id_str == manual_id)
             .map(|(channel, _)| channel)
+    }
+
+    /// The name of a keyboard without the number that some organs put in front.
+    pub fn keyboard_name<'a>(&'a self, manual_id: &'a str) -> &'a str {
+        let manual = self.manuals.iter().find(|m| m.id_str == manual_id);
+        let name = manual.map_or(manual_id, |m| m.name.as_str());
+        match name.split_once('.') {
+            Some((number, rest))
+                if !rest.trim().is_empty() && number.chars().all(|c| c.is_ascii_digit()) =>
+            {
+                rest.trim()
+            }
+            _ => name,
+        }
+    }
+
+    /// What a coupler adds to its keyboard, e.g. "+ Swell 4'". The names in the
+    /// organ definition can be as short as "Coupler 1".
+    pub fn coupler_label(&self, coupler: &Coupler) -> String {
+        if coupler.unison_off {
+            return t!("gui.coupler_unison_off").to_string();
+        }
+        let shift = match coupler.key_shift {
+            0 => String::new(),
+            12 => " 4'".to_string(),
+            -12 => " 16'".to_string(),
+            keys => format!(" {:+}", keys),
+        };
+        let kind = match coupler.kind {
+            CouplerKind::Normal => String::new(),
+            CouplerKind::Bass => format!(" ({})", t!("gui.coupler_bass")),
+            CouplerKind::Melody => format!(" ({})", t!("gui.coupler_melody")),
+        };
+        let keyboard = self.keyboard_name(&coupler.destination_manual_id);
+        format!("+ {keyboard}{shift}{kind}")
+    }
+
+    /// The couplers that can be played with their channel, in the order of the keyboards.
+    pub fn list_couplers(&self) -> Vec<(u8, &Coupler)> {
+        let mut couplers: Vec<_> = self
+            .couplers
+            .iter()
+            .filter(|c| c.unison_off || self.channel_of_manual(&c.destination_manual_id).is_some())
+            .filter_map(|c| Some((self.channel_of_manual(&c.manual_id)?, c)))
+            .collect();
+        couplers.sort_by_key(|(channel, _)| *channel);
+        couplers
     }
 
     /// Whether a stop sounds on its own keyboard. If that isn't known, any channel counts.

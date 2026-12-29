@@ -8,6 +8,7 @@ const stop = (active_channels: number[]): Stop => ({
   active_channels,
   division: 'HW',
   channel: 1,
+  keyboard: null,
   is_key_noise: false
 })
 

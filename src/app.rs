@@ -15,6 +15,9 @@ pub enum WsMessage {
     StopsChanged {
         active_channels: BTreeMap<usize, BTreeSet<u8>>, // Keyed by stop index
     },
+    CouplersChanged {
+        active: BTreeSet<String>, // IDs of the couplers that are on
+    },
     PresetsChanged,
     TremulantsChanged,
     KeyboardsChanged,

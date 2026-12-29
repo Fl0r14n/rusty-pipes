@@ -16,6 +16,7 @@ pub struct OrganState {
     /// Number of stops of the organ, to notice that its definition has changed.
     pub stop_count: usize,
     pub stops: Vec<SavedStop>,
+    pub couplers: BTreeSet<String>,
     pub tremulants: BTreeSet<String>,
 }
 
@@ -145,6 +146,7 @@ mod tests {
         let state = OrganState {
             stop_count: 3,
             stops: vec![saved(1, "Flute 4'")],
+            couplers: BTreeSet::from(["002".to_string()]),
             tremulants: BTreeSet::from(["001".to_string()]),
         };
         state.save(&path).unwrap();

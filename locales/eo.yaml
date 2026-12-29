@@ -34,6 +34,11 @@ gui:
   default_preset_name_fmt: "Antaŭagordo F%{num}"
   default_pedal_name: "Pedalo"
   default_manual_name_fmt: "Manualo %{num}"
+  couplers_heading: "Kupliloj"
+  no_couplers: "Ĉi tiu orgeno ne havas kuplilojn."
+  coupler_unison_off: "Unisono malŝaltita"
+  coupler_bass: "baso"
+  coupler_melody: "melodio"
   tremulants_heading: "Tremoliloj"
   no_tremulants: "Neniu tremolilo trovita."
 
@@ -304,6 +309,7 @@ web:
 
   tab_presets: "Antaŭagordoj"
   tab_stops: "Registroj"
+  tab_stops_couplers: "Registroj kaj kupliloj"
   tab_tremulants: "Tremoluloj"
   tab_audio: "Aŭdio"
   tab_recording: "Registrado"
@@ -442,6 +448,7 @@ web:
   err_load_fmt: "Ŝargo malsukcesis: %{err}"
   err_save_fmt: "Konservo malsukcesis: %{err}"
   err_clear_fmt: "Forigo malsukcesis: %{err}"
+  err_coupler_fmt: "Ne eblis ŝalti la kuplilon: %{err}"
   err_tremulant_fmt: "Tremolula baskulo malsukcesis: %{err}"
   err_recording_fmt: "Registrado malsukcesis: %{err}"
   err_panic_fmt: "Paniko malsukcesis: %{err}"

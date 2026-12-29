@@ -34,6 +34,11 @@ gui:
   default_preset_name_fmt: "Ro-shuidheachadh F%{num}"
   default_pedal_name: "Troighean"
   default_manual_name_fmt: "Meur-chlàr %{num}"
+  couplers_heading: "Càraidichean"
+  no_couplers: "Chan eil càraidichean aig an òrgan seo."
+  coupler_unison_off: "Aon-ghuth dheth"
+  coupler_bass: "beus"
+  coupler_melody: "fonn"
   tremulants_heading: "Critheachan"
   no_tremulants: "Cha deach critheach a lorg."
 
@@ -304,6 +309,7 @@ web:
 
   tab_presets: "Ro-shuidhichidhean"
   tab_stops: "Stadan"
+  tab_stops_couplers: "Stadan is càraidichean"
   tab_tremulants: "Tremulants"
   tab_audio: "Fuaim"
   tab_recording: "Clàradh"
@@ -442,6 +448,7 @@ web:
   err_load_fmt: "Dh'fhàillig luchdachadh: %{err}"
   err_save_fmt: "Dh'fhàillig sàbhaladh: %{err}"
   err_clear_fmt: "Dh'fhàillig glanadh: %{err}"
+  err_coupler_fmt: "Dh'fhàillig atharrachadh a' chàraidiche: %{err}"
   err_tremulant_fmt: "Dh'fhàillig toglachadh tremulant: %{err}"
   err_recording_fmt: "Dh'fhàillig clàradh: %{err}"
   err_panic_fmt: "Dh'fhàillig panaig: %{err}"

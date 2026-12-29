@@ -4,7 +4,7 @@ import { attempt } from '../lib/actions'
 import { api } from '../lib/api'
 import { channelChoices } from '../lib/format'
 import { t } from '../lib/i18n'
-import { useOrgan, useStops } from '../lib/queries'
+import { useCouplers, useOrgan, useStops } from '../lib/queries'
 import { SelectSetting } from '../molecules/SelectSetting'
 import { AddOrganButton } from '../organisms/AddOrganButton'
 import { AudioSection } from '../organisms/AudioSection'
@@ -24,6 +24,7 @@ interface PlayPageProps {
 export const PlayPage = ({ tab, onTabChange }: PlayPageProps) => {
   const { data: organ } = useOrgan()
   const { data: stops = [] } = useStops()
+  const { data: couplers = [] } = useCouplers()
   const [chosenChannel, setChannel] = useState<number | null>(null)
   const hasOwnKeyboards = stops.some(stop => stop.channel !== null)
   const channel = hasOwnKeyboards ? chosenChannel : (chosenChannel ?? 0)
@@ -38,7 +39,7 @@ export const PlayPage = ({ tab, onTabChange }: PlayPageProps) => {
     },
     {
       id: 'stops',
-      label: t('tab_stops'),
+      label: t(couplers.length > 0 ? 'tab_stops_couplers' : 'tab_stops'),
       hint: t(channel === null ? 'stops_own_keyboard_hint' : 'stops_channel_hint'),
       extra: (
         <SelectSetting

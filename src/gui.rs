@@ -282,11 +282,10 @@ impl App for EguiApp {
             }
             // Panic key: P
             if input.key_pressed(egui::Key::P) {
-                self.audio_tx
-                    .send(AppMessage::AllNotesOff)
-                    .unwrap_or_else(|e| {
-                        log::error!("ERROR sending AllNotesOff: {}", e);
-                    });
+                let mut app_state = self.app_state.lock().unwrap();
+                if let Err(e) = app_state.stop_all_notes(&self.audio_tx) {
+                    log::error!("ERROR sending AllNotesOff: {}", e);
+                }
             }
 
             // Arrow key navigation
@@ -679,6 +678,8 @@ impl EguiApp {
                                 }
                             });
 
+                        self.draw_couplers(ui, &organ);
+
                         ui.separator();
                         ui.heading(t!("gui.tremulants_heading"));
                         ui.add_space(5.0);
@@ -868,8 +869,8 @@ impl EguiApp {
                             if ui.add_enabled_ui(is_playing, |ui| {
                                 ui.add_sized(ctrl_btn_size, egui::Button::new("⏪"))
                             }).inner.on_hover_text(t!("gui.midi_player_rewind")).clicked() {
-                                let state = self.app_state.lock().unwrap();
-                                let _ = self.audio_tx.send(AppMessage::AllNotesOff);
+                                let mut state = self.app_state.lock().unwrap();
+                                let _ = state.stop_all_notes(&self.audio_tx);
                                 if let Some(tx) = &state.midi_seek_tx {
                                     let _ = tx.send(-15);
                                 }
@@ -883,8 +884,7 @@ impl EguiApp {
                                     state.midi_file_stop_signal.store(true, std::sync::atomic::Ordering::Relaxed);
                                     state.is_midi_file_playing = false;
                                     state.handle_tui_all_notes_off();
-                                    state.channel_active_notes.clear();
-                                    let _ = self.audio_tx.send(AppMessage::AllNotesOff);
+                                    let _ = state.stop_all_notes(&self.audio_tx);
                                 }
                             } else {
                                 // We use add_enabled so the button looks disabled if no file is selected
@@ -909,8 +909,8 @@ impl EguiApp {
                             if ui.add_enabled_ui(is_playing, |ui| {
                                 ui.add_sized(ctrl_btn_size, egui::Button::new("⏩"))
                             }).inner.on_hover_text(t!("gui.midi_player_fastforward")).clicked() {
-                                let state = self.app_state.lock().unwrap();
-                                let _ = self.audio_tx.send(AppMessage::AllNotesOff);
+                                let mut state = self.app_state.lock().unwrap();
+                                let _ = state.stop_all_notes(&self.audio_tx);
                                 if let Some(tx) = &state.midi_seek_tx {
                                     let _ = tx.send(15);
                                 }
@@ -950,9 +950,9 @@ impl EguiApp {
                                 let delta = (target_time - current_time) as i32;
 
                                 // Send command
-                                let state = self.app_state.lock().unwrap();
+                                let mut state = self.app_state.lock().unwrap();
                                 // Silence notes before jumping
-                                let _ = self.audio_tx.send(AppMessage::AllNotesOff);
+                                let _ = state.stop_all_notes(&self.audio_tx);
                                 
                                 if let Some(tx) = &state.midi_seek_tx {
                                     // midi.rs handles the math: new_time = current + delta
@@ -1057,11 +1057,39 @@ impl EguiApp {
                 .clicked()
             {
                 let mut app_state = self.app_state.lock().unwrap();
-                if let Err(e) = self.audio_tx.send(AppMessage::AllNotesOff) {
+                if let Err(e) = app_state.stop_all_notes(&self.audio_tx) {
                     app_state.add_midi_log(format!("ERROR: {}", e));
                 }
             }
         });
+    }
+
+    fn draw_couplers(&self, ui: &mut egui::Ui, organ: &Organ) {
+        let couplers = organ.list_couplers();
+        if couplers.is_empty() {
+            return;
+        }
+        ui.separator();
+        ui.heading(t!("gui.couplers_heading"));
+        ui.add_space(5.0);
+
+        let mut app_state = self.app_state.lock().unwrap();
+        for keyboard in couplers.chunk_by(|a, b| a.0 == b.0) {
+            ui.label(organ.keyboard_name(&keyboard[0].1.manual_id));
+            ui.horizontal_wrapped(|ui| {
+                for (_, coupler) in keyboard {
+                    let mut is_on = app_state.active_couplers.contains(&coupler.id_str);
+                    let label = organ.coupler_label(coupler);
+                    if ui.toggle_value(&mut is_on, label).changed() {
+                        if let Err(e) =
+                            app_state.set_coupler_active(&coupler.id_str, is_on, &self.audio_tx)
+                        {
+                            app_state.add_midi_log(format!("ERROR: {}", e));
+                        }
+                    }
+                }
+            });
+        }
     }
 
     #[cfg_attr(feature = "hotpath", hotpath::measure)]

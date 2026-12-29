@@ -34,6 +34,11 @@ gui:
   default_preset_name_fmt: "Réamhshocrú F%{num}"
   default_pedal_name: "Troitheán"
   default_manual_name_fmt: "Méarchlár %{num}"
+  couplers_heading: "Cúplálaithe"
+  no_couplers: "Níl aon chúplálaithe ag an orgán seo."
+  coupler_unison_off: "Aonsan as"
+  coupler_bass: "dord"
+  coupler_melody: "fonn"
   tremulants_heading: "Creatháin"
   no_tremulants: "Níor aimsíodh aon chreathán."
 
@@ -304,6 +309,7 @@ web:
 
   tab_presets: "Réamhshocruithe"
   tab_stops: "Stadanna"
+  tab_stops_couplers: "Stopanna agus cúplálaithe"
   tab_tremulants: "Tremulants"
   tab_audio: "Fuaim"
   tab_recording: "Taifead"
@@ -442,6 +448,7 @@ web:
   err_load_fmt: "Theip ar lódáil: %{err}"
   err_save_fmt: "Theip ar shábháil: %{err}"
   err_clear_fmt: "Theip ar ghlanadh: %{err}"
+  err_coupler_fmt: "Theip ar athrú an chúplálaí: %{err}"
   err_tremulant_fmt: "Theip ar scoránú tremulant: %{err}"
   err_recording_fmt: "Theip ar thaifead: %{err}"
   err_panic_fmt: "Theip ar scaoll: %{err}"
