@@ -313,6 +313,7 @@ web:
   stops_channel_hint: "Alla växlingsåtgärder gäller denna kanal."
   channel_fmt: "Kanal %{num}"
   default_division_heading: "Stämmor"
+  key_noise_heading: "Tangentljud"
   tremulants_hint: "Tryck för att växla. Långt tryck för att lära in en aktivera/inaktivera-utlösare."
   no_tremulants: "Denna orgel har inga tremulanter."
 

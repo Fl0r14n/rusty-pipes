@@ -313,6 +313,7 @@ web:
   stops_channel_hint: "すべての切替操作はこのチャンネルに作用します。"
   channel_fmt: "チャンネル %{num}"
   default_division_heading: "ストップ"
+  key_noise_heading: "鍵盤の動作音"
   tremulants_hint: "タップで切り替え。長押しで有効化/無効化トリガーを学習します。"
   no_tremulants: "このオルガンにはトレモロがありません。"
 

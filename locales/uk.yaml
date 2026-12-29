@@ -313,6 +313,7 @@ web:
   stops_channel_hint: "Усі дії перемикання застосовуються до цього каналу."
   channel_fmt: "Канал %{num}"
   default_division_heading: "Регістри"
+  key_noise_heading: "Шум клавіш"
   tremulants_hint: "Торкніться, щоб перемкнути. Довге натискання — навчання тригера увімк/вимк."
   no_tremulants: "Цей орган не має тремулянтів."
 

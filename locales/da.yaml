@@ -313,6 +313,7 @@ web:
   stops_channel_hint: "Alle skifteaktioner gælder denne kanal."
   channel_fmt: "Kanal %{num}"
   default_division_heading: "Registre"
+  key_noise_heading: "Tastelyde"
   tremulants_hint: "Tryk for at skifte. Lang tryk for at lære en aktiver/deaktiver-trigger."
   no_tremulants: "Dette orgel har ingen tremulanter."
 

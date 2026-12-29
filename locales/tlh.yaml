@@ -313,6 +313,7 @@ web:
   stops_channel_hint: "Hap vam taghlaH Hoch."
   channel_fmt: "Hap %{num}"
   default_division_heading: "ghu'"
+  key_noise_heading: "leQ wab"
   tremulants_hint: "yIqIp lan; nI' yIqIp lan vum/qul loQ yIghoj."
   no_tremulants: "'o'rghan vam tremulants ghajbe'."
 

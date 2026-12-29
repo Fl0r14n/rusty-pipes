@@ -313,6 +313,7 @@ web:
   stops_channel_hint: "Omnes actiones permutationis huic canali applicantur."
   channel_fmt: "Canalis %{num}"
   default_division_heading: "Registra"
+  key_noise_heading: "Strepitus clavium"
   tremulants_hint: "Tange ad permutandum. Diutius preme ad discendum exsuscitatorium activationis/deactivationis."
   no_tremulants: "Hoc organum tremulantes non habet."
 

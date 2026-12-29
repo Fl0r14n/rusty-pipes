@@ -313,6 +313,7 @@ web:
   stops_channel_hint: "所有切換操作都作用於此通道。"
   channel_fmt: "通道 %{num}"
   default_division_heading: "音栓"
+  key_noise_heading: "琴鍵噪音"
   tremulants_hint: "點擊切換。長按可學習啟用/停用觸發器。"
   no_tremulants: "此管風琴沒有顫音。"
 

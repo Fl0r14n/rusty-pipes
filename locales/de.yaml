@@ -313,6 +313,7 @@ web:
   stops_channel_hint: "Alle Umschaltaktionen wirken auf diesen Kanal."
   channel_fmt: "Kanal %{num}"
   default_division_heading: "Register"
+  key_noise_heading: "Tastengeräusche"
   tremulants_hint: "Tippen zum Umschalten. Lange drücken, um einen Aktivieren/Deaktivieren-Trigger zu lernen."
   no_tremulants: "Diese Orgel hat keine Tremulanten."
 

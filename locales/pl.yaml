@@ -313,6 +313,7 @@ web:
   stops_channel_hint: "Wszystkie akcje przełączania działają na ten kanał."
   channel_fmt: "Kanał %{num}"
   default_division_heading: "Głosy"
+  key_noise_heading: "Odgłosy klawiszy"
   tremulants_hint: "Dotknij, aby przełączyć. Długie naciśnięcie aby uczyć się wyzwalacza włącz/wyłącz."
   no_tremulants: "Te organy nie mają tremulantów."
 

@@ -313,6 +313,7 @@ web:
   stops_channel_hint: "Ĉiuj baskulagoj efikas al ĉi tiu kanalo."
   channel_fmt: "Kanalo %{num}"
   default_division_heading: "Registroj"
+  key_noise_heading: "Bruoj de klavoj"
   tremulants_hint: "Tuŝu por baskuli. Longa premo por lerni ŝalt/malŝalt-ekagilon."
   no_tremulants: "Ĉi tiu orgeno ne havas tremolulojn."
 

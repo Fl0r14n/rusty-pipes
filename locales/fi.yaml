@@ -313,6 +313,7 @@ web:
   stops_channel_hint: "Kaikki vaihtotoiminnot vaikuttavat tähän kanavaan."
   channel_fmt: "Kanava %{num}"
   default_division_heading: "Äänikertimet"
+  key_noise_heading: "Koskettimien äänet"
   tremulants_hint: "Napauta vaihtaaksesi. Pitkä painallus käytössä/pois-liipaisimen oppimiseen."
   no_tremulants: "Näissä uruissa ei ole tremulantteja."
 

@@ -313,6 +313,7 @@ web:
   stops_channel_hint: "Tagann gach gníomh scoránaithe i bhfeidhm ar an gcainéal seo."
   channel_fmt: "Cainéal %{num}"
   default_division_heading: "Stadanna"
+  key_noise_heading: "Torann na n-eochracha"
   tremulants_hint: "Tap chun scoránú. Brúigh fada chun truicear cumasaithe/díchumasaithe a fhoghlaim."
   no_tremulants: "Níl aon tremulants ag an orgán seo."
 

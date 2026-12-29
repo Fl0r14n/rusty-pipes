@@ -458,17 +458,22 @@ function renderStops() {
   const container = document.getElementById("stops-container");
   container.innerHTML = "";
   const groups = new Map();
-  state.stops.forEach((s) => {
-    const key = s.division || "";
-    if (!groups.has(key)) groups.set(key, []);
-    groups.get(key).push(s);
-  });
+  state.stops
+    .filter((s) => !s.is_key_noise)
+    .forEach((s) => {
+      const label = divisionLabel(s.division);
+      if (!groups.has(label)) groups.set(label, []);
+      groups.get(label).push(s);
+    });
+  // Key noises aren't speaking stops, so they get their own group at the end
+  const keyNoises = state.stops.filter((s) => s.is_key_noise);
+  if (keyNoises.length) groups.set(t("key_noise_heading"), keyNoises);
 
-  for (const [division, stops] of groups) {
+  for (const [label, stops] of groups) {
     const section = document.createElement("section");
     section.className = "division";
     const h = document.createElement("h3");
-    h.textContent = divisionLabel(division);
+    h.textContent = label;
     section.appendChild(h);
 
     const grid = document.createElement("div");

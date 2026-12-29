@@ -108,6 +108,10 @@ pub fn web_translations() -> Value {
         t!("web.default_division_heading").into(),
     );
     s.insert(
+        "key_noise_heading".into(),
+        t!("web.key_noise_heading").into(),
+    );
+    s.insert(
         "tremulants_hint".into(),
         t!("web.tremulants_hint").into(),
     );

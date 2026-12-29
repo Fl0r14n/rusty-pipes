@@ -313,6 +313,7 @@ web:
   stops_channel_hint: "Semua tindakan pengalihan memengaruhi saluran ini."
   channel_fmt: "Saluran %{num}"
   default_division_heading: "Stop"
+  key_noise_heading: "Suara tuts"
   tremulants_hint: "Ketuk untuk mengalihkan. Tekan lama untuk mempelajari pemicu aktifkan/nonaktifkan."
   no_tremulants: "Organ ini tidak memiliki tremulan."
 

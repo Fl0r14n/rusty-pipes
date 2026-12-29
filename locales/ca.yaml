@@ -313,6 +313,7 @@ web:
   stops_channel_hint: "Totes les accions afecten aquest canal."
   channel_fmt: "Canal %{num}"
   default_division_heading: "Registres"
+  key_noise_heading: "Soroll de les tecles"
   tremulants_hint: "Toca per alternar. Pulsació llarga per aprendre un disparador d'activar/desactivar."
   no_tremulants: "Aquest orgue no té trèmols."
 

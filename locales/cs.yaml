@@ -313,6 +313,7 @@ web:
   stops_channel_hint: "Všechny přepínací akce ovlivňují tento kanál."
   channel_fmt: "Kanál %{num}"
   default_division_heading: "Rejstříky"
+  key_noise_heading: "Zvuky kláves"
   tremulants_hint: "Klepnutím přepnete. Dlouhé stisknutí pro naučení spouštěče zapnout/vypnout."
   no_tremulants: "Tyto varhany nemají žádné tremulanty."
 

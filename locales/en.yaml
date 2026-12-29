@@ -334,6 +334,7 @@ web:
   stops_channel_hint: "All toggle actions affect this channel."
   channel_fmt: "Channel %{num}"
   default_division_heading: "Stops"
+  key_noise_heading: "Key noise"
   tremulants_hint: "Tap to toggle. Long-press to learn an enable/disable trigger."
   no_tremulants: "This organ has no tremulants."
 

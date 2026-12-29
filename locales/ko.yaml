@@ -313,6 +313,7 @@ web:
   stops_channel_hint: "모든 토글 작업이 이 채널에 적용됩니다."
   channel_fmt: "채널 %{num}"
   default_division_heading: "스톱"
+  key_noise_heading: "건반 소음"
   tremulants_hint: "탭하여 토글합니다. 길게 눌러 활성화/비활성화 트리거를 학습합니다."
   no_tremulants: "이 오르간에는 트레뮬런트가 없습니다."
 

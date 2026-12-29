@@ -313,6 +313,7 @@ web:
   stops_channel_hint: "Buinidh gach toglachadh ris an t-seanail seo."
   channel_fmt: "Seanail %{num}"
   default_division_heading: "Stadan"
+  key_noise_heading: "Fuaim nan iuchraichean"
   tremulants_hint: "Bean airson toglachadh. Brùth fada airson triogair cur an comas/à comas ionnsachadh."
   no_tremulants: "Chan eil tremulants aig an oargan seo."
 

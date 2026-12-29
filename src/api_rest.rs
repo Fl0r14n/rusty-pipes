@@ -68,6 +68,8 @@ pub struct StopStatusResponse {
     /// Division (manual) identifier from the underlying organ definition,
     /// e.g. "GO" (Great), "SW" (Swell), "P" (Pedal). Empty if unknown.
     division: String,
+    /// True for the mechanical noise of the keys, which isn't a speaking stop.
+    is_key_noise: bool,
 }
 
 #[derive(Serialize, Clone, ToSchema)]
@@ -480,6 +482,7 @@ async fn get_stops(data: web::Data<ApiData>) -> impl Responder {
             name: stop.name.clone(),
             active_channels,
             division,
+            is_key_noise: stop.is_key_noise,
         });
     }
     HttpResponse::Ok().json(response_list)

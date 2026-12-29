@@ -313,6 +313,7 @@ web:
   stops_channel_hint: "Minden váltási művelet erre a csatornára vonatkozik."
   channel_fmt: "%{num}. csatorna"
   default_division_heading: "Regiszterek"
+  key_noise_heading: "Billentyűzajok"
   tremulants_hint: "Érintéssel kapcsolható. Hosszan nyomva tartással engedélyezés/letiltás triggert tanulhat."
   no_tremulants: "Ennek az orgonának nincsenek tremulánsai."
 

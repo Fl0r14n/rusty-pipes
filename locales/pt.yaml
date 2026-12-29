@@ -313,6 +313,7 @@ web:
   stops_channel_hint: "Todas as ações afetam este canal."
   channel_fmt: "Canal %{num}"
   default_division_heading: "Registros"
+  key_noise_heading: "Ruído das teclas"
   tremulants_hint: "Toque para alternar. Pressione longamente para aprender um gatilho de ativar/desativar."
   no_tremulants: "Este órgão não tem trêmulos."
 

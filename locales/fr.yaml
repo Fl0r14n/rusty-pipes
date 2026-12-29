@@ -313,6 +313,7 @@ web:
   stops_channel_hint: "Toutes les actions de bascule s'appliquent à ce canal."
   channel_fmt: "Canal %{num}"
   default_division_heading: "Jeux"
+  key_noise_heading: "Bruits de touches"
   tremulants_hint: "Touchez pour basculer. Appui long pour apprendre un déclencheur d'activation/désactivation."
   no_tremulants: "Cet orgue n'a pas de tremblants."
 

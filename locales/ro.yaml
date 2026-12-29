@@ -313,6 +313,7 @@ web:
   stops_channel_hint: "Toate acțiunile afectează acest canal."
   channel_fmt: "Canal %{num}"
   default_division_heading: "Registre"
+  key_noise_heading: "Zgomotul clapelor"
   tremulants_hint: "Atinge pentru a comuta. Apasă lung pentru a învăța un declanșator de activare/dezactivare."
   no_tremulants: "Această orgă nu are tremoluri."
 

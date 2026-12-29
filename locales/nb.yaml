@@ -313,6 +313,7 @@ web:
   stops_channel_hint: "Alle vekslende handlinger gjelder denne kanalen."
   channel_fmt: "Kanal %{num}"
   default_division_heading: "Registre"
+  key_noise_heading: "Tangentlyder"
   tremulants_hint: "Trykk for å veksle. Lang trykk for å lære en aktivere/deaktivere-trigger."
   no_tremulants: "Dette orgelet har ingen tremulanter."
 
