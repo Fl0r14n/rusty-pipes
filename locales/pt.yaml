@@ -269,7 +269,7 @@ tui:
   status_rec_midi: " [GRAV MIDI] "
   status_rec_wav: " [GRAV WAV] "
   
-  status_bar_fmt: "%{rec}CPU: %{cpu}% | Gan: %{gain}% | Vozes: %{active}/%{poly} | [Q]Sair [P]ânico +/-:Gan E/R:Oit [/]:Poli F1-12:Carregar Shift+F1-12:Salvar [I]:MIDI Learn"
+  status_bar_fmt: "%{rec}CPU: %{cpu}% | Gan: %{gain}% | Vozes: %{active}/%{poly} | [Q]Sair [P]ânico +/-:Gan E/R:Oit [/]:Poli F1-12:Carregar Shift+F1-12:Salvar [I]:MIDI Learn [K]:Teclados"
   
   err_underrun: "⚠ FALHA DE ÁUDIO (UNDERRUN) ⚠"
   
@@ -466,3 +466,9 @@ web:
   file_browser_up_title: "Ir para o diretório pai"
   file_browser_empty: "Nenhum arquivo compatível neste diretório."
   file_browser_drives_label: "Unidades"
+
+keyboards:
+  title: "Teclados"
+  hint: "Escolha um teclado do órgão e pressione uma tecla no que deve tocá-lo."
+  none: "Este órgão não informa os seus teclados."
+  not_assigned: "Não atribuído"

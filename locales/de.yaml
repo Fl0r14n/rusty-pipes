@@ -269,7 +269,7 @@ tui:
   status_rec_midi: " [REC MIDI] "
   status_rec_wav: " [REC WAV] "
   
-  status_bar_fmt: "%{rec}CPU: %{cpu}% | Gain: %{gain}% | Stimmen: %{active}/%{poly} | [Q]Ende [P]anik +/-:Gain E/R:Okt [/]:Poly F1-12:Laden Shift+F1-12:Speichern [I]:MIDI-Lernen"
+  status_bar_fmt: "%{rec}CPU: %{cpu}% | Gain: %{gain}% | Stimmen: %{active}/%{poly} | [Q]Ende [P]anik +/-:Gain E/R:Okt [/]:Poly F1-12:Laden Shift+F1-12:Speichern [I]:MIDI-Lernen [K]:Klaviaturen"
   
   err_underrun: "⚠ AUDIO UNDERRUN (Aussetzer) ⚠"
   
@@ -466,3 +466,9 @@ web:
   file_browser_up_title: "Übergeordnetes Verzeichnis"
   file_browser_empty: "Keine passenden Dateien in diesem Verzeichnis."
   file_browser_drives_label: "Laufwerke"
+
+keyboards:
+  title: "Klaviaturen"
+  hint: "Wählen Sie eine Klaviatur der Orgel und drücken Sie dann eine Taste auf der, die sie spielen soll."
+  none: "Diese Orgel gibt ihre Klaviaturen nicht an."
+  not_assigned: "Nicht zugewiesen"

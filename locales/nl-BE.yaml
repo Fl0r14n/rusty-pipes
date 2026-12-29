@@ -269,7 +269,7 @@ tui:
   status_rec_midi: " [OPN MIDI] "
   status_rec_wav: " [OPN WAV] "
   
-  status_bar_fmt: "%{rec}CPU: %{cpu}% | Gain: %{gain}% | Stemmen: %{active}/%{poly} | [Q]Stop [P]aniek +/-:Gain E/R:Oct [/]:Poly F1-12:Oproep Shift+F1-12:Opslaan [I]:MIDI Leren"
+  status_bar_fmt: "%{rec}CPU: %{cpu}% | Gain: %{gain}% | Stemmen: %{active}/%{poly} | [Q]Stop [P]aniek +/-:Gain E/R:Oct [/]:Poly F1-12:Oproep Shift+F1-12:Opslaan [I]:MIDI Leren [K]:Klavieren"
   
   err_underrun: "⚠ AUDIO BUFFER ONDERLOOP ⚠"
   
@@ -466,3 +466,9 @@ web:
   file_browser_up_title: "Naar bovenliggende map"
   file_browser_empty: "Geen overeenkomende bestanden in deze map."
   file_browser_drives_label: "Schijven"
+
+keyboards:
+  title: "Klavieren"
+  hint: "Kies een klavier van het orgel en druk dan op een toets van het klavier dat het moet bespelen."
+  none: "Dit orgel vermeldt zijn klavieren niet."
+  not_assigned: "Niet toegewezen"

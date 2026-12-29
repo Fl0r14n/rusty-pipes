@@ -269,7 +269,7 @@ tui:
   status_rec_midi: " [CLÀR MIDI] "
   status_rec_wav: " [CLÀR WAV] "
   
-  status_bar_fmt: "%{rec}CPU: %{cpu}% | Meud: %{gain}% | Guthan: %{active}/%{poly} | [Q]Fàg [P]Clisgeadh +/-:Meud E/R:Ochd [/]:Pola F1-12:Ath-gh Shift+F1-12:Sàbh [I]:Foghlam"
+  status_bar_fmt: "%{rec}CPU: %{cpu}% | Meud: %{gain}% | Guthan: %{active}/%{poly} | [Q]Fàg [P]Clisgeadh +/-:Meud E/R:Ochd [/]:Pola F1-12:Ath-gh Shift+F1-12:Sàbh [I]:Foghlam [K]:Meur-chlàir"
   
   err_underrun: "⚠ TEIP FUAIME (UNDERRUN) ⚠"
   
@@ -466,3 +466,9 @@ web:
   file_browser_up_title: "Rach dhan phasgan as àirde"
   file_browser_empty: "Chan eil faidhle freagarrach sa phasgan seo."
   file_browser_drives_label: "Draibhean"
+
+keyboards:
+  title: "Meur-chlàir"
+  hint: "Tagh meur-chlàr den organ, an uair sin brùth iuchair air an fhear a chluicheas e."
+  none: "Chan eil an t-organ seo a' liostadh nam meur-chlàr aige."
+  not_assigned: "Gun sònrachadh"

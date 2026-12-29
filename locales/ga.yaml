@@ -269,7 +269,7 @@ tui:
   status_rec_midi: " [TAIF MIDI] "
   status_rec_wav: " [TAIF WAV] "
   
-  status_bar_fmt: "%{rec}LAP: %{cpu}% | Gnóth: %{gain}% | Guthanna: %{active}/%{poly} | [Q]Scoir [P]Scaoll +/-:Gnóth E/R:Ocht [/]:Pola F1-12:Aisghairm Shift+F1-12:Sábháil [I]:MIDI Foghlaim"
+  status_bar_fmt: "%{rec}LAP: %{cpu}% | Gnóth: %{gain}% | Guthanna: %{active}/%{poly} | [Q]Scoir [P]Scaoll +/-:Gnóth E/R:Ocht [/]:Pola F1-12:Aisghairm Shift+F1-12:Sábháil [I]:MIDI Foghlaim [K]:Méarchláir"
   
   err_underrun: "⚠ TEIP FUAIME (UNDERRUN) ⚠"
   
@@ -466,3 +466,9 @@ web:
   file_browser_up_title: "Téigh go dtí an chomhadlann thuasluaite"
   file_browser_empty: "Níl aon chomhad oiriúnach sa chomhadlann seo."
   file_browser_drives_label: "Tiomántáin"
+
+keyboards:
+  title: "Méarchláir"
+  hint: "Roghnaigh méarchlár de chuid an orgáin, ansin brúigh eochair ar an gceann a sheinnfidh é."
+  none: "Ní liostaíonn an t-orgán seo a mhéarchláir."
+  not_assigned: "Gan sannadh"

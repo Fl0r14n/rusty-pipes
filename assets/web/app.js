@@ -134,6 +134,9 @@ const api = {
     api.json("DELETE", `/midi-bindings/tremulant/${encodeURIComponent(id)}`),
   clearPresetBinding: (slot) =>
     api.json("DELETE", `/midi-bindings/preset/${slot}`),
+  keyboards: () => api.json("GET", "/keyboards"),
+  clearKeyboardBinding: (ch) =>
+    api.json("DELETE", `/midi-bindings/keyboard/${ch}`),
   organs: () => api.json("GET", "/organs"),
   loadOrgan: (path) => api.json("POST", "/organs/load", { path }),
   // Config-mode endpoints
@@ -727,6 +730,63 @@ function openTremulantActions(trem) {
     }
   };
   openModal("modal-tremulant-actions");
+}
+
+// ---------- Keyboards ----------
+async function loadKeyboards() {
+  renderKeyboards(await api.keyboards());
+}
+
+function renderKeyboards(keyboards) {
+  const container = document.getElementById("keyboard-list");
+  container.innerHTML = "";
+  if (keyboards.length === 0) {
+    const p = document.createElement("p");
+    p.className = "muted";
+    p.textContent = t("keyboards_none");
+    container.appendChild(p);
+    return;
+  }
+  keyboards.forEach((keyboard) => {
+    const item = document.createElement("div");
+    item.className = "organ-item";
+
+    const meta = document.createElement("div");
+    meta.className = "organ-meta";
+    const name = document.createElement("div");
+    name.className = "name";
+    name.textContent = keyboard.name;
+    const input = document.createElement("div");
+    input.className = "path";
+    const isAssigned = keyboard.input_device !== null;
+    input.textContent = isAssigned
+      ? `${keyboard.input_device}, ${t("channel_fmt", { num: keyboard.input_channel + 1 })}`
+      : t("keyboards_not_assigned");
+    meta.appendChild(name);
+    meta.appendChild(input);
+    item.appendChild(meta);
+
+    if (isAssigned) {
+      const clearBtn = document.createElement("button");
+      clearBtn.className = "ghost small";
+      clearBtn.textContent = "✕";
+      clearBtn.title = t("stop_action_clear");
+      clearBtn.addEventListener("click", async (ev) => {
+        ev.stopPropagation();
+        try {
+          await api.clearKeyboardBinding(keyboard.channel);
+        } catch (e) {
+          toast(t("err_clear_fmt", { err: e.message }), { error: true });
+        }
+      });
+      item.appendChild(clearBtn);
+    }
+
+    item.addEventListener("click", () =>
+      startLearn({ target: "keyboard", channel: keyboard.channel }),
+    );
+    container.appendChild(item);
+  });
 }
 
 // ---------- Organs library (play mode) ----------
@@ -1841,6 +1901,9 @@ function handleWsMessage(msg) {
     case "TremulantsChanged":
       loadTremulants().catch(() => {});
       break;
+    case "KeyboardsChanged":
+      loadKeyboards().catch(() => {});
+      break;
     case "AudioChanged":
       api
         .audioSettings()
@@ -1873,6 +1936,7 @@ function refetchAllPlay() {
     loadStops(),
     loadPresets(),
     loadTremulants(),
+    loadKeyboards(),
     loadAudio(),
   ]);
 }
@@ -1911,6 +1975,7 @@ async function init() {
       loadStops(),
       loadPresets(),
       loadTremulants(),
+      loadKeyboards(),
       loadAudio(),
     ]);
   } else if (mode === "config") {

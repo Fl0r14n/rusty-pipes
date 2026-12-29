@@ -269,7 +269,7 @@ tui:
   status_rec_midi: " [録音 MIDI] "
   status_rec_wav: " [録音 WAV] "
   
-  status_bar_fmt: "%{rec}CPU: %{cpu}% | Gain: %{gain}% | Voices: %{active}/%{poly} | [Q]終了 [P]パニック +/-:ゲイン E/R:オクターブ [/]:発音数 F1-12:呼出 Shift+F1-12:保存 [I]:MIDI学習"
+  status_bar_fmt: "%{rec}CPU: %{cpu}% | Gain: %{gain}% | Voices: %{active}/%{poly} | [Q]終了 [P]パニック +/-:ゲイン E/R:オクターブ [/]:発音数 F1-12:呼出 Shift+F1-12:保存 [I]:MIDI学習 [K]:鍵盤"
   
   err_underrun: "⚠ オーディオ・アンダーラン ⚠"
   
@@ -466,3 +466,9 @@ web:
   file_browser_up_title: "親ディレクトリへ"
   file_browser_empty: "このディレクトリには一致するファイルがありません。"
   file_browser_drives_label: "ドライブ"
+
+keyboards:
+  title: "鍵盤"
+  hint: "オルガンの鍵盤を選び、それを演奏する鍵盤のキーを押してください。"
+  none: "このオルガンには鍵盤の情報がありません。"
+  not_assigned: "未割り当て"

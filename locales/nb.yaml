@@ -269,7 +269,7 @@ tui:
   status_rec_midi: " [OPPTAK MIDI] "
   status_rec_wav: " [OPPTAK WAV] "
   
-  status_bar_fmt: "%{rec}CPU: %{cpu}% | Gain: %{gain}% | Stemmer: %{active}/%{poly} | [Q]Avslutt [P]anikk +/-:Gain E/R:Okt [/]:Poly F1-12:Hent Shift+F1-12:Lagre [I]:MIDI Learn"
+  status_bar_fmt: "%{rec}CPU: %{cpu}% | Gain: %{gain}% | Stemmer: %{active}/%{poly} | [Q]Avslutt [P]anikk +/-:Gain E/R:Okt [/]:Poly F1-12:Hent Shift+F1-12:Lagre [I]:MIDI Learn [K]:Klaviaturer"
   
   err_underrun: "⚠ LYDBORTFALL (UNDERRUN) ⚠"
   
@@ -466,3 +466,9 @@ web:
   file_browser_up_title: "Gå til overordnet mappe"
   file_browser_empty: "Ingen samsvarende filer i denne mappen."
   file_browser_drives_label: "Stasjoner"
+
+keyboards:
+  title: "Klaviaturer"
+  hint: "Velg et av orgelets klaviaturer, og trykk deretter på en tangent på det som skal spille det."
+  none: "Dette orgelet oppgir ikke klaviaturene sine."
+  not_assigned: "Ikke tilordnet"

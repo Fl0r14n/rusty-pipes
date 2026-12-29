@@ -269,7 +269,7 @@ tui:
   status_rec_midi: " [REC MIDI] "
   status_rec_wav: " [REC WAV] "
   
-  status_bar_fmt: "%{rec}CPU: %{cpu}% | Gain: %{gain}% | Röster: %{active}/%{poly} | [Q]Avsluta [P]anik +/-:Gain E/R:Okt [/]:Poly F1-12:Hämta Shift+F1-12:Spara [I]:MIDI Learn"
+  status_bar_fmt: "%{rec}CPU: %{cpu}% | Gain: %{gain}% | Röster: %{active}/%{poly} | [Q]Avsluta [P]anik +/-:Gain E/R:Okt [/]:Poly F1-12:Hämta Shift+F1-12:Spara [I]:MIDI Learn [K]:Klaviaturer"
   
   err_underrun: "⚠ LJUDBORTFALL (UNDERRUN) ⚠"
   
@@ -466,3 +466,9 @@ web:
   file_browser_up_title: "Gå till överordnad mapp"
   file_browser_empty: "Inga matchande filer i denna mapp."
   file_browser_drives_label: "Enheter"
+
+keyboards:
+  title: "Klaviaturer"
+  hint: "Välj en av orgelns klaviaturer och tryck sedan på en tangent på den som ska spela den."
+  none: "Den här orgeln anger inte sina klaviaturer."
+  not_assigned: "Inte tilldelad"

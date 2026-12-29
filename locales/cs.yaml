@@ -269,7 +269,7 @@ tui:
   status_rec_midi: " [REC MIDI] "
   status_rec_wav: " [REC WAV] "
   
-  status_bar_fmt: "%{rec}CPU: %{cpu}% | Gain: %{gain}% | Hlasy: %{active}/%{poly} | [Q]Ukončit [P]anika +/-:Gain E/R:Okt [/]:Poly F1-12:Načíst Shift+F1-12:Uložit [I]:MIDI Learn"
+  status_bar_fmt: "%{rec}CPU: %{cpu}% | Gain: %{gain}% | Hlasy: %{active}/%{poly} | [Q]Ukončit [P]anika +/-:Gain E/R:Okt [/]:Poly F1-12:Načíst Shift+F1-12:Uložit [I]:MIDI Learn [K]:Klaviatury"
   
   err_underrun: "⚠ VÝPADEK ZVUKU (UNDERRUN) ⚠"
   
@@ -466,3 +466,9 @@ web:
   file_browser_up_title: "Přejít do nadřazeného adresáře"
   file_browser_empty: "V tomto adresáři nejsou žádné odpovídající soubory."
   file_browser_drives_label: "Disky"
+
+keyboards:
+  title: "Klaviatury"
+  hint: "Vyberte klaviaturu varhan a potom stiskněte klávesu na té, která ji má hrát."
+  none: "Tyto varhany neuvádějí své klaviatury."
+  not_assigned: "Nepřiřazeno"

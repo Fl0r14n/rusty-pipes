@@ -6,6 +6,7 @@ use std::io::{BufReader, BufWriter};
 use std::path::PathBuf;
 
 use crate::config::MidiEventSpec;
+use crate::midi_keyboards::{KeyboardInput, KeyboardInputs};
 
 // Defines how a control (Stop channel or Tremulant) is toggled
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
@@ -43,6 +44,9 @@ pub struct MidiControlMap {
     // Map<PresetSlotIndex, Trigger> (0-11)
     #[serde(default)]
     pub presets: HashMap<usize, Option<MidiEventSpec>>,
+
+    #[serde(default)]
+    pub keyboards: KeyboardInputs,
 }
 
 impl MidiControlMap {
@@ -51,6 +55,7 @@ impl MidiControlMap {
             stops: HashMap::new(),
             tremulants: HashMap::new(),
             presets: HashMap::new(),
+            keyboards: KeyboardInputs::new(),
         }
     }
 
@@ -127,6 +132,12 @@ impl MidiControlMap {
         self.presets.insert(slot_index, Some(event));
     }
 
+    /// An input can only play one keyboard, so it's taken away from any other one.
+    pub fn learn_keyboard(&mut self, internal_channel: u8, input: KeyboardInput) {
+        self.keyboards.retain(|_, assigned| *assigned != input);
+        self.keyboards.insert(internal_channel, input);
+    }
+
     pub fn clear_stop(&mut self, stop_index: usize, internal_channel: u8) {
         if let Some(stop_entry) = self.stops.get_mut(&stop_index) {
             stop_entry.remove(&internal_channel);
@@ -139,6 +150,10 @@ impl MidiControlMap {
 
     pub fn clear_preset(&mut self, slot_index: usize) {
         self.presets.remove(&slot_index);
+    }
+
+    pub fn clear_keyboard(&mut self, internal_channel: u8) {
+        self.keyboards.remove(&internal_channel);
     }
 
     /// Checks incoming MIDI against the map and returns a list of actions to take.

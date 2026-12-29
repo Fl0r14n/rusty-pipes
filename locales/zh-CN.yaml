@@ -269,7 +269,7 @@ tui:
   status_rec_midi: " [录制 MIDI] "
   status_rec_wav: " [录制 WAV] "
   
-  status_bar_fmt: "%{rec}CPU: %{cpu}% | 增益: %{gain}% | 发音数: %{active}/%{poly} | [Q]退出 [P]急停 +/-:增益 E/R:八度 [/]:复音数 F1-12:调用 Shift+F1-12:保存 [I]:MIDI学习"
+  status_bar_fmt: "%{rec}CPU: %{cpu}% | 增益: %{gain}% | 发音数: %{active}/%{poly} | [Q]退出 [P]急停 +/-:增益 E/R:八度 [/]:复音数 F1-12:调用 Shift+F1-12:保存 [I]:MIDI学习 [K]:键盘"
   
   err_underrun: "⚠ 音频缓冲区不足 (UNDERRUN) ⚠"
   
@@ -466,3 +466,9 @@ web:
   file_browser_up_title: "前往上级目录"
   file_browser_empty: "此目录中没有匹配的文件。"
   file_browser_drives_label: "驱动器"
+
+keyboards:
+  title: "键盘"
+  hint: "选择管风琴的一个键盘,然后在要弹奏它的键盘上按一个键。"
+  none: "此管风琴没有列出其键盘。"
+  not_assigned: "未分配"

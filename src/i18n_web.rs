@@ -138,6 +138,13 @@ pub fn web_translations() -> Value {
     s.insert("rec_audio_hint".into(), t!("web.rec_audio_hint").into());
 
     // Organ list
+    s.insert("keyboards_title".into(), t!("keyboards.title").into());
+    s.insert("keyboards_hint".into(), t!("keyboards.hint").into());
+    s.insert("keyboards_none".into(), t!("keyboards.none").into());
+    s.insert(
+        "keyboards_not_assigned".into(),
+        t!("keyboards.not_assigned").into(),
+    );
     s.insert("organs_hint".into(), t!("web.organs_hint").into());
     s.insert("organs_none".into(), t!("web.organs_none").into());
     s.insert(

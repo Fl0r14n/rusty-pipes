@@ -284,7 +284,7 @@ tui:
   status_rec_wav: " [REC WAV] "
   
   # Status bar format: %{rec} is recording status, %{cpu} is CPU load, etc.
-  status_bar_fmt: "%{rec}CPU: %{cpu}% | Gain: %{gain}% | Voices: %{active}/%{poly} | [Q]uit [P]anic +/-:Gain E/R:Octave [/]:Poly F1-12:Recall Shift+F1-12:Save [I]:MIDI Learn"
+  status_bar_fmt: "%{rec}CPU: %{cpu}% | Gain: %{gain}% | Voices: %{active}/%{poly} | [Q]uit [P]anic +/-:Gain E/R:Octave [/]:Poly F1-12:Recall Shift+F1-12:Save [I]:MIDI Learn [K]:Keyboards"
   
   err_underrun: "⚠ AUDIO BUFFER UNDERRUN ⚠"
   
@@ -504,3 +504,9 @@ web:
   err_selection_fmt: "Selection failed: %{err}"
   err_browse_fmt: "Browse failed: %{err}"
 
+
+keyboards:
+  title: "Keyboards"
+  hint: "Choose a keyboard of the organ, then press a key on the one that should play it."
+  none: "This organ doesn't list its keyboards."
+  not_assigned: "Not assigned"

@@ -269,7 +269,7 @@ tui:
   status_rec_midi: " [녹음 MIDI] "
   status_rec_wav: " [녹음 WAV] "
   
-  status_bar_fmt: "%{rec}CPU: %{cpu}% | 게인: %{gain}% | 보이스: %{active}/%{poly} | [Q]종료 [P]패닉 +/-:게인 E/R:옥타브 [/]:보이스 F1-12:로드 Shift+F1-12:저장 [I]:MIDI학습"
+  status_bar_fmt: "%{rec}CPU: %{cpu}% | 게인: %{gain}% | 보이스: %{active}/%{poly} | [Q]종료 [P]패닉 +/-:게인 E/R:옥타브 [/]:보이스 F1-12:로드 Shift+F1-12:저장 [I]:MIDI학습 [K]:건반"
   
   err_underrun: "⚠ 오디오 언더런 경고 ⚠"
   
@@ -466,3 +466,9 @@ web:
   file_browser_up_title: "상위 디렉터리로"
   file_browser_empty: "이 디렉터리에 일치하는 파일이 없습니다."
   file_browser_drives_label: "드라이브"
+
+keyboards:
+  title: "건반"
+  hint: "오르간의 건반을 선택한 다음, 그 건반을 연주할 건반의 키를 누르세요."
+  none: "이 오르간에는 건반 정보가 없습니다."
+  not_assigned: "할당되지 않음"

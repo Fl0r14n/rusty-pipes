@@ -263,7 +263,7 @@ tui:
   status_rec_midi_wav: " [REC MIDI+WAV] "
   status_rec_midi: " [REC MIDI] "
   status_rec_wav: " [REC WAV] "
-  status_bar_fmt: "%{rec}CPU: %{cpu}% | Gan: %{gain}% | Voces: %{active}/%{poly} | [Q]Salir [P]ánico +/-:Gan E/R:Oct [/]:Poli F1-12:Cargar Shift+F1-12:Guardar [I]:MIDI Learn"
+  status_bar_fmt: "%{rec}CPU: %{cpu}% | Gan: %{gain}% | Voces: %{active}/%{poly} | [Q]Salir [P]ánico +/-:Gan E/R:Oct [/]:Poli F1-12:Cargar Shift+F1-12:Guardar [I]:MIDI Learn [K]:Teclados"
   err_underrun: "⚠ CORTE DE AUDIO (UNDERRUN) ⚠"
   
   save_title: "Guardar Preset"
@@ -459,3 +459,9 @@ web:
   file_browser_up_title: "Ir al directorio superior"
   file_browser_empty: "No hay archivos compatibles en este directorio."
   file_browser_drives_label: "Unidades"
+
+keyboards:
+  title: "Teclados"
+  hint: "Elige un teclado del órgano y luego pulsa una tecla en el que debe tocarlo."
+  none: "Este órgano no indica sus teclados."
+  not_assigned: "Sin asignar"

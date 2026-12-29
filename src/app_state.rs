@@ -4,6 +4,7 @@ use crate::{
     input::KeyboardLayout,
     midi,
     midi_control::{ControlAction, MidiControlMap},
+    midi_keyboards::{KeyboardInput, SharedKeyboardRouter},
     midi_recorder::MidiRecorder,
     organ::Organ,
     organ_state::{OrganState, SavedStop, start_organ_state_writer},
@@ -57,6 +58,7 @@ pub fn connect_to_midi(
     config: MidiDeviceConfig, // New Argument
     shared_midi_recorder: Arc<Mutex<Option<MidiRecorder>>>,
     held_notes: midi::HeldNotes,
+    keyboard_router: SharedKeyboardRouter,
 ) -> Result<MidiInputConnection<()>> {
     // We delegate to the logic in midi.rs, which sets up the callback
     // with the specific channel mapping rules found in `config`.
@@ -68,6 +70,7 @@ pub fn connect_to_midi(
         config,
         shared_midi_recorder,
         held_notes,
+        keyboard_router,
     )
 }
 
@@ -106,6 +109,9 @@ pub struct AppState {
     pub is_recording_midi: bool,
     pub is_recording_audio: bool,
     pub midi_control_map: MidiControlMap,
+    /// Tells the MIDI inputs which keyboard they play. Always contains the
+    /// keyboards of `midi_control_map`.
+    pub keyboard_router: SharedKeyboardRouter,
     // Stores the last raw midi event received and when, used by the Learn UI
     pub last_midi_event_received: Option<(MidiEventSpec, Instant)>,
     pub midi_file_path: Option<PathBuf>,
@@ -166,6 +172,9 @@ pub enum WebLearnTarget {
     Preset {
         slot_index: usize,
     },
+    Keyboard {
+        channel: u8,
+    },
 }
 
 pub fn get_preset_file_path() -> PathBuf {
@@ -199,6 +208,11 @@ impl AppState {
     ) -> Result<Self> {
         let presets = Self::load_presets(organ_id, &organ.name);
         let midi_control_map = MidiControlMap::load(organ_id, &organ.name);
+        let keyboard_router = SharedKeyboardRouter::default();
+        keyboard_router
+            .lock()
+            .unwrap()
+            .set_inputs(midi_control_map.keyboards.clone());
         let organ_state_tx = start_organ_state_writer(OrganState::get_file_path(organ_id));
         let mut midi_log = VecDeque::with_capacity(MIDI_LOG_CAPACITY);
         // Initialize with empty lines
@@ -230,6 +244,7 @@ impl AppState {
             is_recording_midi: false,
             is_recording_audio: false,
             midi_control_map,
+            keyboard_router,
             last_midi_event_received: None,
             midi_file_path: None,
             is_midi_file_playing: false,
@@ -665,6 +680,61 @@ impl AppState {
             }
         }
         Ok(())
+    }
+
+    /// The keyboards of the organ with the channel they are played on, their name
+    /// and the real keyboard assigned to them. More than 16 can't be played.
+    pub fn get_keyboards(&self) -> Vec<(u8, String, Option<KeyboardInput>)> {
+        (0..16)
+            .zip(&self.organ.manuals)
+            .map(|(channel, manual)| {
+                let input = self.midi_control_map.keyboards.get(&channel).cloned();
+                (channel, manual.name.clone(), input)
+            })
+            .collect()
+    }
+
+    /// Assigns the real keyboard on which a key was pressed after `since`, if there is one.
+    pub fn assign_pressed_keyboard(
+        &mut self,
+        channel: u8,
+        since: Instant,
+    ) -> Option<KeyboardInput> {
+        let input = self
+            .keyboard_router
+            .lock()
+            .unwrap()
+            .get_key_pressed_after(since)?;
+        self.assign_keyboard(channel, input.clone());
+        Some(input)
+    }
+
+    /// Lets a real keyboard play the keyboard on `channel`.
+    fn assign_keyboard(&mut self, channel: u8, input: KeyboardInput) {
+        self.add_midi_log(format!(
+            "Keyboard Ch {}: {} (Ch {})",
+            channel + 1,
+            input.device,
+            input.channel + 1
+        ));
+        self.midi_control_map.learn_keyboard(channel, input);
+        self.keyboards_changed();
+    }
+
+    pub fn clear_keyboard(&mut self, channel: u8) {
+        self.midi_control_map.clear_keyboard(channel);
+        self.keyboards_changed();
+    }
+
+    fn keyboards_changed(&mut self) {
+        self.keyboard_router
+            .lock()
+            .unwrap()
+            .set_inputs(self.midi_control_map.keyboards.clone());
+        if let Err(e) = self.midi_control_map.save(&self.organ_id) {
+            log::error!("Failed to save the keyboards: {}", e);
+        }
+        self.ws_broadcast(WsMessage::KeyboardsChanged);
     }
 
     pub fn get_stop_activity_label(&self, active: bool) -> String {

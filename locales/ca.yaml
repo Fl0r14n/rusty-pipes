@@ -269,7 +269,7 @@ tui:
   status_rec_midi: " [REC MIDI] "
   status_rec_wav: " [REC WAV] "
   
-  status_bar_fmt: "%{rec}CPU: %{cpu}% | Guany: %{gain}% | Veus: %{active}/%{poly} | [Q]Sortir [P]ànic +/-:Guany E/R:Oct [/]:Poli F1-12:Carregar Shift+F1-12:Desar [I]:MIDI Learn"
+  status_bar_fmt: "%{rec}CPU: %{cpu}% | Guany: %{gain}% | Veus: %{active}/%{poly} | [Q]Sortir [P]ànic +/-:Guany E/R:Oct [/]:Poli F1-12:Carregar Shift+F1-12:Desar [I]:MIDI Learn [K]:Teclats"
   
   err_underrun: "⚠ TALL D'ÀUDIO (UNDERRUN) ⚠"
   
@@ -466,3 +466,9 @@ web:
   file_browser_up_title: "Vés al directori superior"
   file_browser_empty: "No hi ha fitxers coincidents en aquest directori."
   file_browser_drives_label: "Unitats"
+
+keyboards:
+  title: "Teclats"
+  hint: "Tria un teclat de l'orgue i després prem una tecla del teclat que l'ha de tocar."
+  none: "Aquest orgue no indica els seus teclats."
+  not_assigned: "No assignat"

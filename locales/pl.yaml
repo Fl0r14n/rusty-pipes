@@ -269,7 +269,7 @@ tui:
   status_rec_midi: " [NAGR MIDI] "
   status_rec_wav: " [NAGR WAV] "
   
-  status_bar_fmt: "%{rec}CPU: %{cpu}% | Gain: %{gain}% | Głosy: %{active}/%{poly} | [Q]Wyjdź [P]anika +/-:Gain E/R:Okt [/]:Poly F1-12:Wczytaj Shift+F1-12:Zapisz [I]:Nauka MIDI"
+  status_bar_fmt: "%{rec}CPU: %{cpu}% | Gain: %{gain}% | Głosy: %{active}/%{poly} | [Q]Wyjdź [P]anika +/-:Gain E/R:Okt [/]:Poly F1-12:Wczytaj Shift+F1-12:Zapisz [I]:Nauka MIDI [K]:Klawiatury"
   
   err_underrun: "⚠ NIEDOMIAR BUFORA AUDIO ⚠"
   
@@ -466,3 +466,9 @@ web:
   file_browser_up_title: "Przejdź do katalogu nadrzędnego"
   file_browser_empty: "Brak pasujących plików w tym katalogu."
   file_browser_drives_label: "Dyski"
+
+keyboards:
+  title: "Klawiatury"
+  hint: "Wybierz klawiaturę organów, a następnie naciśnij klawisz na tej, która ma na niej grać."
+  none: "Te organy nie podają swoich klawiatur."
+  not_assigned: "Nieprzypisana"

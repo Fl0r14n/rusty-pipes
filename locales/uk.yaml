@@ -269,7 +269,7 @@ tui:
   status_rec_midi: " [ЗАПИС MIDI] "
   status_rec_wav: " [ЗАПИС WAV] "
   
-  status_bar_fmt: "%{rec}ЦП: %{cpu}% | Gain: %{gain}% | Голоси: %{active}/%{poly} | [Q]Вихід [P]аніка +/-:Gain E/R:Окт [/]:Poly F1-12:Завант Shift+F1-12:Збер [I]:MIDI Навч"
+  status_bar_fmt: "%{rec}ЦП: %{cpu}% | Gain: %{gain}% | Голоси: %{active}/%{poly} | [Q]Вихід [P]аніка +/-:Gain E/R:Окт [/]:Poly F1-12:Завант Shift+F1-12:Збер [I]:MIDI Навч [K]:Клавіатури"
   
   err_underrun: "⚠ ЗБІЙ АУДІО (UNDERRUN) ⚠"
   
@@ -466,3 +466,9 @@ web:
   file_browser_up_title: "Перейти до батьківського каталогу"
   file_browser_empty: "У цьому каталозі немає відповідних файлів."
   file_browser_drives_label: "Диски"
+
+keyboards:
+  title: "Клавіатури"
+  hint: "Виберіть клавіатуру органа, потім натисніть клавішу на тій, яка має на ній грати."
+  none: "Цей орган не вказує свої клавіатури."
+  not_assigned: "Не призначена"

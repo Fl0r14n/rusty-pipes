@@ -15,6 +15,7 @@ use crate::{
     app::{AppMessage, TuiMessage},
     app_state::{AppState, Preset},
     config::MidiEventSpec, // Import the new Enum
+    gui_keyboards::KeyboardsUi,
     gui_midi_learn::{LearnTarget, MidiLearnState, draw_midi_learn_modal},
     gui_organ_manager::OrganManagerUi,
     input::MusicCommand,
@@ -43,6 +44,7 @@ pub struct EguiApp {
 
     // Organ Manager
     organ_manager: OrganManagerUi,
+    keyboards: KeyboardsUi,
     exit_action: Arc<Mutex<MainLoopAction>>,
     gui_is_running: Arc<AtomicBool>,
 }
@@ -92,6 +94,7 @@ pub fn run_gui_loop(
         selected_reverb_index,
         midi_learn_state: MidiLearnState::default(),
         organ_manager: OrganManagerUi::new(),
+        keyboards: KeyboardsUi::default(),
         exit_action: exit_action.clone(),
         gui_is_running,
     };
@@ -379,6 +382,7 @@ impl App for EguiApp {
 
         self.organ_manager
             .show(ctx, &self.exit_action, self.app_state.clone());
+        self.keyboards.show(ctx, &self.app_state);
 
         // Organ Switching via Trigger
         if !self.organ_manager.visible && !self.midi_learn_state.is_open {
@@ -501,6 +505,9 @@ impl EguiApp {
                 ui.separator();
                 if ui.button(t!("organ_manager.button")).clicked() {
                     self.organ_manager.open();
+                }
+                if ui.button(t!("keyboards.title")).clicked() {
+                    self.keyboards.visible = !self.keyboards.visible;
                 }
 
                 // Right-aligned controls
