@@ -32,6 +32,8 @@ gui:
   recall_label: "Ath-ghairm (F1-F12):"
   save_label: "Sàbhail (Shift+F1-F12):"
   default_preset_name_fmt: "Ro-shuidheachadh F%{num}"
+  default_pedal_name: "Troighean"
+  default_manual_name_fmt: "Meur-chlàr %{num}"
   tremulants_heading: "Critheachan"
   no_tremulants: "Cha deach critheach a lorg."
 

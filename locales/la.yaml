@@ -32,6 +32,8 @@ gui:
   recall_label: "Revocare (F1-F12):"
   save_label: "Servare (Shift+F1-F12):"
   default_preset_name_fmt: "Praescriptum F%{num}"
+  default_pedal_name: "Pedale"
+  default_manual_name_fmt: "Manuale %{num}"
   tremulants_heading: "Tremulantes"
   no_tremulants: "Nulli tremulantes inventi sunt."
 

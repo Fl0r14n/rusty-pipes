@@ -377,6 +377,23 @@ impl Organ {
         }
     }
 
+    fn name_unnamed_manuals(&mut self) {
+        let mut number = 0;
+        for manual in &mut self.manuals {
+            if !manual.is_pedal {
+                number += 1;
+            }
+            if !manual.name.trim().is_empty() {
+                continue;
+            }
+            manual.name = if manual.is_pedal {
+                t!("gui.default_pedal_name").to_string()
+            } else {
+                t!("gui.default_manual_name_fmt", num = number).to_string()
+            };
+        }
+    }
+
     /// Loads and parses an organ file (either .organ or .Organ_Hauptwerk_xml).
     /// This function dispatches to the correct parser based on the file extension.
     ///
@@ -423,6 +440,8 @@ impl Organ {
         } else {
             return Err(anyhow!("Unsupported organ file format: {:?}", path));
         };
+
+        organ.name_unnamed_manuals();
 
         if compress_precache && !pre_cache {
             log::info!("[Organ] Compression is ignored, as pre-caching is off.");
@@ -1098,6 +1117,22 @@ mod tests {
         assert_eq!(organ.channel_of_stop(&stop(Some("002"))), Some(1));
         assert_eq!(organ.channel_of_stop(&stop(Some("003"))), None);
         assert_eq!(organ.channel_of_stop(&stop(None)), None);
+    }
+
+    #[test]
+    fn keyboards_without_a_name_get_one() {
+        let manual = |name: &str, is_pedal: bool| Manual {
+            name: name.to_string(),
+            is_pedal,
+            ..Default::default()
+        };
+        let mut organ = Organ {
+            manuals: vec![manual("", true), manual("Great", false), manual(" ", false)],
+            ..Default::default()
+        };
+        organ.name_unnamed_manuals();
+        let names: Vec<_> = organ.manuals.iter().map(|m| m.name.as_str()).collect();
+        assert_eq!(names, ["Pedal", "Great", "Manual 2"]);
     }
 
     #[test]

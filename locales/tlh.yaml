@@ -32,6 +32,8 @@ gui:
   recall_label: "qaw (F1-F12):"
   save_label: "pol (Shift+F1-F12):"
   default_preset_name_fmt: "ghun F%{num}"
+  default_pedal_name: "qam SeHlaw"
+  default_manual_name_fmt: "ghop SeHlaw %{num}"
   tremulants_heading: "Qommey"
   no_tremulants: "Qom tu'be'."
 

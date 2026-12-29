@@ -32,6 +32,8 @@ gui:
   recall_label: "Загрузить (F1-F12):"
   save_label: "Сохранить (Shift+F1-F12):"
   default_preset_name_fmt: "Пресет F%{num}"
+  default_pedal_name: "Педаль"
+  default_manual_name_fmt: "Мануал %{num}"
   tremulants_heading: "Тремулянты"
   no_tremulants: "Тремулянты не найдены."
 

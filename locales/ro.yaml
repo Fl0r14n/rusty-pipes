@@ -32,6 +32,8 @@ gui:
   recall_label: "Încarcă (F1-F12):"
   save_label: "Salvează (Shift+F1-F12):"
   default_preset_name_fmt: "Presetare F%{num}"
+  default_pedal_name: "Pedal"
+  default_manual_name_fmt: "Manual %{num}"
   tremulants_heading: "Tremulante"
   no_tremulants: "Nu s-au găsit tremulante."
 

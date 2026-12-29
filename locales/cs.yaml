@@ -32,6 +32,8 @@ gui:
   recall_label: "Načíst (F1-F12):"
   save_label: "Uložit (Shift+F1-F12):"
   default_preset_name_fmt: "Předvolba F%{num}"
+  default_pedal_name: "Pedál"
+  default_manual_name_fmt: "Manuál %{num}"
   tremulants_heading: "Tremulanty"
   no_tremulants: "Nebyly nalezeny žádné tremulanty."
 

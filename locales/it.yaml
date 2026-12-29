@@ -32,6 +32,8 @@ gui:
   recall_label: "Richiama (F1-F12):"
   save_label: "Salva (Shift+F1-F12):"
   default_preset_name_fmt: "Preset F%{num}"
+  default_pedal_name: "Pedale"
+  default_manual_name_fmt: "Manuale %{num}"
   tremulants_heading: "Tremolanti"
   no_tremulants: "Nessun tremolante trovato."
 

@@ -32,6 +32,8 @@ gui:
   recall_label: "Oproepen (F1-F12):"
   save_label: "Opslaan (Shift+F1-F12):"
   default_preset_name_fmt: "Preset F%{num}"
+  default_pedal_name: "Pedaal"
+  default_manual_name_fmt: "Manuaal %{num}"
   tremulants_heading: "Tremulanten"
   no_tremulants: "Geen tremulanten gevonden."
 

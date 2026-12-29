@@ -32,6 +32,8 @@ gui:
   recall_label: "Revoki (F1-F12):"
   save_label: "Konservi (Shift+F1-F12):"
   default_preset_name_fmt: "Antaŭagordo F%{num}"
+  default_pedal_name: "Pedalo"
+  default_manual_name_fmt: "Manualo %{num}"
   tremulants_heading: "Tremoliloj"
   no_tremulants: "Neniu tremolilo trovita."
 

@@ -32,6 +32,8 @@ gui:
   recall_label: "Panggil (F1-F12):"
   save_label: "Simpan (Shift+F1-F12):"
   default_preset_name_fmt: "Preset F%{num}"
+  default_pedal_name: "Pedal"
+  default_manual_name_fmt: "Manual %{num}"
   tremulants_heading: "Tremulant"
   no_tremulants: "Tidak ada tremulant ditemukan."
 
