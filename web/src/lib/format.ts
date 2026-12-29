@@ -34,6 +34,12 @@ export const groupStops = (stops: Stop[]) => {
   return keyNoises.length > 0 ? [...groups, { name: t('key_noise_heading'), stops: keyNoises }] : groups
 }
 
+export const isStopOn = ({ active_channels, channel }: Stop) =>
+  channel === null ? active_channels.length > 0 : active_channels.includes(channel)
+
+export const describeOtherChannels = ({ active_channels, channel }: Stop) =>
+  active_channels.every(active => active === channel) ? '' : active_channels.map(active => active + 1).join(', ')
+
 export const formatFileSize = (bytes: number) => {
   if (bytes < 1024) return `${bytes} B`
   if (bytes < 1024 ** 2) return `${(bytes / 1024).toFixed(1)} KB`

@@ -21,7 +21,7 @@ main:
 gui:
   app_title_fmt: "Rusty Pipes - %{name}"
   
-  footer_tip: "Tips: F1-F12 Hämta, Shift+F1-F12 Spara, 'P' Panik, Pilar Navigera, 1-0 Växla, E/R Oktav, +/- Gain, [ / ] Polyfoni"
+  footer_tip: "Tips: F1-F12 Hämta, Shift+F1-F12 Spara, 'P' Panik, Pilar Navigera, Enter/1-0 Växla, E/R Oktav, +/- Gain, [ / ] Polyfoni"
   recording_active: "SPELAR IN"
   rec_midi_start: "⏺ Spela in MIDI"
   rec_midi_stop: "⏹ Stoppa MIDI"
@@ -315,6 +315,9 @@ web:
   presets_hint: "Tryck på en preset för att ladda. Långt tryck (eller högerklick) för att spara eller lära in en MIDI-utlösare."
   stops_channel_label: "Kanal:"
   stops_channel_hint: "Alla växlingsåtgärder gäller denna kanal."
+  stops_own_keyboard: "Egen klaviatur"
+  stops_own_keyboard_hint: "Ett klick slår på en stämma för dess klaviatur."
+  stops_assign_hint: "Ingen klaviatur är tilldelad ännu. Tilldela dina under ”%{tab}” så att var och en spelar sina egna stämmor."
   channel_fmt: "Kanal %{num}"
   default_division_heading: "Stämmor"
   key_noise_heading: "Tangentljud"

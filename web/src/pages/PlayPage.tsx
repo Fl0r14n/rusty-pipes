@@ -4,7 +4,7 @@ import { attempt } from '../lib/actions'
 import { api } from '../lib/api'
 import { channelChoices } from '../lib/format'
 import { t } from '../lib/i18n'
-import { useOrgan } from '../lib/queries'
+import { useOrgan, useStops } from '../lib/queries'
 import { SelectSetting } from '../molecules/SelectSetting'
 import { AddOrganButton } from '../organisms/AddOrganButton'
 import { AudioSection } from '../organisms/AudioSection'
@@ -23,7 +23,11 @@ interface PlayPageProps {
 
 export const PlayPage = ({ tab, onTabChange }: PlayPageProps) => {
   const { data: organ } = useOrgan()
-  const [channel, setChannel] = useState(0)
+  const { data: stops = [] } = useStops()
+  const [chosenChannel, setChannel] = useState<number | null>(null)
+  const hasOwnKeyboards = stops.some(stop => stop.channel !== null)
+  const channel = hasOwnKeyboards ? chosenChannel : (chosenChannel ?? 0)
+  const ownKeyboard = { value: null, label: t('stops_own_keyboard') }
 
   const sections: Section[] = [
     {
@@ -35,8 +39,15 @@ export const PlayPage = ({ tab, onTabChange }: PlayPageProps) => {
     {
       id: 'stops',
       label: t('tab_stops'),
-      hint: t('stops_channel_hint'),
-      extra: <SelectSetting label={t('stops_channel_label')} value={channel} choices={channelChoices()} onSelect={setChannel} />,
+      hint: t(channel === null ? 'stops_own_keyboard_hint' : 'stops_channel_hint'),
+      extra: (
+        <SelectSetting
+          label={t('stops_channel_label')}
+          value={channel}
+          choices={[...(hasOwnKeyboards ? [ownKeyboard] : []), ...channelChoices()]}
+          onSelect={setChannel}
+        />
+      ),
       content: <StopsSection channel={channel} />
     },
     {

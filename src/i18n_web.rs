@@ -104,6 +104,18 @@ pub fn web_translations() -> Value {
         t!("web.stops_channel_hint").into(),
     );
     s.insert(
+        "stops_own_keyboard".into(),
+        t!("web.stops_own_keyboard").into(),
+    );
+    s.insert(
+        "stops_own_keyboard_hint".into(),
+        t!("web.stops_own_keyboard_hint").into(),
+    );
+    s.insert(
+        "stops_assign_hint".into(),
+        t!("web.stops_assign_hint").into(),
+    );
+    s.insert(
         "default_division_heading".into(),
         t!("web.default_division_heading").into(),
     );

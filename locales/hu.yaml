@@ -21,7 +21,7 @@ main:
 gui:
   app_title_fmt: "Rusty Pipes - %{name}"
   
-  footer_tip: "Tipp: F1-F12 Betölt, Shift+F1-F12 Ment, 'P' Pánik, Nyilak: Navigáció, 1-0 Váltás, E/R Oktáv, +/- Erősítés, [ / ] Polifónia"
+  footer_tip: "Tipp: F1-F12 Betölt, Shift+F1-F12 Ment, 'P' Pánik, Nyilak: Navigáció, Enter/1-0 Váltás, E/R Oktáv, +/- Erősítés, [ / ] Polifónia"
   recording_active: "FELVÉTEL"
   rec_midi_start: "⏺ MIDI Felv."
   rec_midi_stop: "⏹ MIDI Stop"
@@ -315,6 +315,9 @@ web:
   presets_hint: "Érintsen meg egy presetet a betöltéshez. Hosszan nyomva tartással (vagy jobb klikkel) menthet vagy MIDI triggert tanulhat."
   stops_channel_label: "Csatorna:"
   stops_channel_hint: "Minden váltási művelet erre a csatornára vonatkozik."
+  stops_own_keyboard: "Saját billentyűzet"
+  stops_own_keyboard_hint: "Egy kattintás bekapcsolja a regisztert a saját billentyűzetén."
+  stops_assign_hint: "Még nincs hozzárendelt billentyűzet. Rendelje hozzá a sajátjait itt: „%{tab}”, hogy mindegyik a saját regisztereit szólaltassa meg."
   channel_fmt: "%{num}. csatorna"
   default_division_heading: "Regiszterek"
   key_noise_heading: "Billentyűzajok"

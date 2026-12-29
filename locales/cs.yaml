@@ -21,7 +21,7 @@ main:
 gui:
   app_title_fmt: "Rusty Pipes - %{name}"
   
-  footer_tip: "Tip: F1-F12 Načíst, Shift+F1-F12 Uložit, 'P' Panika, Šipky Navigace, 1-0 Přepínání, E/R Oktáva, +/- Zisk, [ / ] Polyfonie"
+  footer_tip: "Tip: F1-F12 Načíst, Shift+F1-F12 Uložit, 'P' Panika, Šipky Navigace, Enter/1-0 Přepínání, E/R Oktáva, +/- Zisk, [ / ] Polyfonie"
   recording_active: "NÁHRÁVÁNÍ"
   rec_midi_start: "⏺ Rec MIDI"
   rec_midi_stop: "⏹ Stop MIDI"
@@ -315,6 +315,9 @@ web:
   presets_hint: "Klepnutím na preset jej načtěte. Dlouhé stisknutí (nebo pravé tlačítko) pro uložení nebo naučení MIDI spouštěče."
   stops_channel_label: "Kanál:"
   stops_channel_hint: "Všechny přepínací akce ovlivňují tento kanál."
+  stops_own_keyboard: "Vlastní klaviatura"
+  stops_own_keyboard_hint: "Kliknutím zapnete rejstřík pro jeho klaviaturu."
+  stops_assign_hint: "Zatím není přiřazena žádná klaviatura. Přiřaďte své v části „%{tab}“, aby každá hrála své rejstříky."
   channel_fmt: "Kanál %{num}"
   default_division_heading: "Rejstříky"
   key_noise_heading: "Zvuky kláves"

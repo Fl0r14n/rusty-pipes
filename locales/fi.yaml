@@ -21,7 +21,7 @@ main:
 gui:
   app_title_fmt: "Rusty Pipes - %{name}"
   
-  footer_tip: "Vihje: F1-F12 Lataa, Shift+F1-F12 Tallenna, 'P' Paniikki, Nuolet Siirry, 1-0 Vaihda, E/R Oktaavi, +/- Gain, [ / ] Polyfonia"
+  footer_tip: "Vihje: F1-F12 Lataa, Shift+F1-F12 Tallenna, 'P' Paniikki, Nuolet Siirry, Enter/1-0 Vaihda, E/R Oktaavi, +/- Gain, [ / ] Polyfonia"
   recording_active: "TALLENNETAAN"
   rec_midi_start: "⏺ Tallenna MIDI"
   rec_midi_stop: "⏹ Pysäytä MIDI"
@@ -315,6 +315,9 @@ web:
   presets_hint: "Napauta esiasetusta ladataksesi. Pitkä painallus (tai oikea klikkaus) tallentamiseen tai MIDI-liipaisimen oppimiseen."
   stops_channel_label: "Kanava:"
   stops_channel_hint: "Kaikki vaihtotoiminnot vaikuttavat tähän kanavaan."
+  stops_own_keyboard: "Oma koskettimisto"
+  stops_own_keyboard_hint: "Napsautus kytkee äänikerran päälle sen omalle koskettimistolle."
+  stops_assign_hint: "Yhtään koskettimistoa ei ole vielä määritetty. Määritä omasi kohdassa ”%{tab}”, jotta kukin soittaa omia äänikertojaan."
   channel_fmt: "Kanava %{num}"
   default_division_heading: "Äänikertimet"
   key_noise_heading: "Koskettimien äänet"

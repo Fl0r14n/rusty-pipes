@@ -69,6 +69,9 @@ pub struct StopStatusResponse {
     /// Division (manual) identifier from the underlying organ definition,
     /// e.g. "GO" (Great), "SW" (Swell), "P" (Pedal). Empty if unknown.
     division: String,
+    /// Virtual channel (0-15) of the keyboard this stop belongs to. None if the
+    /// organ definition doesn't say so.
+    channel: Option<u8>,
     /// True for the mechanical noise of the keys, which isn't a speaking stop.
     is_key_noise: bool,
 }
@@ -297,6 +300,7 @@ macro_rules! require_config {
         load_organ,
         get_stops,
         panic,
+        update_stop,
         update_stop_channel,
         get_presets,
         load_preset,
@@ -503,10 +507,46 @@ async fn get_stops(data: web::Data<ApiData>) -> impl Responder {
             name: stop.name.clone(),
             active_channels,
             division,
+            channel: state.organ.channel_of_stop(stop),
             is_key_noise: stop.is_key_noise,
         });
     }
     HttpResponse::Ok().json(response_list)
+}
+
+/// Turns a stop on for the keyboard it belongs to, or off on all channels.
+#[utoipa::path(
+    post, path = "/stops/{stop_id}", tag = "Stops",
+    request_body = ChannelUpdateRequest,
+    params(("stop_id" = usize, Path, description = "Index of the stop")),
+    responses(
+        (status = 200),
+        (status = 404),
+        (status = 409, description = "The organ definition doesn't name a keyboard for this stop")
+    )
+)]
+async fn update_stop(
+    path: web::Path<usize>,
+    body: web::Json<ChannelUpdateRequest>,
+    data: web::Data<ApiData>,
+) -> impl Responder {
+    let play = require_play!(data);
+    let stop_index = path.into_inner();
+    let mut state = play.app_state.lock().unwrap();
+    let Some(stop) = state.organ.stops.get(stop_index) else {
+        return HttpResponse::NotFound().finish();
+    };
+    let name = stop.name.clone();
+
+    match state.set_stop_active(stop_index, body.active, &play.audio_tx) {
+        Ok(true) => {
+            let action = if body.active { "Enabled" } else { "Disabled" };
+            state.add_midi_log(format!("API: {} Stop '{}'", action, name));
+            HttpResponse::Ok().json(serde_json::json!({ "status": "success" }))
+        }
+        Ok(false) => HttpResponse::Conflict().body("The keyboard of this stop isn't known"),
+        Err(e) => HttpResponse::InternalServerError().body(e.to_string()),
+    }
 }
 
 /// Enables or disables a specific stop for a specific virtual MIDI channel.
@@ -2185,6 +2225,7 @@ pub fn start_api_server(
                 .route("/panic", web::post().to(panic))
                 // Stops
                 .route("/stops", web::get().to(get_stops))
+                .route("/stops/{stop_id}", web::post().to(update_stop))
                 .route(
                     "/stops/{stop_id}/channels/{channel_id}",
                     web::post().to(update_stop_channel),

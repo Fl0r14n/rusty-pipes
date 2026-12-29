@@ -21,7 +21,7 @@ main:
 gui:
   app_title_fmt: "Rusty Pipes - %{name}"
 
-  footer_tip: "Tip: F1-F12 Cargar, Shift+F1-F12 Guardar, 'P' Pánico, Flechas para Navegar, 1-0 Alternar, E/R Octava, +/- Ganancia, [ / ] Polifonía"
+  footer_tip: "Tip: F1-F12 Cargar, Shift+F1-F12 Guardar, 'P' Pánico, Flechas para Navegar, Enter/1-0 Alternar, E/R Octava, +/- Ganancia, [ / ] Polifonía"
   recording_active: "GRABANDO"
   rec_midi_start: "⏺ Rec MIDI"
   rec_midi_stop: "⏹ Parar Rec MIDI"
@@ -308,6 +308,9 @@ web:
   presets_hint: "Toca un preset para cargarlo. Pulsación larga (o clic derecho) para guardar o aprender un disparador MIDI."
   stops_channel_label: "Canal:"
   stops_channel_hint: "Todas las acciones afectan a este canal."
+  stops_own_keyboard: "Teclado propio"
+  stops_own_keyboard_hint: "Un clic activa un registro para su teclado."
+  stops_assign_hint: "Aún no hay ningún teclado asignado. Asigna los tuyos en «%{tab}» para que cada uno toque sus registros."
   channel_fmt: "Canal %{num}"
   default_division_heading: "Registros"
   key_noise_heading: "Ruido de teclas"

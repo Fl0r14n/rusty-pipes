@@ -321,8 +321,17 @@ impl App for EguiApp {
                 }
             }
 
-            // Number key toggling (for selected stop)
+            // Enter and number key toggling (for selected stop)
             if let Some(stop_idx) = self.selected_stop_index {
+                // With the focus on a widget, Enter belongs to that widget
+                if input.key_pressed(egui::Key::Enter) && ctx.memory(|m| m.focused().is_none()) {
+                    let mut app_state = self.app_state.lock().unwrap();
+                    let active = !app_state.is_stop_on(stop_idx);
+                    if let Err(e) = app_state.set_stop_active(stop_idx, active, &self.audio_tx) {
+                        app_state.add_midi_log(format!("ERROR: {}", e));
+                    }
+                }
+
                 let mut channel_to_toggle: Option<u8> = None;
 
                 if input.key_pressed(egui::Key::Num1) {
@@ -1110,7 +1119,23 @@ impl EguiApp {
                             label_text = label_text.color(active_text_color);
                         }
 
-                        let response = ui.selectable_label(is_selected, label_text);
+                        let response = ui
+                            .horizontal(|ui| {
+                                // Without a known keyboard there are only the channels below
+                                if organ.channel_of_stop(stop).is_some() {
+                                    let mut is_on = organ.is_stop_on(stop, &active_channels);
+                                    if ui.checkbox(&mut is_on, "").changed() {
+                                        let mut app_state = self.app_state.lock().unwrap();
+                                        if let Err(e) =
+                                            app_state.set_stop_active(i, is_on, &self.audio_tx)
+                                        {
+                                            app_state.add_midi_log(format!("ERROR: {}", e));
+                                        }
+                                    }
+                                }
+                                ui.selectable_label(is_selected, label_text)
+                            })
+                            .inner;
                         // ... (interaction logic remains the same)
                         if response.clicked() {
                             self.selected_stop_index = Some(i);
