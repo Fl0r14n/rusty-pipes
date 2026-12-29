@@ -1,9 +1,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::mpsc::{self, Sender};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
@@ -79,24 +79,73 @@ impl OrganState {
     }
 }
 
-/// Starts a thread that saves every state it receives. This keeps disk access
-/// away from the threads that handle notes. It ends when the sender is dropped.
-pub fn start_organ_state_writer(path: PathBuf) -> Sender<OrganState> {
-    let (tx, rx) = mpsc::channel::<OrganState>();
-    thread::spawn(move || {
-        while let Ok(mut state) = rx.recv() {
-            // Only the newest state matters
-            while let Ok(newer) = rx.try_recv() {
-                state = newer;
+/// Time between two saves. A swell pedal changes the state many times per second.
+const SAVE_INTERVAL: Duration = Duration::from_millis(200);
+
+enum WriterMessage {
+    Save(OrganState),
+    Flush(Sender<()>),
+}
+
+/// Saves the state on a thread of its own, which keeps disk access away from the
+/// threads that handle notes.
+pub struct OrganStateWriter(Sender<WriterMessage>);
+
+impl OrganStateWriter {
+    pub fn start(path: PathBuf) -> Self {
+        let (tx, rx) = mpsc::channel();
+        thread::spawn(move || run_writer(&rx, &path));
+        Self(tx)
+    }
+
+    pub fn save(&self, state: OrganState) {
+        let _ = self.0.send(WriterMessage::Save(state));
+    }
+
+    /// Waits until everything is saved, but not forever.
+    pub fn flush(&self) {
+        let (tx, rx) = mpsc::channel();
+        let _ = self.0.send(WriterMessage::Flush(tx));
+        let _ = rx.recv_timeout(Duration::from_secs(2));
+    }
+}
+
+/// Saves the first change at once and later ones after a pause. Only the newest
+/// state matters. Ends when the sender is dropped.
+fn run_writer(rx: &Receiver<WriterMessage>, path: &Path) {
+    let mut unsaved: Option<OrganState> = None;
+    let mut next_save = Instant::now();
+    loop {
+        let message = if unsaved.is_some() {
+            rx.recv_timeout(next_save.saturating_duration_since(Instant::now()))
+        } else {
+            rx.recv().map_err(RecvTimeoutError::from)
+        };
+        let mut waiting = None;
+        let is_disconnected = matches!(message, Err(RecvTimeoutError::Disconnected));
+        match message {
+            Ok(WriterMessage::Save(state)) => {
+                unsaved = Some(state);
+                if Instant::now() < next_save {
+                    continue;
+                }
             }
-            if let Err(e) = state.save(&path) {
+            Ok(WriterMessage::Flush(tx)) => waiting = Some(tx),
+            Err(_) => {}
+        }
+        if let Some(state) = unsaved.take() {
+            if let Err(e) = state.save(path) {
                 log::error!("Failed to save the organ state to {:?}: {}", path, e);
             }
-            // A swell pedal changes the state many times per second
-            thread::sleep(Duration::from_millis(200));
+            next_save = Instant::now() + SAVE_INTERVAL;
         }
-    });
-    tx
+        if let Some(tx) = waiting {
+            let _ = tx.send(());
+        }
+        if is_disconnected {
+            return;
+        }
+    }
 }
 
 #[cfg(test)]
@@ -163,5 +212,23 @@ mod tests {
         fs::write(&path, "{ damaged").unwrap();
         assert_eq!(OrganState::load(&path), OrganState::default());
         fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn saves_the_newest_state_before_the_end() {
+        let dir = std::env::temp_dir().join(format!("rusty-pipes-writer-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("organ.state.json");
+        let writer = OrganStateWriter::start(path.clone());
+        for stop_count in 1..=50 {
+            writer.save(OrganState {
+                stop_count,
+                ..Default::default()
+            });
+        }
+        writer.flush();
+        let saved = OrganState::load(&path);
+        fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(saved.stop_count, 50);
     }
 }

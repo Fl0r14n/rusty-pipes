@@ -22,7 +22,9 @@ pub enum WsMessage {
         id: String,
         position: u8, // 0 is closed, 127 open
     },
-    /// Only sent to the client whose command failed
+    /// Answers a client whose command was executed, so that it can tell a dead connection
+    CommandDone,
+    /// Answers a client whose command failed
     CommandFailed {
         reason: String,
     },

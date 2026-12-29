@@ -34,7 +34,9 @@ const server = Bun.serve<Relay>({
       upstream.onclose = () => client.close()
       client.data.upstream = upstream
     },
-    message() {},
+    message(client, message) {
+      client.data.upstream?.send(message)
+    },
     close(client) {
       client.data.upstream?.close()
     }

@@ -8,7 +8,7 @@ use crate::{
     midi_recorder::MidiRecorder,
     organ::{Coupler, Organ, SwitchLogic},
     organ_couplers::{SoundingPipes, find_wanted_pipes},
-    organ_state::{OrganState, SavedStop, start_organ_state_writer},
+    organ_state::{OrganState, OrganStateWriter, SavedStop},
 };
 
 use tokio::sync::broadcast;
@@ -154,7 +154,7 @@ pub struct AppState {
     /// ID of the organ in the library
     pub organ_id: String,
     /// Saves the registration in the background
-    organ_state_tx: Sender<OrganState>,
+    organ_state_writer: OrganStateWriter,
 }
 
 /// A learn session driven by the REST API (web UI).
@@ -237,7 +237,7 @@ impl AppState {
         let midi_control_map = MidiControlMap::load(organ_id, &organ.name);
         let keyboard_router = SharedKeyboardRouter::default();
         let enclosure_positions = vec![127; organ.enclosures.len()];
-        let organ_state_tx = start_organ_state_writer(OrganState::get_file_path(organ_id));
+        let organ_state_writer = OrganStateWriter::start(OrganState::get_file_path(organ_id));
         let mut midi_log = VecDeque::with_capacity(MIDI_LOG_CAPACITY);
         // Initialize with empty lines
         for _ in 0..MIDI_LOG_CAPACITY - 1 {
@@ -289,7 +289,7 @@ impl AppState {
             web_learn_session: None,
             ws_broadcaster: None,
             organ_id: organ_id.to_string(),
-            organ_state_tx,
+            organ_state_writer,
         };
         state.update_router();
         Ok(state)
@@ -338,7 +338,7 @@ impl AppState {
             })
             .collect();
         stops.sort_by_key(|stop| stop.index);
-        let _ = self.organ_state_tx.send(OrganState {
+        self.organ_state_writer.save(OrganState {
             stop_count: self.organ.stops.len(),
             stops,
             couplers: self.active_couplers.clone(),
@@ -351,6 +351,11 @@ impl AppState {
                 .collect(),
             tremulants: self.active_tremulants.clone(),
         });
+    }
+
+    /// Has to be called before the organ is closed.
+    pub fn flush_organ_state(&self) {
+        self.organ_state_writer.flush();
     }
 
     /// Push a hint to every connected web client. No-op if no broadcaster is
