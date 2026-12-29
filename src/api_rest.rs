@@ -125,6 +125,8 @@ pub struct OrganEntryResponse {
     name: String,
     /// Path relative to library or absolute path
     path: String,
+    /// True for the organ that is currently loaded
+    is_current: bool,
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -366,7 +368,8 @@ async fn get_organ_info(data: web::Data<ApiData>) -> impl Responder {
     get, path = "/organs", tag = "General",
     responses((status = 200, body = Vec<OrganEntryResponse>))
 )]
-async fn get_organ_library() -> impl Responder {
+async fn get_organ_library(data: web::Data<ApiData>) -> impl Responder {
+    let current_id = get_play(&data).map(|play| play.app_state.lock().unwrap().organ_id.clone());
     match load_organ_library() {
         Ok(lib) => {
             let response: Vec<OrganEntryResponse> = lib
@@ -375,6 +378,7 @@ async fn get_organ_library() -> impl Responder {
                 .map(|p| OrganEntryResponse {
                     name: p.name.clone(),
                     path: p.path.to_string_lossy().to_string(),
+                    is_current: current_id.as_ref() == Some(&p.id),
                 })
                 .collect();
             HttpResponse::Ok().json(response)
@@ -1013,7 +1017,7 @@ fn tick_learn_session(state: &mut AppState) -> Option<MidiLearnStatusResponse> {
         .map(|(e, _)| e.clone())?;
 
     let description = describe_event(&event);
-    let organ_name = state.organ.name.clone();
+    let organ_id = state.organ_id.clone();
     match &session.target {
         WebLearnTarget::Stop {
             stop_index,
@@ -1033,7 +1037,7 @@ fn tick_learn_session(state: &mut AppState) -> Option<MidiLearnStatusResponse> {
             state.midi_control_map.learn_preset(*slot_index, event);
         }
     }
-    let _ = state.midi_control_map.save(&organ_name);
+    let _ = state.midi_control_map.save(&organ_id);
     state.add_midi_log(format!(
         "Web MIDI Learn: {} -> {}",
         session.target_name, description
@@ -1110,8 +1114,8 @@ async fn clear_stop_binding(
     }
     let mut state = play.app_state.lock().unwrap();
     state.midi_control_map.clear_stop(stop_index, channel);
-    let organ_name = state.organ.name.clone();
-    let _ = state.midi_control_map.save(&organ_name);
+    let organ_id = state.organ_id.clone();
+    let _ = state.midi_control_map.save(&organ_id);
     state.add_midi_log(format!(
         "Cleared MIDI binding for stop {} ch {}",
         stop_index,
@@ -1134,8 +1138,8 @@ async fn clear_tremulant_binding(
     let trem_id = path.into_inner();
     let mut state = play.app_state.lock().unwrap();
     state.midi_control_map.clear_tremulant(&trem_id);
-    let organ_name = state.organ.name.clone();
-    let _ = state.midi_control_map.save(&organ_name);
+    let organ_id = state.organ_id.clone();
+    let _ = state.midi_control_map.save(&organ_id);
     state.add_midi_log(format!("Cleared MIDI binding for tremulant '{}'", trem_id));
     HttpResponse::Ok().json(serde_json::json!({"status": "cleared"}))
 }
@@ -1157,8 +1161,8 @@ async fn clear_preset_binding(
     }
     let mut state = play.app_state.lock().unwrap();
     state.midi_control_map.clear_preset(slot - 1);
-    let organ_name = state.organ.name.clone();
-    let _ = state.midi_control_map.save(&organ_name);
+    let organ_id = state.organ_id.clone();
+    let _ = state.midi_control_map.save(&organ_id);
     state.add_midi_log(format!("Cleared MIDI binding for preset F{}", slot));
     HttpResponse::Ok().json(serde_json::json!({"status": "cleared"}))
 }
@@ -1840,11 +1844,7 @@ async fn config_add_organ(
                 .map(|s| s.to_string())
                 .unwrap_or_else(|| path.to_string_lossy().to_string())
         });
-    library.organs.push(OrganProfile {
-        name,
-        path,
-        activation_trigger: None,
-    });
+    library.add(name, path);
     if let Err(e) = config::save_organ_library(&library) {
         return HttpResponse::InternalServerError().body(e.to_string());
     }

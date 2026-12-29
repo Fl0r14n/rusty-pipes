@@ -1,6 +1,6 @@
 use crate::app::MainLoopAction;
 use crate::app_state::AppState;
-use crate::config::{OrganLibrary, OrganProfile, load_organ_library, save_organ_library};
+use crate::config::{OrganLibrary, load_organ_library, save_organ_library};
 use crate::tui_filepicker::run_file_picker;
 use crossterm::event::KeyCode;
 use ratatui::{
@@ -144,11 +144,7 @@ impl OrganManagerTuiState {
                             .map(|s| s.to_string_lossy().to_string())
                             .unwrap_or_else(|| "Unknown Organ".to_string());
 
-                        self.library.organs.push(OrganProfile {
-                            name,
-                            path,
-                            activation_trigger: None,
-                        });
+                        self.library.add(name, path);
                         if let Err(e) = save_organ_library(&self.library) {
                             log::error!("Failed to save organ library: {}", e);
                         }
@@ -220,7 +216,7 @@ impl OrganManagerTuiState {
 pub fn draw_organ_manager(
     frame: &mut Frame,
     state: &mut OrganManagerTuiState,
-    current_organ_name: &str,
+    current_organ_id: &str,
 ) {
     let area = centered_rect(frame.area(), 80, 80);
     frame.render_widget(Clear, area);
@@ -247,7 +243,7 @@ pub fn draw_organ_manager(
         .organs
         .iter()
         .map(|organ| {
-            let is_active = organ.name == current_organ_name;
+            let is_active = organ.id == current_organ_id;
 
             let marker = if is_active { ">> " } else { "   " };
             let name = &organ.name;
