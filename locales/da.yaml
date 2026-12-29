@@ -32,6 +32,8 @@ gui:
   recall_label: "Hent (F1-F12):"
   save_label: "Gem (Shift+F1-F12):"
   default_preset_name_fmt: "Preset F%{num}"
+  default_pedal_name: "Pedal"
+  default_manual_name_fmt: "Manual %{num}"
   tremulants_heading: "Tremulanter"
   no_tremulants: "Ingen tremulanter fundet."
 

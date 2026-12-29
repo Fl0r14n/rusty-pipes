@@ -32,6 +32,8 @@ gui:
   recall_label: "Aisghairm (F1-F12):"
   save_label: "Sábháil (Shift+F1-F12):"
   default_preset_name_fmt: "Réamhshocrú F%{num}"
+  default_pedal_name: "Troitheán"
+  default_manual_name_fmt: "Méarchlár %{num}"
   tremulants_heading: "Creatháin"
   no_tremulants: "Níor aimsíodh aon chreathán."
 

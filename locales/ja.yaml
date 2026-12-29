@@ -32,6 +32,8 @@ gui:
   recall_label: "呼び出し (F1-F12):"
   save_label: "保存 (Shift+F1-F12):"
   default_preset_name_fmt: "プリセット F%{num}"
+  default_pedal_name: "ペダル"
+  default_manual_name_fmt: "手鍵盤 %{num}"
   tremulants_heading: "トレムラント"
   no_tremulants: "トレムラントが見つかりません。"
 

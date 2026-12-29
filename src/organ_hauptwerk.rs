@@ -11,7 +11,7 @@ use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 
-use crate::organ::{ConversionTask, Organ, Pipe, Rank, ReleaseSample, Stop};
+use crate::organ::{ConversionTask, Manual, Organ, Pipe, Rank, ReleaseSample, Stop};
 use crate::wav_converter;
 
 // XML Helper Definitions
@@ -50,6 +50,47 @@ struct XmlDivision {
     id: String,
     #[serde(rename = "Name", alias = "b", default = "default_string")]
     name: String,
+}
+
+#[derive(Debug, Deserialize, PartialEq)]
+struct XmlKeyboard {
+    #[serde(rename = "KeyboardID")]
+    id: String,
+    #[serde(rename = "Name", default = "default_string")]
+    name: String,
+    #[serde(rename = "AccessibleForInput", default = "default_string")]
+    accessible_for_input: String,
+    #[serde(
+        rename = "Hint_PrimaryAssociatedDivisionID",
+        default = "default_string"
+    )]
+    primary_division_id: String,
+}
+
+/// Connects the keys of a keyboard to a division or to another keyboard.
+/// With a condition switch it's a coupler.
+#[derive(Debug, Deserialize, PartialEq)]
+struct XmlKeyAction {
+    #[serde(rename = "SourceKeyboardID")]
+    source_keyboard_id: String,
+    #[serde(rename = "DestIsKeyboardNotDivision", default = "default_string")]
+    dest_is_keyboard: String,
+    #[serde(rename = "DestDivisionID", default = "default_string")]
+    dest_division_id: String,
+    #[serde(rename = "ConditionSwitchID", default = "default_string")]
+    condition_switch_id: String,
+    #[serde(
+        rename = "MIDINoteNumOfFirstSourceKey",
+        default = "default_i64",
+        deserialize_with = "i64_or_default"
+    )]
+    first_midi_note: i64,
+    #[serde(
+        rename = "NumberOfKeys",
+        default = "default_i64",
+        deserialize_with = "i64_or_default"
+    )]
+    key_count: i64,
 }
 
 #[derive(Debug, Deserialize, PartialEq)]
@@ -372,6 +413,8 @@ pub fn load_hauptwerk(
     let mut xml_release_samples = Vec::new();
     let mut xml_samples = Vec::new();
     let mut xml_divisions = Vec::new();
+    let mut xml_keyboards: Vec<XmlKeyboard> = Vec::new();
+    let mut xml_key_actions: Vec<XmlKeyAction> = Vec::new();
     let mut organ_defined_name = String::new();
 
     let mut buf = Vec::new();
@@ -473,6 +516,20 @@ pub fn load_hauptwerk(
                         if let Ok(raw) = read_element_raw(&mut reader, e, tag_name) {
                             if let Ok(d) = parse_snippet(&raw) {
                                 xml_divisions.push(d);
+                            }
+                        }
+                    }
+                    b"Keyboard" if current_object_type == "Keyboard" => {
+                        if let Ok(raw) = read_element_raw(&mut reader, e, tag_name) {
+                            if let Ok(k) = parse_snippet(&raw) {
+                                xml_keyboards.push(k);
+                            }
+                        }
+                    }
+                    b"KeyAction" if current_object_type == "KeyAction" => {
+                        if let Ok(raw) = read_element_raw(&mut reader, e, tag_name) {
+                            if let Ok(a) = parse_snippet(&raw) {
+                                xml_key_actions.push(a);
                             }
                         }
                     }
@@ -732,6 +789,12 @@ pub fn load_hauptwerk(
         }
         "".to_string()
     };
+
+    let (manuals, manual_of_division) =
+        read_manuals(xml_keyboards, &xml_key_actions, |division_id| {
+            get_division_prefix(division_id) == "P"
+        });
+    organ.manuals = manuals;
 
     let mut stop_to_ranks_map: HashMap<String, Vec<String>> = HashMap::new();
     for sr in xml_stop_ranks {
@@ -1255,6 +1318,7 @@ pub fn load_hauptwerk(
                 id_str: xs.id,
                 rank_ids,
                 division_id: prefix,
+                manual_id: manual_of_division.get(&xs.division_id).cloned(),
                 ..Default::default()
             },
         );
@@ -1275,9 +1339,125 @@ pub fn load_hauptwerk(
     Ok(organ)
 }
 
+/// Returns the playable keyboards, the pedal first, and the keyboard of each division.
+fn read_manuals(
+    keyboards: Vec<XmlKeyboard>,
+    key_actions: &[XmlKeyAction],
+    is_pedal_division: impl Fn(&str) -> bool,
+) -> (Vec<Manual>, HashMap<String, String>) {
+    let mut manuals = Vec::new();
+    let mut manual_of_division: HashMap<String, String> = HashMap::new();
+    let mut hints = Vec::new();
+
+    for keyboard in keyboards {
+        if keyboard.accessible_for_input == "N" {
+            continue;
+        }
+        let actions: Vec<_> = key_actions
+            .iter()
+            .filter(|a| {
+                a.source_keyboard_id == keyboard.id
+                    && a.dest_is_keyboard != "Y"
+                    && a.condition_switch_id.is_empty()
+                    && !a.dest_division_id.is_empty()
+            })
+            .collect();
+        for action in &actions {
+            manual_of_division
+                .entry(action.dest_division_id.clone())
+                .or_insert_with(|| keyboard.id.clone());
+        }
+
+        let own_division = actions
+            .first()
+            .map_or(&keyboard.primary_division_id, |a| &a.dest_division_id);
+        manuals.push(Manual {
+            is_pedal: is_pedal_division(own_division),
+            first_midi_note: actions
+                .first()
+                .and_then(|a| u8::try_from(a.first_midi_note).ok())
+                .unwrap_or(36),
+            key_count: actions
+                .first()
+                .and_then(|a| usize::try_from(a.key_count).ok())
+                .unwrap_or(0),
+            name: keyboard.name,
+            id_str: keyboard.id.clone(),
+        });
+        hints.push((keyboard.primary_division_id, keyboard.id));
+    }
+
+    // What the keys really play counts more than the hint
+    for (division_id, keyboard_id) in hints {
+        if !division_id.is_empty() {
+            manual_of_division.entry(division_id).or_insert(keyboard_id);
+        }
+    }
+
+    manuals.sort_by_key(|m| (!m.is_pedal, m.id_str.parse::<u32>().unwrap_or(u32::MAX)));
+    (manuals, manual_of_division)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn parse_keyboard(id: u8, name: &str, fields: &str) -> XmlKeyboard {
+        parse_element(&format!(
+            "<Keyboard><KeyboardID>{id}</KeyboardID><Name>{name}</Name>{fields}</Keyboard>"
+        ))
+    }
+
+    fn parse_key_action(keyboard: u8, division: u8, fields: &str) -> XmlKeyAction {
+        parse_element(&format!(
+            "<KeyAction><SourceKeyboardID>{keyboard}</SourceKeyboardID>\
+             <DestDivisionID>{division}</DestDivisionID>{fields}</KeyAction>"
+        ))
+    }
+
+    #[test]
+    fn reads_keyboards_and_their_divisions() {
+        let keyboards = vec![
+            parse_keyboard(1, "Great", ""),
+            parse_keyboard(2, "Swell", ""),
+            parse_keyboard(3, "Pedal", "<AccessibleForInput>Y</AccessibleForInput>"),
+            parse_keyboard(4, "Internal", "<AccessibleForInput>N</AccessibleForInput>"),
+        ];
+        let key_actions = [
+            parse_key_action(1, 20, "<ConditionSwitchID>145</ConditionSwitchID>"),
+            parse_key_action(1, 10, "<ConditionSwitchID/><NumberOfKeys>61</NumberOfKeys>"),
+            parse_key_action(2, 20, ""),
+            parse_key_action(3, 30, "<NumberOfKeys>32</NumberOfKeys>"),
+            parse_key_action(4, 40, ""),
+        ];
+        let (manuals, manual_of_division) = read_manuals(keyboards, &key_actions, |id| id == "30");
+
+        let summary: Vec<_> = manuals
+            .iter()
+            .map(|m| (m.name.as_str(), m.is_pedal, m.key_count))
+            .collect();
+        assert_eq!(
+            summary,
+            [
+                ("Pedal", true, 32),
+                ("Great", false, 61),
+                ("Swell", false, 0)
+            ]
+        );
+        // The coupler from Great to division 20 doesn't make it a division of Great
+        assert_eq!(manual_of_division["20"], "2");
+        assert_eq!(manual_of_division["10"], "1");
+        assert!(!manual_of_division.contains_key("40"));
+    }
+
+    #[test]
+    fn uses_the_division_hint_without_key_actions() {
+        let hint = "<Hint_PrimaryAssociatedDivisionID>7</Hint_PrimaryAssociatedDivisionID>";
+        let (manuals, manual_of_division) =
+            read_manuals(vec![parse_keyboard(1, "", hint)], &[], |_| false);
+        assert_eq!(manuals.len(), 1);
+        assert_eq!(manual_of_division["7"], "1");
+    }
 
     /// Runs an element through the same capture-then-deserialize steps as the loader.
     fn parse_element<T: for<'de> Deserialize<'de>>(xml: &str) -> T {

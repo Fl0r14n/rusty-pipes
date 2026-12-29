@@ -32,6 +32,8 @@ gui:
   recall_label: "调用 (F1-F12):"
   save_label: "保存 (Shift+F1-F12):"
   default_preset_name_fmt: "预设 F%{num}"
+  default_pedal_name: "脚键盘"
+  default_manual_name_fmt: "手键盘 %{num}"
   tremulants_heading: "颤音器 (Tremulants)"
   no_tremulants: "未找到颤音器。"
 

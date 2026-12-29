@@ -32,6 +32,8 @@ gui:
   recall_label: "Lataa (F1-F12):"
   save_label: "Tallenna (Shift+F1-F12):"
   default_preset_name_fmt: "Esiasetus F%{num}"
+  default_pedal_name: "Jalkio"
+  default_manual_name_fmt: "Sormio %{num}"
   tremulants_heading: "Tremulantit"
   no_tremulants: "Tremulantteja ei löytynyt."
 

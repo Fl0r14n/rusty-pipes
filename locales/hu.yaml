@@ -32,6 +32,8 @@ gui:
   recall_label: "Betöltés (F1-F12):"
   save_label: "Mentés (Shift+F1-F12):"
   default_preset_name_fmt: "Preset F%{num}"
+  default_pedal_name: "Pedál"
+  default_manual_name_fmt: "Manuál %{num}"
   tremulants_heading: "Tremulánsok"
   no_tremulants: "Nem található tremuláns."
 

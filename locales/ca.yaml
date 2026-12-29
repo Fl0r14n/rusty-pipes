@@ -32,6 +32,8 @@ gui:
   recall_label: "Carregar (F1-F12):"
   save_label: "Desar (Shift+F1-F12):"
   default_preset_name_fmt: "Preestablert F%{num}"
+  default_pedal_name: "Pedal"
+  default_manual_name_fmt: "Manual %{num}"
   tremulants_heading: "Tremolants"
   no_tremulants: "No s'han trobat tremolants."
 
