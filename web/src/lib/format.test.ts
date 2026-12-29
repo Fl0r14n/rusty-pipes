@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'bun:test'
 import type { MidiDevice } from './api'
-import { describeMapping, formatFileSize, groupStops, stopName } from './format'
+import { describeMapping, describeOtherChannels, formatFileSize, groupStops, isStopOn, stopName } from './format'
 import { findLanguage, setTranslations, t } from './i18n'
 
 const languages = ['en', 'de', 'pt-BR'].map(code => ({ code, native_name: code, flag: '' }))
@@ -23,11 +23,26 @@ const stop = (name: string, division = '', is_key_noise = false) => ({
   index: 0,
   name,
   division,
+  channel: 1,
   is_key_noise,
   active_channels: [] as number[]
 })
 
 describe('stops', () => {
+  it('a stop is only on if its own keyboard plays it', () => {
+    expect(isStopOn({ ...stop('Principal'), active_channels: [0] })).toBe(false)
+    expect(isStopOn({ ...stop('Principal'), active_channels: [0, 1] })).toBe(true)
+    expect(isStopOn({ ...stop('Principal'), channel: null, active_channels: [0] })).toBe(true)
+  })
+
+  it('channels are only named if a stop sounds on others than its own', () => {
+    const active = (...active_channels: number[]) => describeOtherChannels({ ...stop('Principal'), active_channels })
+    expect(active()).toBe('')
+    expect(active(1)).toBe('')
+    expect(active(0)).toBe('1')
+    expect(active(0, 1)).toBe('1, 2')
+  })
+
   it('the division is removed from the name', () => {
     expect(stopName(stop("HW Principal 8'", 'HW'))).toBe("Principal 8'")
     expect(stopName(stop("P. Subbass 16'", 'P'))).toBe("Subbass 16'")

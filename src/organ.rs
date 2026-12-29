@@ -2,7 +2,7 @@ use anyhow::{Context, Result, anyhow};
 use bytemuck::{cast_slice, cast_slice_mut};
 use rayon::prelude::*;
 use rust_i18n::t;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fs;
 use std::io::{BufReader, BufWriter, Read, Write};
 use std::path::{Path, PathBuf};
@@ -359,6 +359,24 @@ pub struct ConversionTask {
 }
 
 impl Organ {
+    /// The virtual MIDI channel that plays the keyboard this stop belongs to, if
+    /// the organ definition names one. Keyboards are on the channels in their order.
+    pub fn channel_of_stop(&self, stop: &Stop) -> Option<u8> {
+        let manual_id = stop.manual_id.as_ref()?;
+        (0..16)
+            .zip(&self.manuals)
+            .find(|(_, manual)| manual.id_str == *manual_id)
+            .map(|(channel, _)| channel)
+    }
+
+    /// Whether a stop sounds on its own keyboard. If that isn't known, any channel counts.
+    pub fn is_stop_on(&self, stop: &Stop, active_channels: &BTreeSet<u8>) -> bool {
+        match self.channel_of_stop(stop) {
+            Some(channel) => active_channels.contains(&channel),
+            None => !active_channels.is_empty(),
+        }
+    }
+
     /// Loads and parses an organ file (either .organ or .Organ_Hauptwerk_xml).
     /// This function dispatches to the correct parser based on the file extension.
     ///
@@ -1054,5 +1072,53 @@ impl Organ {
         }
         self.assign_preloaded_samples(&preloaded);
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_stop_is_played_on_the_channel_of_its_keyboard() {
+        let manual = |id: &str| Manual {
+            id_str: id.to_string(),
+            ..Default::default()
+        };
+        let stop = |manual_id: Option<&str>| Stop {
+            manual_id: manual_id.map(str::to_string),
+            ..Default::default()
+        };
+        // Without a pedal the numbers start at 001
+        let organ = Organ {
+            manuals: vec![manual("001"), manual("002")],
+            ..Default::default()
+        };
+        assert_eq!(organ.channel_of_stop(&stop(Some("001"))), Some(0));
+        assert_eq!(organ.channel_of_stop(&stop(Some("002"))), Some(1));
+        assert_eq!(organ.channel_of_stop(&stop(Some("003"))), None);
+        assert_eq!(organ.channel_of_stop(&stop(None)), None);
+    }
+
+    #[test]
+    fn a_stop_is_only_on_if_its_own_keyboard_plays_it() {
+        let organ = Organ {
+            manuals: ["000", "001"]
+                .map(|id| Manual {
+                    id_str: id.to_string(),
+                    ..Default::default()
+                })
+                .to_vec(),
+            ..Default::default()
+        };
+        let great = Stop {
+            manual_id: Some("001".to_string()),
+            ..Default::default()
+        };
+        assert!(organ.is_stop_on(&great, &BTreeSet::from([0, 1])));
+        assert!(!organ.is_stop_on(&great, &BTreeSet::from([0])));
+        // Without a known keyboard any channel counts
+        assert!(organ.is_stop_on(&Stop::default(), &BTreeSet::from([0])));
+        assert!(!organ.is_stop_on(&Stop::default(), &BTreeSet::new()));
     }
 }

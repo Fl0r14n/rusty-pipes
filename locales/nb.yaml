@@ -21,7 +21,7 @@ main:
 gui:
   app_title_fmt: "Rusty Pipes - %{name}"
   
-  footer_tip: "Tips: F1-F12 Hent, Shift+F1-F12 Lagre, 'P' Panikk, Piler Naviger, 1-0 Veksle, E/R Oktav, +/- Gain, [ / ] Polyfoni"
+  footer_tip: "Tips: F1-F12 Hent, Shift+F1-F12 Lagre, 'P' Panikk, Piler Naviger, Enter/1-0 Veksle, E/R Oktav, +/- Gain, [ / ] Polyfoni"
   recording_active: "OPPTAK"
   rec_midi_start: "⏺ Rec MIDI"
   rec_midi_stop: "⏹ Stopp MIDI"
@@ -315,6 +315,9 @@ web:
   presets_hint: "Trykk på en preset for å laste. Lang trykk (eller høyreklikk) for å lagre eller lære en MIDI-trigger."
   stops_channel_label: "Kanal:"
   stops_channel_hint: "Alle vekslende handlinger gjelder denne kanalen."
+  stops_own_keyboard: "Egen klaviatur"
+  stops_own_keyboard_hint: "Ett klikk slår på en stemme for klaviaturet den hører til."
+  stops_assign_hint: "Ingen klaviatur er tilordnet ennå. Tilordne dine under «%{tab}», slik at hver spiller sine egne stemmer."
   channel_fmt: "Kanal %{num}"
   default_division_heading: "Registre"
   key_noise_heading: "Tangentlyder"

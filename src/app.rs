@@ -1,15 +1,20 @@
 use serde::Serialize;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::sync::mpsc::Sender;
 use std::time::Instant;
 
 /// Change hints broadcast to connected web clients. The server sends a hint
-/// and the client refetches the relevant REST endpoint — this avoids having
-/// to serialize full state over the wire and keeps the REST API authoritative.
+/// and the client refetches the relevant REST endpoint, unless the message
+/// carries the new state itself. The REST API stays authoritative.
 #[derive(Debug, Clone, Serialize)]
 #[serde(tag = "type")]
 pub enum WsMessage {
-    StopsChanged,
+    /// Carries the new state, so that clients don't need to fetch it. Stops
+    /// that aren't listed are off.
+    StopsChanged {
+        active_channels: BTreeMap<usize, BTreeSet<u8>>, // Keyed by stop index
+    },
     PresetsChanged,
     TremulantsChanged,
     KeyboardsChanged,
@@ -148,3 +153,19 @@ pub const LOGO: &str = r"██████╗ ██╗   ██╗████
 ██║  ██║╚██████╔╝███████║   ██║      ██║       ██║     ██║██║     ███████╗███████║
 ╚═╝  ╚═╝ ╚═════╝ ╚══════╝   ╚═╝      ╚═╝       ╚═╝     ╚═╝╚═╝     ╚══════╝╚══════╝
 ";
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn stops_message_carries_the_active_channels() {
+        let message = WsMessage::StopsChanged {
+            active_channels: BTreeMap::from([(3, BTreeSet::from([1, 0]))]),
+        };
+        assert_eq!(
+            serde_json::to_string(&message).unwrap(),
+            r#"{"type":"StopsChanged","active_channels":{"3":[0,1]}}"#
+        );
+    }
+}

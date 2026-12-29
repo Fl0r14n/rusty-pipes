@@ -1,5 +1,5 @@
 import { QueryClient, useQuery } from '@tanstack/react-query'
-import { api, type AudioConfig, type AudioSettings, type Config } from './api'
+import { api, type AudioConfig, type AudioSettings, type Config, type Stop } from './api'
 
 export const queryClient = new QueryClient({
   defaultOptions: {
@@ -22,6 +22,12 @@ export const useOrgans = () => useQuery({ queryKey: ['organs'], queryFn: api.org
 export const patch = <T>(key: string, change: (data: T) => T) => {
   void queryClient.cancelQueries({ queryKey: [key] })
   queryClient.setQueryData<T>([key], data => data && change(data))
+}
+
+export const setActiveChannels = (active: Record<string, number[]>) => {
+  // Cancelling the first request would leave the page without stops
+  if (!queryClient.getQueryData(['stops'])) return void refresh('stops')
+  patch<Stop[]>('stops', stops => stops.map(stop => ({ ...stop, active_channels: active[stop.index] ?? [] })))
 }
 
 export const refresh = (key: string) => queryClient.invalidateQueries({ queryKey: [key] })

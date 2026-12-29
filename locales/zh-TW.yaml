@@ -21,7 +21,7 @@ main:
 gui:
   app_title_fmt: "Rusty Pipes - %{name}"
   
-  footer_tip: "提示: F1-F12 讀取, Shift+F1-F12 存檔, 'P' 緊急靜音, 方向鍵 導航, 1-0 切換, E/R 八度, +/- 增益, [ / ] 複音數"
+  footer_tip: "提示: F1-F12 讀取, Shift+F1-F12 存檔, 'P' 緊急靜音, 方向鍵 導航, Enter/1-0 切換, E/R 八度, +/- 增益, [ / ] 複音數"
   recording_active: "錄音中"
   rec_midi_start: "⏺ 錄製 MIDI"
   rec_midi_stop: "⏹ 停止 MIDI"
@@ -315,6 +315,9 @@ web:
   presets_hint: "點擊預設以載入。長按(或右鍵點擊)可儲存或學習MIDI觸發器。"
   stops_channel_label: "通道:"
   stops_channel_hint: "所有切換操作都作用於此通道。"
+  stops_own_keyboard: "所屬鍵盤"
+  stops_own_keyboard_hint: "點擊一次即可為其所屬鍵盤開啟音栓。"
+  stops_assign_hint: "尚未指派鍵盤。請在「%{tab}」中指派,使每個鍵盤演奏各自的音栓。"
   channel_fmt: "通道 %{num}"
   default_division_heading: "音栓"
   key_noise_heading: "琴鍵噪音"

@@ -230,6 +230,16 @@ impl TuiState {
         }
     }
 
+    /// Turns the selected stop on for its own keyboard, or off.
+    fn toggle_stop(&mut self, audio_tx: &Sender<AppMessage>) -> Result<()> {
+        if let Some(selected_index) = self.stop_list_state.selected() {
+            let mut app_state = self.app_state.lock().unwrap();
+            let active = !app_state.is_stop_on(selected_index);
+            app_state.set_stop_active(selected_index, active, audio_tx)?;
+        }
+        Ok(())
+    }
+
     fn toggle_stop_channel(&mut self, channel: u8, audio_tx: &Sender<AppMessage>) -> Result<()> {
         if let MainViewMode::Stops = self.main_view_mode {
             if let Some(selected_index) = self.stop_list_state.selected() {
@@ -466,10 +476,13 @@ pub fn run_tui_loop(
                                                 }
                                             }
                                         }
-                                        // Space toggle for Tremulants
+                                        // Space toggle for the selected item
                                         KeyCode::Char(' ') | KeyCode::Enter => {
                                             #[allow(clippy::single_match)]
                                             match tui_state.main_view_mode {
+                                                MainViewMode::Stops => {
+                                                    tui_state.toggle_stop(&audio_tx)?;
+                                                }
                                                 MainViewMode::Tremulants => {
                                                     if let Some(idx) =
                                                         tui_state.tremulant_list_state.selected()

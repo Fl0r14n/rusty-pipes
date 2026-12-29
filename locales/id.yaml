@@ -21,7 +21,7 @@ main:
 gui:
   app_title_fmt: "Rusty Pipes - %{name}"
   
-  footer_tip: "Tip: F1-F12 Panggil, Shift+F1-F12 Simpan, 'P' Panik, Panah Navigasi, 1-0 Beralih, E/R Oktaf, +/- Gain, [ / ] Polifoni"
+  footer_tip: "Tip: F1-F12 Panggil, Shift+F1-F12 Simpan, 'P' Panik, Panah Navigasi, Enter/1-0 Beralih, E/R Oktaf, +/- Gain, [ / ] Polifoni"
   recording_active: "MEREKAM"
   rec_midi_start: "⏺ Rekam MIDI"
   rec_midi_stop: "⏹ Stop MIDI"
@@ -315,6 +315,9 @@ web:
   presets_hint: "Ketuk preset untuk memuat. Tekan lama (atau klik kanan) untuk menyimpan atau mempelajari pemicu MIDI."
   stops_channel_label: "Saluran:"
   stops_channel_hint: "Semua tindakan pengalihan memengaruhi saluran ini."
+  stops_own_keyboard: "Papan tuts sendiri"
+  stops_own_keyboard_hint: "Satu klik menyalakan register untuk papan tutsnya."
+  stops_assign_hint: "Belum ada papan tuts yang ditetapkan. Tetapkan milik Anda di “%{tab}” agar masing-masing memainkan registernya sendiri."
   channel_fmt: "Saluran %{num}"
   default_division_heading: "Stop"
   key_noise_heading: "Suara tuts"

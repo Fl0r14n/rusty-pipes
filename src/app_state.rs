@@ -317,6 +317,16 @@ impl AppState {
         }
     }
 
+    fn broadcast_stops(&self) {
+        let active_channels = self
+            .stop_channels
+            .iter()
+            .filter(|(_, channels)| !channels.is_empty())
+            .map(|(&index, channels)| (index, channels.clone()))
+            .collect();
+        self.ws_broadcast(WsMessage::StopsChanged { active_channels });
+    }
+
     // Helper to calculate the actual MIDI note
     pub fn get_keyboard_midi_note(&self, semitone: u8) -> u8 {
         // Base C3 = 48
@@ -803,7 +813,7 @@ impl AppState {
             self.last_stop_change_name = self.get_stop_activity_label(active) + &stop.name.clone();
         }
         self.refresh_lcds();
-        self.ws_broadcast(WsMessage::StopsChanged);
+        self.broadcast_stops();
         self.save_organ_state();
 
         Ok(())
@@ -917,7 +927,7 @@ impl AppState {
                 self.get_stop_activity_label(is_active) + &stop.name.clone();
         }
         self.refresh_lcds();
-        self.ws_broadcast(WsMessage::StopsChanged);
+        self.broadcast_stops();
         self.save_organ_state();
 
         Ok(())
@@ -943,7 +953,7 @@ impl AppState {
             self.last_stop_change_name = self.get_stop_activity_label(true) + &stop.name.clone();
         }
         self.refresh_lcds();
-        self.ws_broadcast(WsMessage::StopsChanged);
+        self.broadcast_stops();
         self.save_organ_state();
 
         Ok(())
@@ -987,10 +997,38 @@ impl AppState {
             self.last_stop_change_name = self.get_stop_activity_label(false) + &stop.name.clone();
         }
         self.refresh_lcds();
-        self.ws_broadcast(WsMessage::StopsChanged);
+        self.broadcast_stops();
         self.save_organ_state();
 
         Ok(())
+    }
+
+    /// Turns a stop on for the keyboard it belongs to, or off on all channels.
+    /// Returns false if it can't be turned on, because its keyboard isn't known.
+    pub fn set_stop_active(
+        &mut self,
+        stop_index: usize,
+        active: bool,
+        audio_tx: &Sender<AppMessage>,
+    ) -> Result<bool> {
+        if !active {
+            self.select_none_channels_for_stop(stop_index, audio_tx)?;
+            return Ok(true);
+        }
+        let stop = self.organ.stops.get(stop_index);
+        let Some(channel) = stop.and_then(|stop| self.organ.channel_of_stop(stop)) else {
+            return Ok(false);
+        };
+        self.set_stop_channel_state(stop_index, channel, true, audio_tx)?;
+        Ok(true)
+    }
+
+    pub fn is_stop_on(&self, stop_index: usize) -> bool {
+        self.organ
+            .stops
+            .get(stop_index)
+            .zip(self.stop_channels.get(&stop_index))
+            .is_some_and(|(stop, channels)| self.organ.is_stop_on(stop, channels))
     }
 
     pub fn add_midi_log(&mut self, msg: String) {
@@ -1144,7 +1182,7 @@ impl AppState {
                 self.last_recalled_preset_name = format!("F{}: {}", slot + 1, _preset_name);
                 self.last_recalled_preset_slot = Some(slot + 1);
                 self.add_midi_log(format!("Recalled preset F{}", slot + 1));
-                self.ws_broadcast(WsMessage::StopsChanged);
+                self.broadcast_stops();
                 self.ws_broadcast(WsMessage::PresetsChanged);
                 self.save_organ_state();
             } else {

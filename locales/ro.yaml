@@ -21,7 +21,7 @@ main:
 gui:
   app_title_fmt: "Rusty Pipes - %{name}"
   
-  footer_tip: "Sfat: F1-F12 Încarcă, Shift+F1-F12 Salvează, 'P' Panică, Săgeți Navigare, 1-0 Comutare, E/R Octavă, +/- Câștig, [ / ] Polifonie"
+  footer_tip: "Sfat: F1-F12 Încarcă, Shift+F1-F12 Salvează, 'P' Panică, Săgeți Navigare, Enter/1-0 Comutare, E/R Octavă, +/- Câștig, [ / ] Polifonie"
   recording_active: "ÎNREGISTRARE"
   rec_midi_start: "⏺ Înreg MIDI"
   rec_midi_stop: "⏹ Stop MIDI"
@@ -315,6 +315,9 @@ web:
   presets_hint: "Atinge o presetare pentru a o încărca. Apasă lung (sau clic dreapta) pentru a salva sau învăța un declanșator MIDI."
   stops_channel_label: "Canal:"
   stops_channel_hint: "Toate acțiunile afectează acest canal."
+  stops_own_keyboard: "Claviatura proprie"
+  stops_own_keyboard_hint: "Un clic pornește un registru pentru claviatura lui."
+  stops_assign_hint: "Nicio claviatură nu este atribuită încă. Atribuie-le pe ale tale în „%{tab}”, ca fiecare să cânte propriile registre."
   channel_fmt: "Canal %{num}"
   default_division_heading: "Registre"
   key_noise_heading: "Zgomotul clapelor"

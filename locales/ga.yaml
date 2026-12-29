@@ -21,7 +21,7 @@ main:
 gui:
   app_title_fmt: "Rusty Pipes - %{name}"
   
-  footer_tip: "Leid: F1-F12 Aisghairm, Shift+F1-F12 Sábháil, 'P' Scaoll, Saigheada Nascleanúint, 1-0 Scoránaigh, E/R Ochtabh, +/- Gnóthachan, [ / ] Polafónacht"
+  footer_tip: "Leid: F1-F12 Aisghairm, Shift+F1-F12 Sábháil, 'P' Scaoll, Saigheada Nascleanúint, Enter/1-0 Scoránaigh, E/R Ochtabh, +/- Gnóthachan, [ / ] Polafónacht"
   recording_active: "AG TAIFEADADH"
   rec_midi_start: "⏺ Taifead MIDI"
   rec_midi_stop: "⏹ Stop MIDI"
@@ -315,6 +315,9 @@ web:
   presets_hint: "Tap réamhshocrú chun é a lódáil. Brúigh fada (nó deaschliceáil) chun é a shábháil nó truicear MIDI a fhoghlaim."
   stops_channel_label: "Cainéal:"
   stops_channel_hint: "Tagann gach gníomh scoránaithe i bhfeidhm ar an gcainéal seo."
+  stops_own_keyboard: "Méarchlár féin"
+  stops_own_keyboard_hint: "Cuireann cliceáil amháin stop ar siúl dá mhéarchlár."
+  stops_assign_hint: "Níl aon mhéarchlár sannta fós. Sann do chuid féin faoi “%{tab}” chun go seinnfidh gach ceann a stopanna féin."
   channel_fmt: "Cainéal %{num}"
   default_division_heading: "Stadanna"
   key_noise_heading: "Torann na n-eochracha"

@@ -5,6 +5,7 @@ export interface Stop {
   name: string
   active_channels: number[]
   division: string
+  channel: number | null
   is_key_noise: boolean
 }
 
@@ -139,7 +140,8 @@ export const api = {
   loadOrgan: (path: string) => post('/organs/load', { path }),
   panic: () => post('/panic'),
   stops: () => get<Stop[]>('/stops'),
-  setStop: (index: number, channel: number, active: boolean) => post(`/stops/${index}/channels/${channel}`, { active }),
+  setStop: (index: number, active: boolean) => post(`/stops/${index}`, { active }),
+  setStopChannel: (index: number, channel: number, active: boolean) => post(`/stops/${index}/channels/${channel}`, { active }),
   presets: () => get<Preset[]>('/presets'),
   loadPreset: (slot: number) => post(`/presets/${slot}/load`),
   savePreset: (slot: number, name: string) => post(`/presets/${slot}/save`, { name }),
