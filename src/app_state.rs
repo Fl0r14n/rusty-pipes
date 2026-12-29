@@ -4,6 +4,10 @@ use crate::{
     input::KeyboardLayout,
     midi,
     midi_control::{ControlAction, MidiControlMap},
+    midi_file::{
+        FileChannel, SharedFileRoutes, get_recording_routes, get_unchanged_routes,
+        read_file_channels, suggest_file_routes,
+    },
     midi_keyboards::{KeyboardInput, PedalInput, SharedKeyboardRouter},
     midi_recorder::MidiRecorder,
     organ::{Coupler, Organ, SwitchLogic},
@@ -13,7 +17,7 @@ use crate::{
 
 use tokio::sync::broadcast;
 
-use anyhow::Result;
+use anyhow::{Result, anyhow};
 use midir::{MidiInput, MidiInputConnection, MidiInputPort, MidiOutputConnection};
 use rust_i18n::t;
 use serde::{Deserialize, Serialize};
@@ -21,7 +25,7 @@ use std::{
     collections::{BTreeSet, HashMap, VecDeque},
     fs::File,
     io::{BufReader, BufWriter},
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::atomic::{AtomicBool, Ordering},
     sync::{Arc, Mutex, mpsc::Sender},
     time::{Duration, Instant},
@@ -122,6 +126,9 @@ pub struct AppState {
     // Stores the last raw midi event received and when, used by the Learn UI
     pub last_midi_event_received: Option<(MidiEventSpec, Instant)>,
     pub midi_file_path: Option<PathBuf>,
+    /// The channels of that file that have notes
+    pub midi_file_channels: Vec<FileChannel>,
+    pub midi_file_routes: SharedFileRoutes,
     pub is_midi_file_playing: bool,
     pub midi_playback_progress: f32,
     pub midi_file_stop_signal: Arc<AtomicBool>,
@@ -225,6 +232,25 @@ fn format_mm_ss(total_seconds: u32) -> String {
     format!("{:02}:{:02}", minutes, seconds)
 }
 
+/// E.g. "Channel 1: 842 notes (Manual I)"
+pub fn describe_file_channel(channel: &FileChannel) -> String {
+    let text = t!(
+        "keyboards.file_channel_fmt",
+        num = channel.channel + 1,
+        count = channel.note_count
+    );
+    if channel.name.is_empty() {
+        text.to_string()
+    } else {
+        format!("{} ({})", text, channel.name)
+    }
+}
+
+fn get_file_key(path: &Path) -> String {
+    let path = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
+    path.to_string_lossy().into_owned()
+}
+
 impl AppState {
     pub fn new(
         organ: Arc<Organ>,
@@ -234,7 +260,8 @@ impl AppState {
         keyboard_layout: KeyboardLayout,
     ) -> Result<Self> {
         let presets = Self::load_presets(organ_id, &organ.name);
-        let midi_control_map = MidiControlMap::load(organ_id, &organ.name);
+        let mut midi_control_map = MidiControlMap::load(organ_id, &organ.name);
+        midi_control_map.move_stops_to_keyboards(&organ);
         let keyboard_router = SharedKeyboardRouter::default();
         let enclosure_positions = vec![127; organ.enclosures.len()];
         let organ_state_writer = OrganStateWriter::start(OrganState::get_file_path(organ_id));
@@ -274,6 +301,8 @@ impl AppState {
             keyboard_router,
             last_midi_event_received: None,
             midi_file_path: None,
+            midi_file_channels: Vec::new(),
+            midi_file_routes: Arc::new(Mutex::new(get_unchanged_routes())),
             is_midi_file_playing: false,
             midi_playback_progress: 0.0,
             midi_file_stop_signal: Arc::new(AtomicBool::new(false)),
@@ -572,10 +601,10 @@ impl AppState {
         match msg {
             TuiMessage::ForceClose => {}
             // --- Raw MIDI events ---
-            TuiMessage::MidiNoteOn(note, vel, channel) => {
+            TuiMessage::MidiNoteOn(note, vel, channel, control_channel) => {
                 // Create Spec
                 let spec = MidiEventSpec::Note {
-                    channel,
+                    channel: control_channel,
                     note,
                     is_note_off: false,
                 };
@@ -606,10 +635,10 @@ impl AppState {
                 // Track the active note (for visuals/logic)
                 self.hold_key(channel, note, vel, audio_tx)?;
             }
-            TuiMessage::MidiNoteOff(note, channel) => {
+            TuiMessage::MidiNoteOff(note, channel, control_channel) => {
                 // Create Spec
                 let spec = MidiEventSpec::Note {
-                    channel,
+                    channel: control_channel,
                     note,
                     is_note_off: true,
                 };
@@ -717,7 +746,11 @@ impl AppState {
             .zip(&self.organ.manuals)
             .map(|(channel, manual)| {
                 let input = self.midi_control_map.keyboards.get(&channel).cloned();
-                (channel, manual.name.clone(), input)
+                (
+                    channel,
+                    self.organ.keyboard_name(&manual.id_str).to_string(),
+                    input,
+                )
             })
             .collect()
     }
@@ -807,6 +840,8 @@ impl AppState {
         let mut router = self.keyboard_router.lock().unwrap();
         router.set_inputs(map.keyboards.clone());
         router.set_pedals(pedals);
+        let first_manual = self.organ.channel_of_first_manual();
+        router.set_default_channel(self.organ.has_keyboards().then_some(first_manual));
     }
 
     fn keyboards_changed(&mut self) {
@@ -943,6 +978,9 @@ impl AppState {
         active: bool,
         audio_tx: &Sender<AppMessage>,
     ) -> Result<()> {
+        let own = self.organ.stops.get(stop_index);
+        let own = own.and_then(|stop| self.organ.channel_of_stop(stop));
+        let channel = own.unwrap_or(channel);
         let channels = self.stop_channels.entry(stop_index).or_default();
         if active {
             channels.insert(channel);
@@ -962,10 +1000,10 @@ impl AppState {
         Ok(())
     }
 
-    /// Simulates a MIDI event from the computer keyboard on Channel 1 (Index 0).
+    /// Simulates a MIDI event from the computer keyboard, which plays the first manual.
     /// handles audio dispatching and visual state updates.
     pub fn handle_keyboard_note(&mut self, note: u8, velocity: u8, audio_tx: &Sender<AppMessage>) {
-        let channel = 0; // Computer keyboard mimics MIDI Channel 1
+        let channel = self.organ.channel_of_first_manual();
         let now = Instant::now();
         let note_name = crate::midi::midi_note_to_name(note); // Ensure this helper is public in midi.rs
 
@@ -984,7 +1022,7 @@ impl AppState {
             self.active_midi_notes.insert((channel, note), played_note);
 
             // Update Log
-            self.add_midi_log(format!("Key On: {} (Ch 1, Vel {})", note_name, velocity));
+            self.add_midi_log(format!("Key On: {} (Vel {})", note_name, velocity));
 
             let _ = self.hold_key(channel, note, velocity, audio_tx);
         } else {
@@ -1001,7 +1039,7 @@ impl AppState {
             self.active_midi_notes.remove(&(channel, note));
 
             // Update Log
-            self.add_midi_log(format!("Key Off: {} (Ch 1)", note_name));
+            self.add_midi_log(format!("Key Off: {}", note_name));
 
             let _ = self.release_key(channel, note, audio_tx);
         }
@@ -1025,7 +1063,9 @@ impl AppState {
         stop_index: usize,
         audio_tx: &Sender<AppMessage>,
     ) -> Result<()> {
-        self.stop_channels.insert(stop_index, (0..16).collect());
+        let all = (0..16).collect();
+        let channels = self.organ.resolve_stop_channels(stop_index, &all);
+        self.stop_channels.insert(stop_index, channels);
         self.update_sound(audio_tx)?;
 
         // Update LCD info
@@ -1060,7 +1100,7 @@ impl AppState {
     }
 
     /// Turns a stop on for the keyboard it belongs to, or off on all channels.
-    /// If its keyboard isn't known, the first channel plays it.
+    /// If its keyboard isn't known, the first manual plays it.
     pub fn set_stop_active(
         &mut self,
         stop_index: usize,
@@ -1070,9 +1110,8 @@ impl AppState {
         if !active {
             return self.select_none_channels_for_stop(stop_index, audio_tx);
         }
-        let stop = self.organ.stops.get(stop_index);
-        let channel = stop.and_then(|stop| self.organ.channel_of_stop(stop));
-        self.set_stop_channel_state(stop_index, channel.unwrap_or(0), true, audio_tx)
+        let channel = self.organ.channel_of_first_manual();
+        self.set_stop_channel_state(stop_index, channel, true, audio_tx)
     }
 
     pub fn is_stop_on(&self, stop_index: usize) -> bool {
@@ -1136,6 +1175,71 @@ impl AppState {
         }
     }
 
+    /// Chooses the MIDI file to play and the keyboards for its channels: those of the
+    /// last time, or else a suggestion.
+    pub fn open_midi_file(&mut self, path: PathBuf) {
+        let (channels, is_recording) = read_file_channels(&path).unwrap_or_else(|e| {
+            log::warn!("Could not read the channels of {:?}: {:#}", path, e);
+            (Vec::new(), false)
+        });
+        self.midi_file_channels = channels;
+        let mut routes = get_unchanged_routes();
+        if self.organ.has_keyboards() {
+            let mut chosen = if is_recording {
+                get_recording_routes(&self.organ, &self.midi_file_channels)
+            } else {
+                suggest_file_routes(&self.organ, &self.midi_file_channels)
+            };
+            let saved = self.midi_control_map.files.get(&get_file_key(&path));
+            chosen.extend(saved.into_iter().flatten());
+            for (channel, route) in chosen {
+                if let Some(entry) = routes.get_mut(channel as usize) {
+                    *entry = route.filter(|&r| r < 16);
+                }
+            }
+        }
+        *self.midi_file_routes.lock().unwrap() = routes;
+        self.midi_file_path = Some(path);
+        self.ws_broadcast(WsMessage::MidiFileChanged);
+    }
+
+    /// The channels of the MIDI file with the keyboards that play them. Empty if the organ
+    /// doesn't list its keyboards, because the channels then can't be told apart.
+    pub fn list_file_channels(&self) -> Vec<(FileChannel, Option<u8>)> {
+        if !self.organ.has_keyboards() {
+            return Vec::new();
+        }
+        let routes = *self.midi_file_routes.lock().unwrap();
+        let channels = self.midi_file_channels.iter();
+        channels
+            .map(|c| (c.clone(), routes[c.channel as usize]))
+            .collect()
+    }
+
+    pub fn get_midi_file_name(&self) -> String {
+        let name = self.midi_file_path.as_ref().and_then(|p| p.file_name());
+        name.map_or_else(String::new, |name| name.to_string_lossy().into_owned())
+    }
+
+    /// Lets a keyboard play a channel of the MIDI file, or none.
+    pub fn set_file_route(&mut self, channel: u8, route: Option<u8>) -> Result<()> {
+        let path = self.midi_file_path.as_ref();
+        let key = get_file_key(path.ok_or_else(|| anyhow!("No MIDI file is open"))?);
+        if !self.midi_file_channels.iter().any(|c| c.channel == channel) {
+            return Err(anyhow!("The MIDI file has no notes on this channel"));
+        }
+        let keyboard_count = self.organ.manuals.len().min(16);
+        if route.is_some_and(|route| route as usize >= keyboard_count) {
+            return Err(anyhow!("Keyboard not found"));
+        }
+        self.midi_file_routes.lock().unwrap()[channel as usize] = route;
+        let files = &mut self.midi_control_map.files;
+        files.entry(key).or_default().insert(channel, route);
+        let saved = self.midi_control_map.save(&self.organ_id);
+        self.ws_broadcast(WsMessage::MidiFileChanged);
+        saved
+    }
+
     /// Saves the current `stop_channels` to a preset slot with a given name.
     pub fn save_preset(&mut self, slot: usize, name: String) {
         if slot >= 12 {
@@ -1174,7 +1278,10 @@ impl AppState {
 
             if is_valid {
                 let preset_name = preset_data.name.clone();
-                self.stop_channels = new_preset_map.clone();
+                self.stop_channels = new_preset_map
+                    .iter()
+                    .map(|(&i, channels)| (i, self.organ.resolve_stop_channels(i, channels)))
+                    .collect();
                 self.update_sound(audio_tx)?;
 
                 log::info!("Recalled preset from slot F{}", slot + 1);

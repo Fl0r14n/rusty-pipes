@@ -49,6 +49,11 @@ export interface Keyboard {
   input_channel: number | null
 }
 
+export interface MidiFile {
+  name: string
+  channels: { channel: number; label: string; keyboard: number | null }[]
+}
+
 export interface OrganEntry {
   name: string
   path: string
@@ -173,6 +178,8 @@ export const api = {
   tremulants: () => get<Tremulant[]>('/tremulants'),
   setTremulant: (id: string, active: boolean) => post(`/tremulants/${encodeURIComponent(id)}`, { active }),
   keyboards: () => get<Keyboard[]>('/keyboards'),
+  midiFile: () => get<MidiFile | null>('/midi-file'),
+  setMidiFileChannel: (channel: number, keyboard: number | null) => post(`/midi-file/channels/${channel}`, { keyboard }),
   audio: () => get<AudioSettings>('/audio/settings'),
   setGain: (value: number) => post('/audio/gain', { value }),
   setPolyphony: (value: number) => post('/audio/polyphony', { value }),

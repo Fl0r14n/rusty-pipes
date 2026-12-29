@@ -21,7 +21,7 @@ main:
 gui:
   app_title_fmt: "Rusty Pipes - %{name}"
   
-  footer_tip: "Astuce: F1-F12 Rappel, Shift+F1-F12 Sauver, 'P' Panique, Flèches Navigation, Enter/1-0 Basculer, E/R Octave, +/- Gain, [ / ] Polyphonie"
+  footer_tip: "Astuce: F1-F12 Rappel, Shift+F1-F12 Sauver, 'P' Panique, Flèches Navigation, Enter Basculer, E/R Octave, +/- Gain, [ / ] Polyphonie"
   recording_active: "ENREGISTREMENT"
   rec_midi_start: "⏺ Enr. MIDI"
   rec_midi_stop: "⏹ Stop MIDI"
@@ -324,7 +324,6 @@ web:
   presets_hint: "Touchez un preset pour le charger. Appui long (ou clic droit) pour le sauvegarder ou apprendre un déclencheur MIDI."
   stops_channel_label: "Canal :"
   stops_channel_hint: "Toutes les actions de bascule s'appliquent à ce canal."
-  stops_own_keyboard: "Clavier propre"
   stops_own_keyboard_hint: "Un clic active un jeu pour son clavier."
   stops_assign_hint: "Aucun clavier n'est encore attribué. Attribuez les vôtres dans « %{tab} » pour que chacun joue ses propres jeux."
   channel_fmt: "Canal %{num}"
@@ -490,3 +489,7 @@ keyboards:
   pedal_hint: "Pour une pédale d'expression, choisissez-la puis bougez la vraie."
   none: "Cet orgue n'indique pas ses claviers."
   not_assigned: "Non attribué"
+  file_title: "Fichier MIDI"
+  file_channel_fmt: "Canal %{num} : %{count} notes"
+  file_hint: "Choisissez quel clavier joue chaque canal du fichier."
+  file_off: "Désactivé"

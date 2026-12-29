@@ -301,11 +301,10 @@ impl TuiState {
     fn toggle_stop_channel(&mut self, channel: u8, audio_tx: &Sender<AppMessage>) -> Result<()> {
         if let MainViewMode::Stops = self.main_view_mode {
             if let Some(selected_index) = self.stop_list_state.selected() {
-                self.app_state.lock().unwrap().toggle_stop_channel(
-                    selected_index,
-                    channel,
-                    audio_tx,
-                )?;
+                let mut app_state = self.app_state.lock().unwrap();
+                if !app_state.organ.has_keyboards() {
+                    app_state.toggle_stop_channel(selected_index, channel, audio_tx)?;
+                }
             }
         }
         Ok(())
@@ -1077,6 +1076,7 @@ fn draw_stops_view(
         .split(area);
 
     let selected_index = list_state.selected().unwrap_or(0);
+    let has_keyboards = app_state.organ.has_keyboards();
     let items_per_column = (stops_count + NUM_COLUMNS - 1) / NUM_COLUMNS;
     let all_stops: Vec<_> = app_state.organ.stops.iter().enumerate().collect();
 
@@ -1099,7 +1099,12 @@ fn draw_stops_view(
 
                 let mut channel_spans: Vec<Span> = Vec::with_capacity(22);
 
-                for i in 0..10u8 {
+                if has_keyboards {
+                    let is_on = !active_channels.is_empty();
+                    channel_spans.push(Span::raw(if is_on { "[x]" } else { "[ ]" }));
+                }
+                let shown_channels = if has_keyboards { 0..0 } else { 0..10u8 };
+                for i in shown_channels {
                     if active_channels.contains(&i) {
                         let display_num = if i == 9 {
                             "0".to_string()
@@ -1117,7 +1122,8 @@ fn draw_stops_view(
                     }
                 }
 
-                channel_spans.push(Span::raw(format!("    {}", stop.name)));
+                let gap = if has_keyboards { " " } else { "    " };
+                channel_spans.push(Span::raw(format!("{}{}", gap, stop.name)));
                 let line = Line::from(channel_spans);
 
                 let style = if selected_index == *global_idx {

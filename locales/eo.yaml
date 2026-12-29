@@ -21,7 +21,7 @@ main:
 gui:
   app_title_fmt: "Rusty Pipes - %{name}"
   
-  footer_tip: "Konsilo: F1-F12 Revoki, Shift+F1-F12 Konservi, 'P' Paniko, Sagoj Navigi, Enter/1-0 Baskuli, E/R Oktavo, +/- Gajno, [ / ] Polifonio"
+  footer_tip: "Konsilo: F1-F12 Revoki, Shift+F1-F12 Konservi, 'P' Paniko, Sagoj Navigi, Enter Baskuli, E/R Oktavo, +/- Gajno, [ / ] Polifonio"
   recording_active: "REGISTRANTE"
   rec_midi_start: "⏺ Reg MIDI"
   rec_midi_stop: "⏹ Stop MIDI"
@@ -324,7 +324,6 @@ web:
   presets_hint: "Tuŝu antaŭagordon por ŝarĝi. Longa premo (aŭ dekstra alklako) por konservi aŭ lerni MIDI-ekagilon."
   stops_channel_label: "Kanalo:"
   stops_channel_hint: "Ĉiuj baskulagoj efikas al ĉi tiu kanalo."
-  stops_own_keyboard: "Propra klavaro"
   stops_own_keyboard_hint: "Unu klako ŝaltas registron por ĝia klavaro."
   stops_assign_hint: "Ankoraŭ neniu klavaro estas asignita. Asignu viajn sub «%{tab}», por ke ĉiu ludu siajn proprajn registrojn."
   channel_fmt: "Kanalo %{num}"
@@ -490,3 +489,7 @@ keyboards:
   pedal_hint: "Por ŝvelpedalo, elektu ĝin kaj movu la realan."
   none: "Ĉi tiu orgeno ne listigas siajn klavarojn."
   not_assigned: "Ne asignita"
+  file_title: "MIDI-dosiero"
+  file_channel_fmt: "Kanalo %{num}: %{count} notoj"
+  file_hint: "Elektu, kiu klavaro ludas ĉiun kanalon de la dosiero."
+  file_off: "Malŝaltita"

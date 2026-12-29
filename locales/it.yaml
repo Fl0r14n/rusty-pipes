@@ -21,7 +21,7 @@ main:
 gui:
   app_title_fmt: "Rusty Pipes - %{name}"
   
-  footer_tip: "Suggerimento: F1-F12 Richiama, Shift+F1-F12 Salva, 'P' Panico, Frecce Navigazione, Enter/1-0 Attiva/Disattiva, E/R Ottava, +/- Guadagno, [ / ] Polifonia"
+  footer_tip: "Suggerimento: F1-F12 Richiama, Shift+F1-F12 Salva, 'P' Panico, Frecce Navigazione, Enter Attiva/Disattiva, E/R Ottava, +/- Guadagno, [ / ] Polifonia"
   recording_active: "REGISTRAZIONE"
   rec_midi_start: "⏺ Rec MIDI"
   rec_midi_stop: "⏹ Stop MIDI"
@@ -324,7 +324,6 @@ web:
   presets_hint: "Tocca un preset per caricarlo. Pressione lunga (o clic destro) per salvare o apprendere un trigger MIDI."
   stops_channel_label: "Canale:"
   stops_channel_hint: "Tutte le azioni si applicano a questo canale."
-  stops_own_keyboard: "Tastiera propria"
   stops_own_keyboard_hint: "Un clic attiva un registro per la sua tastiera."
   stops_assign_hint: "Nessuna tastiera è ancora assegnata. Assegna le tue in «%{tab}», così ognuna suona i propri registri."
   channel_fmt: "Canale %{num}"
@@ -490,3 +489,7 @@ keyboards:
   pedal_hint: "Per un pedale d'espressione, sceglilo e muovi quello reale."
   none: "Questo organo non elenca le sue tastiere."
   not_assigned: "Non assegnata"
+  file_title: "File MIDI"
+  file_channel_fmt: "Canale %{num}: %{count} note"
+  file_hint: "Scegli quale tastiera suona ogni canale del file."
+  file_off: "Disattivato"

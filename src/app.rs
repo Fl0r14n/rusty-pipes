@@ -22,6 +22,8 @@ pub enum WsMessage {
         id: String,
         position: u8, // 0 is closed, 127 open
     },
+    /// Another MIDI file or other keyboards for its channels
+    MidiFileChanged,
     /// Answers a client whose command was executed, so that it can tell a dead connection
     CommandDone,
     /// Answers a client whose command failed
@@ -119,10 +121,10 @@ pub enum TuiMessage {
     TuiNoteOff(u8, u8, Instant),
     TuiAllNotesOff,
     /// --- Midi events to TUI---
-    /// (note, velocity, channel)
-    MidiNoteOn(u8, u8, u8),
-    /// (note, channel)
-    MidiNoteOff(u8, u8),
+    /// (note, velocity, channel, channel for learned controls)
+    MidiNoteOn(u8, u8, u8, u8),
+    /// (note, channel, channel for learned controls)
+    MidiNoteOff(u8, u8, u8),
     /// (channel)
     MidiChannelNotesOff(u8),
     MidiPlaybackFinished,

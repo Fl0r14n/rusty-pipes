@@ -1,12 +1,14 @@
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::fs::File;
 use std::io::{BufReader, BufWriter};
 use std::path::PathBuf;
 
 use crate::config::MidiEventSpec;
+use crate::midi_file::SavedFileRoutes;
 use crate::midi_keyboards::{KeyboardInput, KeyboardInputs, PedalInput, PedalInputs};
+use crate::organ::Organ;
 
 // Defines how a control (Stop channel or Tremulant) is toggled
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
@@ -50,6 +52,10 @@ pub struct MidiControlMap {
 
     #[serde(default)]
     pub swell_pedals: PedalInputs,
+
+    /// The keyboards chosen for the channels of MIDI files, by the path of the file
+    #[serde(default)]
+    pub files: BTreeMap<String, SavedFileRoutes>,
 }
 
 impl MidiControlMap {
@@ -60,6 +66,7 @@ impl MidiControlMap {
             presets: HashMap::new(),
             keyboards: KeyboardInputs::new(),
             swell_pedals: PedalInputs::new(),
+            files: BTreeMap::new(),
         }
     }
 
@@ -99,6 +106,40 @@ impl MidiControlMap {
         let writer = BufWriter::new(file);
         serde_json::to_writer_pretty(writer, self)?;
         Ok(())
+    }
+
+    /// Older versions could learn a stop for any channel. It now has one control, for its
+    /// own keyboard.
+    pub fn move_stops_to_keyboards(&mut self, organ: &Organ) {
+        for (&index, controls) in &mut self.stops {
+            if controls.is_empty() || index >= organ.stops.len() {
+                continue;
+            }
+            let &[own] = organ.list_stop_channels(index).as_slice() else {
+                continue;
+            };
+            let mut channels: Vec<u8> = controls.keys().copied().collect();
+            channels.sort_by_key(|&channel| (channel != own, channel));
+            let mut kept = StopChannelControl::default();
+            for channel in channels {
+                let Some(control) = controls.remove(&channel) else {
+                    continue;
+                };
+                for (slot, event) in [
+                    (&mut kept.enable_event, control.enable_event),
+                    (&mut kept.disable_event, control.disable_event),
+                ] {
+                    match (&slot, event) {
+                        (None, event) => *slot = event,
+                        (Some(used), Some(event)) if *used != event => {
+                            log::warn!("Stop {} no longer listens to {}", index, event)
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            controls.insert(own, kept);
+        }
     }
 
     pub fn learn_stop(
@@ -224,5 +265,55 @@ impl MidiControlMap {
         }
 
         actions
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn learned_stops_move_to_their_keyboards_completely() {
+        let manual = |id: &str| crate::organ::Manual {
+            id_str: id.to_string(),
+            is_pedal: id == "0",
+            ..Default::default()
+        };
+        let stop = |manual_id: Option<&str>| crate::organ::Stop {
+            manual_id: manual_id.map(str::to_string),
+            ..Default::default()
+        };
+        let organ = Organ {
+            manuals: vec![manual("0"), manual("1"), manual("2")],
+            stops: vec![stop(Some("2")), stop(None)],
+            ..Default::default()
+        };
+        let event = |note| {
+            Some(MidiEventSpec::Note {
+                channel: 0,
+                note,
+                is_note_off: false,
+            })
+        };
+        let mut map = MidiControlMap::default();
+        let control = |enable_event, disable_event| StopChannelControl {
+            enable_event,
+            disable_event,
+        };
+        map.stops.insert(
+            0,
+            HashMap::from([
+                (2, control(event(1), None)),
+                (0, control(event(2), event(3))),
+            ]),
+        );
+        map.stops
+            .insert(1, HashMap::from([(5, control(event(4), None))]));
+        map.move_stops_to_keyboards(&organ);
+
+        assert_eq!(map.stops[&0].len(), 1);
+        assert_eq!(map.stops[&0][&2].enable_event, event(1));
+        assert_eq!(map.stops[&0][&2].disable_event, event(3));
+        // A stop without a keyboard belongs to the first manual, as in the learn window
+        assert_eq!(map.stops[&1].keys().collect::<Vec<_>>(), [&1]);
     }
 }

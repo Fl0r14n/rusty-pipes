@@ -224,7 +224,9 @@ impl DeviceConnections {
         // Keys held while the device went away never send their note off
         let now = Instant::now();
         for ((_, note), channel) in held_notes.lock().unwrap().drain() {
-            let _ = self.tui_tx.send(TuiMessage::MidiNoteOff(note, channel));
+            let _ = self
+                .tui_tx
+                .send(TuiMessage::MidiNoteOff(note, channel, channel));
             let _ = self.tui_tx.send(TuiMessage::TuiNoteOff(note, channel, now));
         }
 

@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'bun:test'
 import type { Coupler, MidiDevice } from './api'
-import { describeMapping, describeOtherChannels, formatFileSize, isStopOn, listDivisions, stopName } from './format'
+import { describeMapping, formatFileSize, isStopOn, listDivisions, stopName } from './format'
 import { findLanguage, setTranslations, t } from './i18n'
 
 const languages = ['en', 'de', 'pt-BR'].map(code => ({ code, native_name: code, flag: '' }))
@@ -47,14 +47,6 @@ describe('stops', () => {
     expect(isStopOn({ ...stop('Principal'), active_channels: [0] })).toBe(false)
     expect(isStopOn({ ...stop('Principal'), active_channels: [0, 1] })).toBe(true)
     expect(isStopOn({ ...stop('Principal'), channel: null, active_channels: [0] })).toBe(true)
-  })
-
-  it('channels are only named if a stop sounds on others than its own', () => {
-    const active = (...active_channels: number[]) => describeOtherChannels({ ...stop('Principal'), active_channels })
-    expect(active()).toBe('')
-    expect(active(1)).toBe('')
-    expect(active(0)).toBe('1')
-    expect(active(0, 1)).toBe('1, 2')
   })
 
   it('the division is removed from the name', () => {

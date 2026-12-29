@@ -15,6 +15,7 @@ type ServerMessage =
   | { type: 'TremulantsChanged' }
   | { type: 'KeyboardsChanged' }
   | { type: 'AudioChanged' }
+  | { type: 'MidiFileChanged' }
   | { type: 'LoadingProgress'; percent: number; message: string }
   | { type: 'LoadingComplete' }
   | { type: 'MidiLearn'; state: string; event_description: string | null }
@@ -149,6 +150,9 @@ const handleMessage = (message: ServerMessage) => {
     case 'KeyboardsChanged':
       void refresh('keyboards')
       void refresh('enclosures')
+      break
+    case 'MidiFileChanged':
+      void refresh('midi-file')
       break
     case 'AudioChanged':
       void refresh('audio')

@@ -21,7 +21,7 @@ main:
 gui:
   app_title_fmt: "Rusty Pipes - %{name}"
   
-  footer_tip: "ヒント: F1-F12 呼び出し, Shift+F1-F12 保存, 'P' パニック, 矢印 移動, Enter/1-0 切替, E/R オクターブ, +/- ゲイン, [ / ] 同時発音数"
+  footer_tip: "ヒント: F1-F12 呼び出し, Shift+F1-F12 保存, 'P' パニック, 矢印 移動, Enter 切替, E/R オクターブ, +/- ゲイン, [ / ] 同時発音数"
   recording_active: "録音中"
   rec_midi_start: "⏺ MIDI録音"
   rec_midi_stop: "⏹ MIDI停止"
@@ -324,7 +324,6 @@ web:
   presets_hint: "プリセットをタップして読み込みます。長押し(または右クリック)で保存またはMIDIトリガーを学習します。"
   stops_channel_label: "チャンネル:"
   stops_channel_hint: "すべての切替操作はこのチャンネルに作用します。"
-  stops_own_keyboard: "対応する鍵盤"
   stops_own_keyboard_hint: "クリックすると、ストップがその鍵盤でオンになります。"
   stops_assign_hint: "まだ鍵盤が割り当てられていません。「%{tab}」で割り当てると、それぞれが自分のストップを演奏します。"
   channel_fmt: "チャンネル %{num}"
@@ -490,3 +489,7 @@ keyboards:
   pedal_hint: "スウェルペダルの場合は、選んでから実物を動かしてください。"
   none: "このオルガンには鍵盤の情報がありません。"
   not_assigned: "未割り当て"
+  file_title: "MIDIファイル"
+  file_channel_fmt: "チャンネル %{num}: %{count} 音"
+  file_hint: "ファイルの各チャンネルを演奏する鍵盤を選んでください。"
+  file_off: "オフ"

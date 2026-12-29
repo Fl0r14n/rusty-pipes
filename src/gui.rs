@@ -13,7 +13,7 @@ use std::{
 use crate::{
     app::MainLoopAction,
     app::{AppMessage, TuiMessage},
-    app_state::{AppState, Preset},
+    app_state::{AppState, Preset, describe_file_channel},
     config::MidiEventSpec, // Import the new Enum
     gui_keyboards::KeyboardsUi,
     gui_midi_learn::{LearnTarget, MidiLearnState, draw_midi_learn_modal},
@@ -363,7 +363,9 @@ impl App for EguiApp {
                 if input.key_pressed(egui::Key::Num0) {
                     channel_to_toggle = Some(9);
                 }
-                if let Some(channel) = channel_to_toggle {
+                // Stops with a keyboard are only on or off
+                let has_keyboards = self.app_state.lock().unwrap().organ.has_keyboards();
+                if let Some(channel) = channel_to_toggle.filter(|_| !has_keyboards) {
                     // Replicate the toggle logic from the button click
                     let mut app_state = self.app_state.lock().unwrap();
                     if let Err(e) = app_state.toggle_stop_channel(stop_idx, channel, &self.audio_tx)
@@ -856,7 +858,7 @@ impl EguiApp {
                             if ui.add_sized(ctrl_btn_size, egui::Button::new("📂")).on_hover_text(t!("config.picker_midi")).clicked() {
                                 if let Some(path) = rfd::FileDialog::new().add_filter("MIDI", &["mid", "midi"]).pick_file() {
                                     let mut state = self.app_state.lock().unwrap();
-                                    state.midi_file_path = Some(path);
+                                    state.open_midi_file(path);
                                     if state.is_midi_file_playing {
                                         state.midi_file_stop_signal.store(true, std::sync::atomic::Ordering::Relaxed);
                                     }
@@ -897,7 +899,8 @@ impl EguiApp {
                                             state.midi_file_stop_signal.store(false, std::sync::atomic::Ordering::Relaxed);
                                             let stop_sig = state.midi_file_stop_signal.clone();
                                             let tui_tx_clone = self.tui_tx.clone();
-                                            if let Err(e) = crate::midi::play_midi_file(path, tui_tx_clone, stop_sig) {
+                                            let routes = state.midi_file_routes.clone();
+                                            if let Err(e) = crate::midi::play_midi_file(path, tui_tx_clone, stop_sig, routes) {
                                                 state.add_midi_log(format!("Error playing MIDI: {}", e));
                                                 state.is_midi_file_playing = false;
                                             }
@@ -972,6 +975,7 @@ impl EguiApp {
                             // Filename
                             ui.label(egui::RichText::new(filename_display).weak().italics());
                         });
+                        self.draw_file_channels(ui);
 
                         ui.separator();
 
@@ -1034,13 +1038,14 @@ impl EguiApp {
                 let stop = &organ.stops[idx];
                 ui.label(egui::RichText::new(&stop.name).strong());
 
-                if ui.button(t!("gui.btn_all_channels")).clicked() {
+                let has_channels = !organ.has_keyboards();
+                if has_channels && ui.button(t!("gui.btn_all_channels")).clicked() {
                     let mut app_state = self.app_state.lock().unwrap();
                     if let Err(e) = app_state.select_all_channels_for_stop(idx, &self.audio_tx) {
                         app_state.add_midi_log(format!("ERROR: {}", e));
                     }
                 }
-                if ui.button(t!("gui.btn_no_channels")).clicked() {
+                if has_channels && ui.button(t!("gui.btn_no_channels")).clicked() {
                     let mut app_state = self.app_state.lock().unwrap();
                     if let Err(e) = app_state.select_none_channels_for_stop(idx, &self.audio_tx) {
                         app_state.add_midi_log(format!("ERROR: {}", e));
@@ -1063,6 +1068,37 @@ impl EguiApp {
                 }
             }
         });
+    }
+
+    /// Lets the user choose which keyboard plays each channel of the MIDI file.
+    fn draw_file_channels(&self, ui: &mut egui::Ui) {
+        let mut state = self.app_state.lock().unwrap();
+        let keyboards = state.get_keyboards();
+        let mut change = None;
+        for (channel, route) in state.list_file_channels() {
+            ui.add(egui::Label::new(describe_file_channel(&channel)).truncate());
+            let choices = keyboards
+                .iter()
+                .map(|(c, name, _)| (Some(*c), name.clone()));
+            let off = (None, t!("keyboards.file_off").to_string());
+            let choices: Vec<_> = choices.chain([off]).collect();
+            let chosen = choices.iter().find(|(choice, _)| *choice == route);
+            egui::ComboBox::from_id_salt(("midi_file_channel", channel.channel))
+                .width(ui.available_width())
+                .selected_text(chosen.map_or("", |(_, name)| name))
+                .show_ui(ui, |ui| {
+                    for (choice, name) in &choices {
+                        if ui.selectable_label(*choice == route, name).clicked() {
+                            change = Some((channel.channel, *choice));
+                        }
+                    }
+                });
+        }
+        if let Some((channel, route)) = change {
+            if let Err(e) = state.set_file_route(channel, route) {
+                state.add_midi_log(format!("ERROR: {}", e));
+            }
+        }
     }
 
     fn draw_swell_pedals(&self, ui: &mut egui::Ui, organ: &Organ) {
@@ -1119,6 +1155,7 @@ impl EguiApp {
         stop_channels: HashMap<usize, BTreeSet<u8>>,
     ) {
         let num_cols = 3;
+        let has_keyboards = organ.has_keyboards();
         let stops: Vec<_> = organ.stops.clone();
         let stops_count = stops.len();
         if stops_count == 0 {
@@ -1198,6 +1235,9 @@ impl EguiApp {
                             response.scroll_to_me(Some(egui::Align::Center));
                         }
 
+                        if has_keyboards {
+                            return;
+                        }
                         egui::Frame::group(ui.style()).show(ui, |ui| {
                             let available_width = ui.available_width();
                             let spacing = ui.spacing().item_spacing.x;
@@ -1317,8 +1357,19 @@ impl EguiApp {
                     },
                     |ui| {
                         ui.vertical(|ui| {
-                            ui.heading(t!("gui.midi_activity_heading"));
-                            self.draw_midi_indicator(ui, active_notes);
+                            let keyboards = {
+                                let state = self.app_state.lock().unwrap();
+                                let is_known = state.organ.has_keyboards();
+                                is_known.then(|| state.get_keyboards()).unwrap_or_default()
+                            };
+                            ui.horizontal(|ui| {
+                                ui.heading(t!("gui.midi_activity_heading"));
+                                for (channel, name, _) in &keyboards {
+                                    ui.colored_label(Self::get_channel_color(*channel), "■");
+                                    ui.label(name);
+                                }
+                            });
+                            self.draw_midi_indicator(ui, active_notes, keyboards.is_empty());
                         });
                     },
                 );
@@ -1326,7 +1377,12 @@ impl EguiApp {
     }
 
     #[cfg_attr(feature = "hotpath", hotpath::measure)]
-    fn draw_midi_indicator(&self, ui: &mut egui::Ui, active_notes: &HashMap<u8, Vec<u8>>) {
+    fn draw_midi_indicator(
+        &self,
+        ui: &mut egui::Ui,
+        active_notes: &HashMap<u8, Vec<u8>>,
+        show_channels: bool,
+    ) {
         const PIANO_LOW_NOTE: u8 = 21; // A0
         const PIANO_HIGH_NOTE: u8 = 108; // C8
         const BLACK_KEY_MODS: [u8; 5] = [1, 3, 6, 8, 10]; // C#, D#, F#, G#, A#
@@ -1394,7 +1450,7 @@ impl EguiApp {
                         )));
 
                         // Only draw channel number if the slice is tall enough to be readable (> 10px)
-                        if slice_height > 10.0 {
+                        if show_channels && slice_height > 10.0 {
                             // Calculate contrast color: if background is bright, use black text
                             let brightness = (active_color.r() as u32
                                 + active_color.g() as u32

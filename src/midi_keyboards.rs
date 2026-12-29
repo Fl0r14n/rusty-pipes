@@ -48,6 +48,7 @@ pub struct KeyboardRouter {
     last_key: Option<(KeyboardInput, Instant)>,
     pedals: Vec<(usize, PedalInput)>,
     last_pedal: Option<(PedalInput, Instant)>,
+    default_channel: Option<u8>,
 }
 
 pub type SharedKeyboardRouter = Arc<Mutex<KeyboardRouter>>;
@@ -55,6 +56,15 @@ pub type SharedKeyboardRouter = Arc<Mutex<KeyboardRouter>>;
 impl KeyboardRouter {
     pub fn set_inputs(&mut self, inputs: KeyboardInputs) {
         self.inputs = inputs;
+    }
+
+    /// The internal channel of inputs that aren't assigned, if their device has no mapping.
+    pub fn set_default_channel(&mut self, channel: Option<u8>) {
+        self.default_channel = channel;
+    }
+
+    pub fn get_default_channel(&self) -> Option<u8> {
+        self.default_channel
     }
 
     /// Each pedal with the index of its enclosure.

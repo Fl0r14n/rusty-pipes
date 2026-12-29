@@ -21,7 +21,7 @@ main:
 gui:
   app_title_fmt: "Rusty Pipes - %{name}"
   
-  footer_tip: "Tip: F1-F12 qaw, Shift+F1-F12 pol, 'P' Huj, Arrow SeH, Enter/1-0 choH, E/R Octave, +/- HoS, [ / ] rogh"
+  footer_tip: "Tip: F1-F12 qaw, Shift+F1-F12 pol, 'P' Huj, Arrow SeH, Enter choH, E/R Octave, +/- HoS, [ / ] rogh"
   recording_active: "QON"
   rec_midi_start: "⏺ MIDI qon"
   rec_midi_stop: "⏹ MIDI mev"
@@ -324,7 +324,6 @@ web:
   presets_hint: "lojmIt yIqIp lI'meH. nI' yIqIp ghap nIH yIqIp 'ej yIQong qoj MIDI loQ yIghoj."
   stops_channel_label: "Hap:"
   stops_channel_hint: "Hap vam taghlaH Hoch."
-  stops_own_keyboard: "SeHlawDaj"
   stops_own_keyboard_hint: "wa'logh yI'uy, vaj SeHlawDajvaD chu' wab."
   stops_assign_hint: "wej SeHlaw ngaQlu'. «%{tab}»Daq SeHlawmeylIj yIngaQ."
   channel_fmt: "Hap %{num}"
@@ -490,3 +489,7 @@ keyboards:
   pedal_hint: "wab choHwI' qam yIwIv, ghIq teH yIvIH."
   none: "SeHlawmeyDaj 'agh'be' 'o'rghanvam."
   not_assigned: "ngaQHa'"
+  file_title: "MIDI teywI'"
+  file_channel_fmt: "mub %{num}: %{count} QoQ mI'"
+  file_hint: "teywI' mub Hoch chu'meH SeHlaw yIwIv."
+  file_off: "chu'Ha'"

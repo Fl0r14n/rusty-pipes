@@ -1,4 +1,4 @@
-use crate::app_state::{AppState, ConsolePart};
+use crate::app_state::{AppState, ConsolePart, describe_file_channel};
 use crossterm::event::KeyCode;
 use ratatui::{
     prelude::*,
@@ -35,15 +35,34 @@ impl KeyboardsTuiState {
 
         let mut state = app_state.lock().unwrap();
         let parts = state.list_console_parts();
+        let file_channels = state.list_file_channels();
+        let row_count = parts.len() + file_channels.len();
         let selected = self.list_state.selected().unwrap_or(0);
         let part = parts.get(selected).map(|(part, ..)| *part);
+        let file_channel = selected
+            .checked_sub(parts.len())
+            .and_then(|i| file_channels.get(i));
+        if let Some((channel, route)) = file_channel {
+            let step = match key {
+                KeyCode::Enter | KeyCode::Right => 1,
+                KeyCode::Left => -1,
+                _ => 0,
+            };
+            if step != 0 {
+                let route = find_next_route(*route, step, state.get_keyboards().len());
+                if let Err(e) = state.set_file_route(channel.channel, route) {
+                    state.add_midi_log(format!("ERROR: {}", e));
+                }
+                return false;
+            }
+        }
         match key {
             KeyCode::Esc => return true,
             KeyCode::Up => self.list_state.select(Some(selected.saturating_sub(1))),
-            KeyCode::Down if selected + 1 < parts.len() => {
+            KeyCode::Down if selected + 1 < row_count => {
                 self.list_state.select(Some(selected + 1));
             }
-            KeyCode::Enter | KeyCode::Char('i') => {
+            KeyCode::Enter | KeyCode::Char('i') if part.is_some() => {
                 self.learning = part.map(|part| (part, Instant::now()));
             }
             // Most letters play notes
@@ -65,6 +84,14 @@ impl KeyboardsTuiState {
             }
         }
     }
+}
+
+/// The next choice for a channel of a MIDI file: a keyboard, or none after the last one.
+fn find_next_route(route: Option<u8>, step: i32, keyboard_count: usize) -> Option<u8> {
+    let count = keyboard_count as i32 + 1;
+    let current = route.map_or(count - 1, i32::from);
+    let next = (current + step).rem_euclid(count);
+    (next < count - 1).then_some(next as u8)
 }
 
 pub fn draw_keyboards(frame: &mut Frame, state: &mut KeyboardsTuiState, app_state: &AppState) {
@@ -89,7 +116,21 @@ pub fn draw_keyboards(frame: &mut Frame, state: &mut KeyboardsTuiState, app_stat
         let input = input.as_deref().unwrap_or(&not_assigned);
         ListItem::new(format!(" {}\n     {}", name, input))
     });
-    let list = List::new(items).highlight_style(Style::default().fg(Color::Black).bg(Color::Cyan));
+    let keyboards = app_state.get_keyboards();
+    let file_name = app_state.get_midi_file_name();
+    let file_channels = app_state.list_file_channels();
+    let file_items = file_channels.iter().map(|(channel, route)| {
+        let keyboard = keyboards.iter().find(|(c, ..)| Some(*c) == *route);
+        let off = t!("keyboards.file_off").to_string();
+        let keyboard = keyboard.map_or(off, |(_, name, _)| name.clone());
+        let channel = describe_file_channel(channel);
+        ListItem::new(format!(
+            " {} - {}\n     < {} >",
+            file_name, channel, keyboard
+        ))
+    });
+    let list = List::new(items.chain(file_items))
+        .highlight_style(Style::default().fg(Color::Black).bg(Color::Cyan));
     frame.render_stateful_widget(list, layout[0], &mut state.list_state);
 
     let pedal_hint = if app_state.organ.enclosures.is_empty() {
@@ -103,7 +144,14 @@ pub fn draw_keyboards(frame: &mut Frame, state: &mut KeyboardsTuiState, app_stat
             .find(|(part, ..)| *part == learning_part)
             .map(|(_, name, _)| name)
     });
-    let footer = if parts.is_empty() {
+    let selected = state.list_state.selected().unwrap_or(0);
+    let footer = if selected >= parts.len() && !file_channels.is_empty() {
+        format!(
+            "{}\n</>: {} | Esc",
+            t!("keyboards.file_hint"),
+            t!("keyboards.title")
+        )
+    } else if parts.is_empty() {
         t!("keyboards.none").to_string()
     } else if let Some(name) = learning_name {
         format!("{} '{}'", t!("midi_learn.status_listening"), name)
@@ -128,4 +176,18 @@ pub fn draw_keyboards(frame: &mut Frame, state: &mut KeyboardsTuiState, app_stat
             .block(Block::default().borders(Borders::TOP)),
         layout[1],
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn goes_through_all_keyboards_and_off() {
+        assert_eq!(find_next_route(Some(0), 1, 2), Some(1));
+        assert_eq!(find_next_route(Some(1), 1, 2), None);
+        assert_eq!(find_next_route(None, 1, 2), Some(0));
+        assert_eq!(find_next_route(Some(0), -1, 2), None);
+        assert_eq!(find_next_route(None, -1, 2), Some(1));
+    }
 }

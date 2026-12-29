@@ -21,7 +21,7 @@ main:
 gui:
   app_title_fmt: "Rusty Pipes - %{name}"
   
-  footer_tip: "팁: F1-F12 불러오기, Shift+F1-F12 저장, 'P' 패닉, 화살표 탐색, Enter/1-0 토글, E/R 옥타브, +/- 게인, [ / ] 동시발음수"
+  footer_tip: "팁: F1-F12 불러오기, Shift+F1-F12 저장, 'P' 패닉, 화살표 탐색, Enter 토글, E/R 옥타브, +/- 게인, [ / ] 동시발음수"
   recording_active: "녹음 중"
   rec_midi_start: "⏺ MIDI 녹음"
   rec_midi_stop: "⏹ MIDI 중지"
@@ -324,7 +324,6 @@ web:
   presets_hint: "프리셋을 탭하여 로드합니다. 길게 누르거나(또는 우클릭) 저장하거나 MIDI 트리거를 학습합니다."
   stops_channel_label: "채널:"
   stops_channel_hint: "모든 토글 작업이 이 채널에 적용됩니다."
-  stops_own_keyboard: "해당 건반"
   stops_own_keyboard_hint: "클릭하면 스톱이 해당 건반에서 켜집니다."
   stops_assign_hint: "아직 할당된 건반이 없습니다. '%{tab}'에서 건반을 할당하면 각 건반이 자기 스톱을 연주합니다."
   channel_fmt: "채널 %{num}"
@@ -490,3 +489,7 @@ keyboards:
   pedal_hint: "스웰 페달은 선택한 다음 실제 페달을 움직이세요."
   none: "이 오르간에는 건반 정보가 없습니다."
   not_assigned: "할당되지 않음"
+  file_title: "MIDI 파일"
+  file_channel_fmt: "채널 %{num}: 음표 %{count}개"
+  file_hint: "파일의 각 채널을 연주할 건반을 선택하세요."
+  file_off: "끔"

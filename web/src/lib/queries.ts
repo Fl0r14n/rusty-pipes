@@ -15,6 +15,7 @@ export const useCouplers = () => useQuery({ queryKey: ['couplers'], queryFn: api
 export const usePresets = () => useQuery({ queryKey: ['presets'], queryFn: api.presets })
 export const useTremulants = () => useQuery({ queryKey: ['tremulants'], queryFn: api.tremulants })
 export const useKeyboards = () => useQuery({ queryKey: ['keyboards'], queryFn: api.keyboards })
+export const useMidiFile = () => useQuery({ queryKey: ['midi-file'], queryFn: api.midiFile })
 export const useAudio = () => useQuery({ queryKey: ['audio'], queryFn: api.audio })
 export const useReverbs = () => useQuery({ queryKey: ['reverbs'], queryFn: api.reverbs })
 export const useConfig = () => useQuery({ queryKey: ['config'], queryFn: api.config })

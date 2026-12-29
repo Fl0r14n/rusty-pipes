@@ -21,7 +21,7 @@ main:
 gui:
   app_title_fmt: "Rusty Pipes - %{name}"
   
-  footer_tip: "Tipp: F1-F12 Laden, Shift+F1-F12 Speichern, 'P' Panik, Pfeile Navigation, Enter/1-0 Umschalten, E/R Oktave, +/- Gain, [ / ] Polyphonie"
+  footer_tip: "Tipp: F1-F12 Laden, Shift+F1-F12 Speichern, 'P' Panik, Pfeile Navigation, Enter Umschalten, E/R Oktave, +/- Gain, [ / ] Polyphonie"
   recording_active: "AUFNAHME"
   rec_midi_start: "⏺ Rec MIDI"
   rec_midi_stop: "⏹ Stop MIDI"
@@ -324,7 +324,6 @@ web:
   presets_hint: "Tippen Sie auf ein Preset zum Laden. Lange drücken (oder Rechtsklick) zum Speichern oder MIDI-Trigger lernen."
   stops_channel_label: "Kanal:"
   stops_channel_hint: "Alle Umschaltaktionen wirken auf diesen Kanal."
-  stops_own_keyboard: "Eigene Klaviatur"
   stops_own_keyboard_hint: "Ein Klick schaltet ein Register für seine Klaviatur ein."
   stops_assign_hint: "Noch ist keine Klaviatur zugewiesen. Weisen Sie Ihre unter „%{tab}“ zu, damit jede ihre eigenen Register spielt."
   channel_fmt: "Kanal %{num}"
@@ -490,3 +489,7 @@ keyboards:
   pedal_hint: "Für ein Schwellpedal wähle es aus und bewege das echte."
   none: "Diese Orgel gibt ihre Klaviaturen nicht an."
   not_assigned: "Nicht zugewiesen"
+  file_title: "MIDI-Datei"
+  file_channel_fmt: "Kanal %{num}: %{count} Noten"
+  file_hint: "Wähle, welche Klaviatur welchen Kanal der Datei spielt."
+  file_off: "Aus"
