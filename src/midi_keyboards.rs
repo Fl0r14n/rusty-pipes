@@ -64,8 +64,9 @@ impl KeyboardRouter {
 
     /// Remembers the pedal and returns the index of the enclosure it is assigned to.
     pub fn pedal_moved(&mut self, device: &str, channel: u8, controller: u8) -> Option<usize> {
-        // Bank and parameter numbers and channel modes aren't pedals
-        if matches!(controller, 0 | 6 | 32 | 38 | 98..=101 | 120..) {
+        // Bank and parameter numbers, the fine halves of other controllers and channel
+        // modes aren't pedals
+        if matches!(controller, 0 | 6 | 32..=63 | 98..=101 | 120..) {
             return None;
         }
         let input = PedalInput {
@@ -127,12 +128,17 @@ mod tests {
     }
 
     #[test]
-    fn bank_changes_are_no_pedals() {
+    fn other_controllers_are_no_pedals() {
         let started = Instant::now();
         let mut router = KeyboardRouter::default();
         router.pedal_moved("Piano", 0, 0);
         router.pedal_moved("Piano", 0, 123);
         assert_eq!(router.get_pedal_moved_after(started), None);
+        // A pedal with a fine half
+        router.pedal_moved("Piano", 0, 11);
+        router.pedal_moved("Piano", 0, 43);
+        let pedal = router.get_pedal_moved_after(started).unwrap();
+        assert_eq!(pedal.controller, 11);
     }
 
     #[test]

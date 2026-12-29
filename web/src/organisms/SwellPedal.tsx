@@ -23,9 +23,10 @@ export const SwellPedal = ({ enclosure: { id, label, name, position } }: SwellPe
     const isSent = sendCommand({ type: 'SetEnclosure', id, position: next })
     clearTimeout(timer.current)
     timer.current = setTimeout(() => {
-      setEnclosurePosition(id, next)
       setMoved(undefined)
-      if (!isSent) void attempt(() => api.setEnclosure(id, next), 'err_update_fmt')
+      if (isSent) return
+      void setEnclosurePosition(id, next)
+      void attempt(() => api.setEnclosure(id, next), 'err_update_fmt')
     }, REST_MS)
   }
 

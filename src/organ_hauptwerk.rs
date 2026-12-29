@@ -1446,7 +1446,7 @@ fn read_couplers(
     manual_of_division: &HashMap<String, String>,
 ) -> Vec<Coupler> {
     let mut couplers = Vec::new();
-    for (index, action) in key_actions.iter().enumerate() {
+    for action in key_actions {
         if action.condition_switch_id.is_empty() {
             continue;
         }
@@ -1468,19 +1468,25 @@ fn read_couplers(
             log::warn!("Hauptwerk: Coupler '{}' has no keyboard", action.name);
             continue;
         };
+        // A coupled keyboard does all that it does when it is played
+        let is_played = to_keyboard && *destination != action.source_keyboard_id;
+        let key_shift = action.key_shift.trim().parse().unwrap_or(0);
         couplers.push(Coupler {
             name: action.name.clone(),
-            id_str: format!("{:03}", index + 1),
+            // Key actions have no ID, and their order can change with an update of the organ
+            id_str: format!(
+                "{}-{}-{}-{}",
+                action.source_keyboard_id, destination, key_shift, action.condition_switch_id
+            ),
             manual_id: action.source_keyboard_id.clone(),
             destination_manual_id: destination.clone(),
-            key_shift: action.key_shift.trim().parse().unwrap_or(0),
-            // A coupled keyboard does all that it does when it is played
+            key_shift,
             couples_through: CoupleThrough {
-                unison_intermanual: to_keyboard,
-                upward_intermanual: to_keyboard,
-                downward_intermanual: to_keyboard,
-                upward_intramanual: to_keyboard,
-                downward_intramanual: to_keyboard,
+                unison_intermanual: is_played,
+                upward_intermanual: is_played,
+                downward_intermanual: is_played,
+                upward_intramanual: is_played,
+                downward_intramanual: is_played,
             },
             first_midi_note: u8::try_from(action.first_midi_note).unwrap_or(0),
             key_count: usize::try_from(action.key_count).unwrap_or(128),
@@ -1643,20 +1649,13 @@ mod tests {
             HashMap::from([("10", "1"), ("20", "2")].map(|(d, m)| (d.to_string(), m.to_string())));
         let summary: Vec<_> = read_couplers(&key_actions, &manual_of_division)
             .into_iter()
-            .map(|c| {
-                (
-                    c.manual_id,
-                    c.destination_manual_id,
-                    c.key_shift,
-                    c.key_count,
-                )
-            })
+            .map(|c| (c.id_str, c.key_shift, c.key_count))
             .collect();
         assert_eq!(
             summary,
             [
-                ("1".to_string(), "2".to_string(), 0, 61),
-                ("2".to_string(), "2".to_string(), 12, 128)
+                ("1-2-0-145".to_string(), 0, 61),
+                ("2-2-12-145".to_string(), 12, 128)
             ]
         );
     }

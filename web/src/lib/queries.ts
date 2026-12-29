@@ -38,8 +38,10 @@ export const setActiveCouplers = async (active: string[]) => {
   patch<Coupler[]>('couplers', couplers => couplers.map(coupler => ({ ...coupler, active: active.includes(coupler.id) })))
 }
 
-export const setEnclosurePosition = (id: string, position: number) =>
+export const setEnclosurePosition = async (id: string, position: number) => {
+  await finishRequest('enclosures', api.enclosures)
   patch<Enclosure[]>('enclosures', enclosures => enclosures.map(other => (other.id === id ? { ...other, position } : other)))
+}
 
 export const setActiveChannels = async (active: Record<string, number[]>) => {
   await finishRequest('stops', api.stops)

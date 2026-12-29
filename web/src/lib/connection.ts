@@ -9,6 +9,7 @@ type ServerMessage =
   | { type: 'StopsChanged'; active_channels: Record<string, number[]> }
   | { type: 'CouplersChanged'; active: string[] }
   | { type: 'EnclosureChanged'; id: string; position: number }
+  | { type: 'CommandDone' }
   | { type: 'CommandFailed'; reason: string }
   | { type: 'PresetsChanged' }
   | { type: 'TremulantsChanged' }
@@ -33,6 +34,8 @@ interface State {
 const MIN_DELAY_MS = 500
 const MAX_DELAY_MS = 3000
 const CONNECT_TIMEOUT_MS = 5000
+/** A connection can stay open for minutes after the network is gone. */
+const ANSWER_TIMEOUT_MS = 2000
 /** Keeps the loading dialog open until the organ is shown, or the next one starts loading. */
 const LOADING_GRACE_MS = 800
 
@@ -131,7 +134,7 @@ const handleMessage = (message: ServerMessage) => {
       void setActiveCouplers(message.active)
       break
     case 'EnclosureChanged':
-      setEnclosurePosition(message.id, message.position)
+      void setEnclosurePosition(message.id, message.position)
       break
     case 'CommandFailed':
       notifyError('err_update_fmt', message.reason)
@@ -165,6 +168,7 @@ const handleMessage = (message: ServerMessage) => {
 
 let socket: WebSocket | undefined
 let retryTimer: Timer | undefined
+let answerTimer: Timer | undefined
 let retryDelay = MIN_DELAY_MS
 
 export const connect = () => {
@@ -180,10 +184,17 @@ export const connect = () => {
     update({ status: 'connected' })
     void refetchAll()
   }
-  current.onmessage = event => handleMessage(JSON.parse(event.data))
+  current.onmessage = event => {
+    clearTimeout(answerTimer)
+    answerTimer = undefined
+    handleMessage(JSON.parse(event.data))
+  }
   current.onclose = () => {
     clearTimeout(timeout)
     if (socket !== current) return
+    clearTimeout(answerTimer)
+    answerTimer = undefined
+    socket = undefined
     update({ status: 'reconnecting' })
     // A proxy may let only the REST requests through
     void refetchAll()
@@ -195,12 +206,18 @@ export const connect = () => {
 /** Returns false if the command has to be sent over REST instead. */
 export const sendCommand = (command: Command) => {
   if (socket?.readyState !== WebSocket.OPEN) return false
-  socket.send(JSON.stringify(command))
+  const current = socket
+  current.send(JSON.stringify(command))
+  answerTimer ??= setTimeout(() => {
+    current.close()
+    // The browser reports the end only after waiting for the other side
+    current.onclose?.(new CloseEvent('close'))
+  }, ANSWER_TIMEOUT_MS)
   return true
 }
 
 export const reconnectNow = () => {
-  if (socket?.readyState !== WebSocket.CLOSED) return
+  if (socket) return
   retryDelay = MIN_DELAY_MS
   connect()
 }

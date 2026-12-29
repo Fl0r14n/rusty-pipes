@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, spyOn } from 'bun:test'
-import { api, type Stop } from './api'
-import { queryClient, setActiveChannels } from './queries'
+import { api, type Enclosure, type Stop } from './api'
+import { queryClient, setActiveChannels, setEnclosurePosition } from './queries'
 
 const stop = (active_channels: number[]): Stop => ({
   index: 3,
@@ -33,5 +33,22 @@ describe('a change of the stops', () => {
     answer.resolve([stop([])])
     await changed
     expect(activeChannels()).toEqual([1])
+  })
+})
+
+describe('a move of a swell pedal', () => {
+  afterEach(() => queryClient.clear())
+
+  it('does not discard the answer of a running request', async () => {
+    const pedal: Enclosure = { id: '1', label: 'Swell pedal', name: 'Box', position: 127, channels: [2], input: null }
+    queryClient.setQueryData(['enclosures'], [pedal])
+    const answer = Promise.withResolvers<Enclosure[]>()
+    using _ = spyOn(api, 'enclosures').mockReturnValue(answer.promise)
+    void queryClient.invalidateQueries({ queryKey: ['enclosures'] })
+    void queryClient.fetchQuery({ queryKey: ['enclosures'], queryFn: api.enclosures })
+    const moved = setEnclosurePosition('1', 40)
+    answer.resolve([{ ...pedal, input: 'Piano, CC 11' }])
+    await moved
+    expect(queryClient.getQueryData<Enclosure[]>(['enclosures'])).toEqual([{ ...pedal, input: 'Piano, CC 11', position: 40 }])
   })
 })

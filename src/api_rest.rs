@@ -2203,6 +2203,18 @@ async fn config_remove_organ(
 
 // --- WebSocket ---
 
+/// Browsers let every website open a WebSocket to the organ, but they say which one
+/// it was. Other programs don't send an origin.
+fn is_own_page(req: &HttpRequest) -> bool {
+    let header = |name: &str| req.headers().get(name).and_then(|v| v.to_str().ok());
+    let Some(origin) = header("Origin") else {
+        return true;
+    };
+    let origin_host = origin.split_once("://").map(|(_, host)| host);
+    let hosts = [header("Host"), header("X-Forwarded-Host")];
+    origin_host.is_some() && hosts.contains(&origin_host)
+}
+
 fn run_command(data: &web::Data<ApiData>, text: &str) -> anyhow::Result<()> {
     let command = serde_json::from_str(text)?;
     let play = get_play(data).context("No organ is loaded")?;
@@ -2256,6 +2268,9 @@ async fn ws_handler(
     stream: web::Payload,
     data: web::Data<ApiData>,
 ) -> Result<HttpResponse, actix_web::Error> {
+    if !is_own_page(&req) {
+        return Ok(HttpResponse::Forbidden().body("Opened by another website"));
+    }
     let (response, mut session, mut msg_stream) = actix_ws::handle(&req, stream)?;
     let mut rx = data.ws_tx.subscribe();
     // If a load is in flight, capture a snapshot to send right after Refetch
@@ -2303,13 +2318,18 @@ async fn ws_handler(
                         break;
                     }
                     Some(Ok(actix_ws::Message::Text(text))) => {
-                        if let Err(e) = run_command(&data, &text) {
-                            log::warn!("WebSocket command failed: {:#}", e);
-                            let failed = WsMessage::CommandFailed { reason: format!("{:#}", e) };
-                            if let Ok(json) = serde_json::to_string(&failed) {
-                                if session.text(json).await.is_err() {
-                                    break;
+                        let answer = match run_command(&data, &text) {
+                            Ok(()) => WsMessage::CommandDone,
+                            Err(e) => {
+                                log::warn!("WebSocket command failed: {:#}", e);
+                                WsMessage::CommandFailed {
+                                    reason: format!("{:#}", e),
                                 }
+                            }
+                        };
+                        if let Ok(json) = serde_json::to_string(&answer) {
+                            if session.text(json).await.is_err() {
+                                break;
                             }
                         }
                     }
@@ -2328,8 +2348,14 @@ async fn ws_handler(
                             }
                         }
                     }
-                    // If we lagged, just keep going — the client refetches state.
-                    Err(broadcast::error::RecvError::Lagged(_)) => continue,
+                    // This client has missed messages that carried state
+                    Err(broadcast::error::RecvError::Lagged(_)) => {
+                        if let Ok(json) = serde_json::to_string(&WsMessage::Refetch) {
+                            if session.text(json).await.is_err() {
+                                break;
+                            }
+                        }
+                    }
                     Err(_) => break,
                 },
             }
@@ -2598,5 +2624,32 @@ pub fn start_api_server(
     ApiServerHandle {
         handle,
         ticker_stop,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use actix_web::test::TestRequest;
+
+    #[test]
+    fn other_websites_cannot_control_the_organ() {
+        let is_allowed = |headers: &[(&'static str, &'static str)]| {
+            let request = TestRequest::default();
+            let request = headers.iter().fold(request, |r, h| r.insert_header(*h));
+            is_own_page(&request.to_http_request())
+        };
+        let host = ("Host", "organ:8080");
+        assert!(is_allowed(&[host, ("Origin", "http://organ:8080")]));
+        assert!(is_allowed(&[host]));
+        assert!(!is_allowed(&[host, ("Origin", "https://example.com")]));
+        assert!(!is_allowed(&[host, ("Origin", "null")]));
+        assert!(!is_allowed(&[host, ("Origin", "http://organ:3000")]));
+        let proxied = [
+            ("Host", "localhost:8080"),
+            ("X-Forwarded-Host", "organ.example"),
+            ("Origin", "https://organ.example"),
+        ];
+        assert!(is_allowed(&proxied));
     }
 }

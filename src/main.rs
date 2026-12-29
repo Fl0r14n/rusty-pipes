@@ -897,6 +897,7 @@ fn main() -> Result<()> {
 
         gui_is_running.store(false, Ordering::SeqCst);
         drop(midi_device_watcher);
+        app_state.lock().unwrap().flush_organ_state();
 
         match loop_action {
             app::MainLoopAction::ReloadOrgan { file } => {
