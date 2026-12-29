@@ -273,7 +273,7 @@ tui:
   status_rec_midi: " [REK MIDI] "
   status_rec_wav: " [REK WAV] "
   
-  status_bar_fmt: "%{rec}CPU: %{cpu}% | Gain: %{gain}% | Suara: %{active}/%{poly} | [Q]Keluar [P]anik +/-:Gain E/R:Okt [/]:Poli F1-12:Panggil Shift+F1-12:Simpan [I]:MIDI Belajar"
+  status_bar_fmt: "%{rec}CPU: %{cpu}% | Gain: %{gain}% | Suara: %{active}/%{poly} | [Q]Keluar [P]anik +/-:Gain E/R:Okt [/]:Poli F1-12:Panggil Shift+F1-12:Simpan [I]:MIDI Belajar [K]:Papan tuts"
   
   err_underrun: "⚠ AUDIO UNDERRUN (Terputus) ⚠"
   
@@ -317,6 +317,7 @@ web:
   stops_channel_hint: "Semua tindakan pengalihan memengaruhi saluran ini."
   channel_fmt: "Saluran %{num}"
   default_division_heading: "Stop"
+  key_noise_heading: "Suara tuts"
   tremulants_hint: "Ketuk untuk mengalihkan. Tekan lama untuk mempelajari pemicu aktifkan/nonaktifkan."
   no_tremulants: "Organ ini tidak memiliki tremulan."
 
@@ -469,3 +470,9 @@ web:
   file_browser_up_title: "Ke direktori induk"
   file_browser_empty: "Tidak ada file yang cocok di direktori ini."
   file_browser_drives_label: "Drive"
+
+keyboards:
+  title: "Papan tuts"
+  hint: "Pilih papan tuts organ, lalu tekan tuts pada papan tuts yang akan memainkannya."
+  none: "Organ ini tidak mencantumkan papan tutsnya."
+  not_assigned: "Belum ditetapkan"

@@ -273,7 +273,7 @@ tui:
   status_rec_midi: " [ENR MIDI] "
   status_rec_wav: " [ENR WAV] "
   
-  status_bar_fmt: "%{rec}CPU: %{cpu}% | Gain: %{gain}% | Voix: %{active}/%{poly} | [Q]uitter [P]anique +/-:Gain E/R:Oct [/]:Poly F1-12:Rappel Shift+F1-12:Sauver [I]:MIDI Learn"
+  status_bar_fmt: "%{rec}CPU: %{cpu}% | Gain: %{gain}% | Voix: %{active}/%{poly} | [Q]uitter [P]anique +/-:Gain E/R:Oct [/]:Poly F1-12:Rappel Shift+F1-12:Sauver [I]:MIDI Learn [K]:Claviers"
   
   err_underrun: "⚠ DISCONTINUITÉ AUDIO (UNDERRUN) ⚠"
   
@@ -317,6 +317,7 @@ web:
   stops_channel_hint: "Toutes les actions de bascule s'appliquent à ce canal."
   channel_fmt: "Canal %{num}"
   default_division_heading: "Jeux"
+  key_noise_heading: "Bruits de touches"
   tremulants_hint: "Touchez pour basculer. Appui long pour apprendre un déclencheur d'activation/désactivation."
   no_tremulants: "Cet orgue n'a pas de tremblants."
 
@@ -469,3 +470,9 @@ web:
   file_browser_up_title: "Aller au répertoire parent"
   file_browser_empty: "Aucun fichier correspondant dans ce répertoire."
   file_browser_drives_label: "Lecteurs"
+
+keyboards:
+  title: "Claviers"
+  hint: "Choisissez un clavier de l'orgue, puis appuyez sur une touche de celui qui doit le jouer."
+  none: "Cet orgue n'indique pas ses claviers."
+  not_assigned: "Non attribué"

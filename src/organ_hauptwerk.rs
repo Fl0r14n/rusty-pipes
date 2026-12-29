@@ -1255,6 +1255,7 @@ pub fn load_hauptwerk(
                 id_str: xs.id,
                 rank_ids,
                 division_id: prefix,
+                ..Default::default()
             },
         );
     }

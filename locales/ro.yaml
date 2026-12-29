@@ -273,7 +273,7 @@ tui:
   status_rec_midi: " [ÎNREG MIDI] "
   status_rec_wav: " [ÎNREG WAV] "
   
-  status_bar_fmt: "%{rec}CPU: %{cpu}% | Gain: %{gain}% | Voci: %{active}/%{poly} | [Q]Ieșire [P]anică +/-:Gain E/R:Oct [/]:Poly F1-12:Încarcă Shift+F1-12:Salvează [I]:MIDI Learn"
+  status_bar_fmt: "%{rec}CPU: %{cpu}% | Gain: %{gain}% | Voci: %{active}/%{poly} | [Q]Ieșire [P]anică +/-:Gain E/R:Oct [/]:Poly F1-12:Încarcă Shift+F1-12:Salvează [I]:MIDI Learn [K]:Claviaturi"
   
   err_underrun: "⚠ ÎNTRERUPERE AUDIO (UNDERRUN) ⚠"
   
@@ -317,6 +317,7 @@ web:
   stops_channel_hint: "Toate acțiunile afectează acest canal."
   channel_fmt: "Canal %{num}"
   default_division_heading: "Registre"
+  key_noise_heading: "Zgomotul clapelor"
   tremulants_hint: "Atinge pentru a comuta. Apasă lung pentru a învăța un declanșator de activare/dezactivare."
   no_tremulants: "Această orgă nu are tremoluri."
 
@@ -469,3 +470,9 @@ web:
   file_browser_up_title: "Mergi la directorul părinte"
   file_browser_empty: "Niciun fișier potrivit în acest director."
   file_browser_drives_label: "Unități"
+
+keyboards:
+  title: "Claviaturi"
+  hint: "Alege o claviatură a orgii, apoi apasă o clapă pe cea care trebuie să o cânte."
+  none: "Această orgă nu își enumeră claviaturile."
+  not_assigned: "Neatribuită"

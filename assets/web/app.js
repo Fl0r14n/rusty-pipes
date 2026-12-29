@@ -134,6 +134,9 @@ const api = {
     api.json("DELETE", `/midi-bindings/tremulant/${encodeURIComponent(id)}`),
   clearPresetBinding: (slot) =>
     api.json("DELETE", `/midi-bindings/preset/${slot}`),
+  keyboards: () => api.json("GET", "/keyboards"),
+  clearKeyboardBinding: (ch) =>
+    api.json("DELETE", `/midi-bindings/keyboard/${ch}`),
   organs: () => api.json("GET", "/organs"),
   loadOrgan: (path) => api.json("POST", "/organs/load", { path }),
   // Config-mode endpoints
@@ -458,17 +461,22 @@ function renderStops() {
   const container = document.getElementById("stops-container");
   container.innerHTML = "";
   const groups = new Map();
-  state.stops.forEach((s) => {
-    const key = s.division || "";
-    if (!groups.has(key)) groups.set(key, []);
-    groups.get(key).push(s);
-  });
+  state.stops
+    .filter((s) => !s.is_key_noise)
+    .forEach((s) => {
+      const label = divisionLabel(s.division);
+      if (!groups.has(label)) groups.set(label, []);
+      groups.get(label).push(s);
+    });
+  // Key noises aren't speaking stops, so they get their own group at the end
+  const keyNoises = state.stops.filter((s) => s.is_key_noise);
+  if (keyNoises.length) groups.set(t("key_noise_heading"), keyNoises);
 
-  for (const [division, stops] of groups) {
+  for (const [label, stops] of groups) {
     const section = document.createElement("section");
     section.className = "division";
     const h = document.createElement("h3");
-    h.textContent = divisionLabel(division);
+    h.textContent = label;
     section.appendChild(h);
 
     const grid = document.createElement("div");
@@ -722,6 +730,63 @@ function openTremulantActions(trem) {
     }
   };
   openModal("modal-tremulant-actions");
+}
+
+// ---------- Keyboards ----------
+async function loadKeyboards() {
+  renderKeyboards(await api.keyboards());
+}
+
+function renderKeyboards(keyboards) {
+  const container = document.getElementById("keyboard-list");
+  container.innerHTML = "";
+  if (keyboards.length === 0) {
+    const p = document.createElement("p");
+    p.className = "muted";
+    p.textContent = t("keyboards_none");
+    container.appendChild(p);
+    return;
+  }
+  keyboards.forEach((keyboard) => {
+    const item = document.createElement("div");
+    item.className = "organ-item";
+
+    const meta = document.createElement("div");
+    meta.className = "organ-meta";
+    const name = document.createElement("div");
+    name.className = "name";
+    name.textContent = keyboard.name;
+    const input = document.createElement("div");
+    input.className = "path";
+    const isAssigned = keyboard.input_device !== null;
+    input.textContent = isAssigned
+      ? `${keyboard.input_device}, ${t("channel_fmt", { num: keyboard.input_channel + 1 })}`
+      : t("keyboards_not_assigned");
+    meta.appendChild(name);
+    meta.appendChild(input);
+    item.appendChild(meta);
+
+    if (isAssigned) {
+      const clearBtn = document.createElement("button");
+      clearBtn.className = "ghost small";
+      clearBtn.textContent = "✕";
+      clearBtn.title = t("stop_action_clear");
+      clearBtn.addEventListener("click", async (ev) => {
+        ev.stopPropagation();
+        try {
+          await api.clearKeyboardBinding(keyboard.channel);
+        } catch (e) {
+          toast(t("err_clear_fmt", { err: e.message }), { error: true });
+        }
+      });
+      item.appendChild(clearBtn);
+    }
+
+    item.addEventListener("click", () =>
+      startLearn({ target: "keyboard", channel: keyboard.channel }),
+    );
+    container.appendChild(item);
+  });
 }
 
 // ---------- Organs library (play mode) ----------
@@ -1840,6 +1905,9 @@ function handleWsMessage(msg) {
     case "TremulantsChanged":
       loadTremulants().catch(() => {});
       break;
+    case "KeyboardsChanged":
+      loadKeyboards().catch(() => {});
+      break;
     case "AudioChanged":
       api
         .audioSettings()
@@ -1872,6 +1940,7 @@ function refetchAllPlay() {
     loadStops(),
     loadPresets(),
     loadTremulants(),
+    loadKeyboards(),
     loadAudio(),
   ]);
 }
@@ -1910,6 +1979,7 @@ async function init() {
       loadStops(),
       loadPresets(),
       loadTremulants(),
+      loadKeyboards(),
       loadAudio(),
     ]);
   } else if (mode === "config") {

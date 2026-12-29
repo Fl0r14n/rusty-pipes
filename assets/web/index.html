@@ -17,6 +17,7 @@
         <button class="tab" data-tab="presets" role="tab" aria-selected="true" data-i18n="tab_presets">Presets</button>
         <button class="tab" data-tab="stops" role="tab" data-i18n="tab_stops">Stops</button>
         <button class="tab" data-tab="tremulants" role="tab" data-i18n="tab_tremulants">Tremulants</button>
+        <button class="tab" data-tab="keyboards" role="tab" data-i18n="keyboards_title">Keyboards</button>
         <button class="tab" data-tab="audio" role="tab" data-i18n="tab_audio">Audio</button>
         <button class="tab" data-tab="recording" role="tab" data-i18n="tab_recording">Recording</button>
         <button class="tab" data-tab="organs" role="tab" data-i18n="tab_organs">Organs</button>
@@ -67,6 +68,15 @@
             <p class="muted" data-i18n="tremulants_hint">Tap to toggle. Long-press to learn an enable/disable trigger.</p>
           </div>
           <div id="tremulant-grid" class="tile-grid"></div>
+        </section>
+
+        <!-- KEYBOARDS -->
+        <section id="tab-keyboards" class="tab-panel">
+          <div class="panel-header">
+            <h2 data-i18n="keyboards_title">Keyboards</h2>
+            <p class="muted" data-i18n="keyboards_hint">Choose a keyboard of the organ, then press a key on the one that should play it.</p>
+          </div>
+          <div id="keyboard-list" class="organ-list"></div>
         </section>
 
         <!-- AUDIO -->

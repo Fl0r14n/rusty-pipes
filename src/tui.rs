@@ -28,6 +28,7 @@ use crate::app::{AppMessage, MainLoopAction};
 use crate::app_state::AppState;
 use crate::config::{MidiEventSpec, load_organ_library};
 use crate::input::MusicCommand;
+use crate::tui_keyboards::{KeyboardsTuiState, draw_keyboards};
 use crate::tui_midi_learn::{MidiLearnTuiState, draw_midi_learn_modal};
 use crate::tui_organ_manager::{OrganManagerTuiState, draw_organ_manager};
 
@@ -39,6 +40,7 @@ enum AppMode {
     PresetSaveName(usize, String), // Holds (slot_index, current_name_buffer)
     MidiLearn,
     OrganManager,
+    Keyboards,
 }
 
 #[derive(Clone, PartialEq, Eq, Default)]
@@ -76,6 +78,7 @@ struct TuiState {
     stops_count: usize,
     midi_learn_state: MidiLearnTuiState,
     organ_manager_state: OrganManagerTuiState,
+    keyboards_state: KeyboardsTuiState,
 }
 
 impl TuiState {
@@ -112,6 +115,7 @@ impl TuiState {
             stops_count, // Keeping this cached for Stops view
             midi_learn_state: MidiLearnTuiState::default(),
             organ_manager_state: OrganManagerTuiState::new(),
+            keyboards_state: KeyboardsTuiState::new(),
         })
     }
 
@@ -295,6 +299,12 @@ pub fn run_tui_loop(
                 .check_for_midi_input(&tui_state.app_state);
         }
 
+        if tui_state.mode == AppMode::Keyboards {
+            tui_state
+                .keyboards_state
+                .check_for_midi_input(&tui_state.app_state);
+        }
+
         if tui_state.mode == AppMode::MainApp {
             let switch_target = {
                 let mut state = tui_state.app_state.lock().unwrap();
@@ -395,6 +405,9 @@ pub fn run_tui_loop(
                                             tui_state.organ_manager_state =
                                                 OrganManagerTuiState::new();
                                             tui_state.mode = AppMode::OrganManager;
+                                        }
+                                        KeyCode::Char('K') => {
+                                            tui_state.mode = AppMode::Keyboards;
                                         }
                                         KeyCode::Char('i') => {
                                             match tui_state.main_view_mode {
@@ -699,6 +712,14 @@ pub fn run_tui_loop(
                                         .midi_learn_state
                                         .handle_input(key.code, &tui_state.app_state);
                                     if !keep_open {
+                                        tui_state.mode = AppMode::MainApp;
+                                    }
+                                }
+                                AppMode::Keyboards => {
+                                    if tui_state
+                                        .keyboards_state
+                                        .handle_input(key.code, &tui_state.app_state)
+                                    {
                                         tui_state.mode = AppMode::MainApp;
                                     }
                                 }
@@ -1112,6 +1133,9 @@ fn ui(frame: &mut Frame, state: &mut TuiState) {
         }
         AppMode::MidiLearn => {
             draw_midi_learn_modal(frame, &state.midi_learn_state, &app_state_locked);
+        }
+        AppMode::Keyboards => {
+            draw_keyboards(frame, &mut state.keyboards_state, &app_state_locked);
         }
         AppMode::OrganManager => {
             draw_organ_manager(

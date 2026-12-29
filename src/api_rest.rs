@@ -69,6 +69,8 @@ pub struct StopStatusResponse {
     /// Division (manual) identifier from the underlying organ definition,
     /// e.g. "GO" (Great), "SW" (Swell), "P" (Pedal). Empty if unknown.
     division: String,
+    /// True for the mechanical noise of the keys, which isn't a speaking stop.
+    is_key_noise: bool,
 }
 
 #[derive(Serialize, Clone, ToSchema)]
@@ -84,11 +86,11 @@ pub struct PresetSlotResponse {
 
 #[derive(Deserialize, ToSchema)]
 pub struct MidiLearnStartRequest {
-    /// "stop", "tremulant", or "preset"
+    /// "stop", "tremulant", "preset", or "keyboard"
     target: String,
     /// Required for "stop"
     stop_index: Option<usize>,
-    /// Required for "stop": virtual channel 0-15
+    /// Required for "stop" and "keyboard": virtual channel 0-15
     channel: Option<u8>,
     /// Required for "stop" and "tremulant": true to learn the enable
     /// trigger, false to learn the disable trigger
@@ -97,6 +99,19 @@ pub struct MidiLearnStartRequest {
     tremulant_id: Option<String>,
     /// Required for "preset": 1-based slot id
     preset_slot: Option<usize>,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct KeyboardResponse {
+    name: String,
+    is_pedal: bool,
+    /// Virtual channel (0-15) this keyboard plays
+    channel: u8,
+    /// MIDI device that plays it. Unset if none is assigned; then it's
+    /// played by the devices that are mapped to its channel.
+    input_device: Option<String>,
+    /// Channel (0-15) the device sends
+    input_channel: Option<u8>,
 }
 
 #[derive(Serialize, Clone, ToSchema)]
@@ -301,7 +316,9 @@ macro_rules! require_config {
         midi_learn_cancel,
         clear_stop_binding,
         clear_tremulant_binding,
-        clear_preset_binding
+        clear_preset_binding,
+        get_keyboards,
+        clear_keyboard_binding
     ),
     components(
         schemas(
@@ -320,7 +337,8 @@ macro_rules! require_config {
             TremulantResponse,
             TremulantSetRequest,
             MidiLearnStartRequest,
-            MidiLearnStatusResponse
+            MidiLearnStatusResponse,
+            KeyboardResponse
         )
     ),
     tags(
@@ -485,6 +503,7 @@ async fn get_stops(data: web::Data<ApiData>) -> impl Responder {
             name: stop.name.clone(),
             active_channels,
             division,
+            is_key_noise: stop.is_key_noise,
         });
     }
     HttpResponse::Ok().json(response_list)
@@ -959,6 +978,16 @@ async fn midi_learn_start(
                 format!("Preset F{}", slot),
             )
         }
+        "keyboard" => {
+            let (channel, name) = match body
+                .channel
+                .and_then(|c| Some((c, state.organ.manuals.get(c as usize)?.name.clone())))
+            {
+                Some(keyboard) => keyboard,
+                None => return HttpResponse::NotFound().body("Keyboard not found"),
+            };
+            (WebLearnTarget::Keyboard { channel }, name)
+        }
         other => {
             return HttpResponse::BadRequest()
                 .body(format!("Unknown target type: {}", other));
@@ -1011,6 +1040,17 @@ fn tick_learn_session(state: &mut AppState) -> Option<MidiLearnStatusResponse> {
         });
     }
 
+    if let WebLearnTarget::Keyboard { channel } = session.target {
+        let input = state.assign_pressed_keyboard(channel, session.started_at)?;
+        let description = format!("{} (Ch {})", input.device, input.channel + 1);
+        state.web_learn_session = None;
+        return Some(MidiLearnStatusResponse {
+            state: "captured".into(),
+            target_name: Some(session.target_name),
+            event_description: Some(description),
+        });
+    }
+
     let event = state
         .last_midi_event_received
         .as_ref()
@@ -1037,6 +1077,8 @@ fn tick_learn_session(state: &mut AppState) -> Option<MidiLearnStatusResponse> {
         WebLearnTarget::Preset { slot_index } => {
             state.midi_control_map.learn_preset(*slot_index, event);
         }
+        // Handled above, it needs the device instead of the event
+        WebLearnTarget::Keyboard { .. } => {}
     }
     let _ = state.midi_control_map.save(&organ_id);
     state.add_midi_log(format!(
@@ -1165,6 +1207,44 @@ async fn clear_preset_binding(
     let organ_id = state.organ_id.clone();
     let _ = state.midi_control_map.save(&organ_id);
     state.add_midi_log(format!("Cleared MIDI binding for preset F{}", slot));
+    HttpResponse::Ok().json(serde_json::json!({"status": "cleared"}))
+}
+
+/// Lists the keyboards of the organ with the MIDI devices assigned to them.
+#[utoipa::path(
+    get, path = "/keyboards", tag = "MIDI Learn",
+    responses((status = 200, body = Vec<KeyboardResponse>))
+)]
+async fn get_keyboards(data: web::Data<ApiData>) -> impl Responder {
+    let play = require_play!(data);
+    let state = play.app_state.lock().unwrap();
+    let keyboards: Vec<KeyboardResponse> = state
+        .get_keyboards()
+        .into_iter()
+        .map(|(channel, name, input)| KeyboardResponse {
+            name,
+            is_pedal: state.organ.manuals[channel as usize].is_pedal,
+            channel,
+            input_channel: input.as_ref().map(|i| i.channel),
+            input_device: input.map(|i| i.device),
+        })
+        .collect();
+    HttpResponse::Ok().json(keyboards)
+}
+
+/// Removes the MIDI device assigned to a keyboard. Idempotent.
+#[utoipa::path(
+    delete, path = "/midi-bindings/keyboard/{channel}", tag = "MIDI Learn",
+    params(("channel" = u8, Path, description = "Virtual MIDI Channel (0-15)")),
+    responses((status = 200), (status = 400))
+)]
+async fn clear_keyboard_binding(path: web::Path<u8>, data: web::Data<ApiData>) -> impl Responder {
+    let play = require_play!(data);
+    let channel = path.into_inner();
+    if channel > 15 {
+        return HttpResponse::BadRequest().body("Channel ID > 15");
+    }
+    play.app_state.lock().unwrap().clear_keyboard(channel);
     HttpResponse::Ok().json(serde_json::json!({"status": "cleared"}))
 }
 
@@ -2157,6 +2237,11 @@ pub fn start_api_server(
                     "/midi-bindings/preset/{slot}",
                     web::delete().to(clear_preset_binding),
                 )
+                .route(
+                    "/midi-bindings/keyboard/{channel}",
+                    web::delete().to(clear_keyboard_binding),
+                )
+                .route("/keyboards", web::get().to(get_keyboards))
                 // Config-mode routes (return 503 outside config mode)
                 .route("/config", web::get().to(get_config_state))
                 .route("/config/audio-device", web::post().to(config_set_audio_device))

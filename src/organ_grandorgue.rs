@@ -9,7 +9,8 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, mpsc};
 
 use crate::organ::{
-    ConversionTask, Organ, Pipe, Rank, ReleaseSample, Stop, Tremulant, WindchestGroup,
+    ConversionTask, CoupleThrough, Coupler, CouplerKind, Enclosure, Manual, Organ, Pipe, Rank,
+    ReleaseSample, Stop, Switch, SwitchFunction, SwitchLogic, Tremulant, WindchestGroup,
 };
 use crate::wav_converter;
 
@@ -662,6 +663,7 @@ where
                     id_str,
                     name,
                     tremulant_ids,
+                    ..Default::default()
                 },
             );
         }
@@ -1049,6 +1051,7 @@ where
             }
             if !rank_ids.is_empty() {
                 let division_id = infer_division_from_name(&name);
+                let is_key_noise = name.to_lowercase().contains("key action");
                 stops_map.insert(
                     id_str.clone(),
                     Stop {
@@ -1056,6 +1059,8 @@ where
                         id_str,
                         rank_ids,
                         division_id,
+                        is_key_noise,
+                        ..Default::default()
                     },
                 );
             }
@@ -1068,6 +1073,336 @@ where
     organ.ranks = ranks_map;
     organ.windchest_groups = windchest_groups_map;
     organ.tremulants = tremulants_map;
+    load_console(&conf, &mut organ);
 
     Ok(organ)
+}
+
+type IniProps = HashMap<String, Option<String>>;
+
+/// Reads a property, whose name may have been turned into lower case by the parser.
+fn read_prop(props: &IniProps, key: &str) -> Option<String> {
+    props
+        .get(key)
+        .or_else(|| props.get(&key.to_lowercase()))
+        .and_then(|value| value.as_deref())
+        .map(|value| value.trim().replace("__HASH__", "#"))
+        .filter(|value| !value.is_empty())
+}
+
+fn read_number<T: std::str::FromStr>(props: &IniProps, key: &str, default: T) -> T {
+    read_prop(props, key)
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(default)
+}
+
+fn read_bool(props: &IniProps, key: &str, default: bool) -> bool {
+    read_prop(props, key).map_or(default, |value| {
+        value.eq_ignore_ascii_case("Y") || value.eq_ignore_ascii_case("true")
+    })
+}
+
+/// Reads a reference to another section as an ID. The number may be written
+/// without its leading zeros ("Stop011=99" means "[Stop099]").
+fn read_id(props: &IniProps, key: &str) -> Option<String> {
+    let number: usize = read_prop(props, key)?.parse().ok()?;
+    Some(format!("{:03}", number))
+}
+
+/// Reads a numbered list of references, e.g. "Stop001=..." to "Stop011=...".
+fn read_id_list(props: &IniProps, count_key: &str, prefix: &str) -> Vec<String> {
+    (1..=read_number(props, count_key, 0usize))
+        .filter_map(|i| read_id(props, &format!("{}{:03}", prefix, i)))
+        .collect()
+}
+
+/// Returns the sections called `<kind><number>` with their IDs, sorted by ID.
+fn numbered_sections<'a>(
+    conf: &'a HashMap<String, IniProps>,
+    kind: &str,
+) -> Vec<(String, &'a IniProps)> {
+    let mut sections: Vec<_> = conf
+        .iter()
+        .filter_map(|(section_name, props)| {
+            let section_lower = section_name.to_lowercase();
+            let number = section_lower.strip_prefix(kind)?.parse::<usize>().ok()?;
+            Some((format!("{:03}", number), props))
+        })
+        .collect();
+    sections.sort_by(|a, b| a.0.cmp(&b.0));
+    sections
+}
+
+fn read_switch_logic(props: &IniProps) -> SwitchLogic {
+    let function = match read_prop(props, "Function")
+        .unwrap_or_default()
+        .to_lowercase()
+        .as_str()
+    {
+        "and" => SwitchFunction::And,
+        "or" => SwitchFunction::Or,
+        "not" => SwitchFunction::Not,
+        "nand" => SwitchFunction::Nand,
+        "nor" => SwitchFunction::Nor,
+        "xor" => SwitchFunction::Xor,
+        _ => {
+            return SwitchLogic::Input {
+                default_on: read_bool(props, "DefaultToEngaged", false),
+            };
+        }
+    };
+    let switch_ids = if function == SwitchFunction::Not {
+        // "Not" has exactly one switch and no count
+        read_id(props, "Switch001").into_iter().collect()
+    } else {
+        read_id_list(props, "SwitchCount", "Switch")
+    };
+    SwitchLogic::Follows {
+        function,
+        switch_ids,
+    }
+}
+
+/// Loads the parts of the console: manuals, couplers, switches and enclosures,
+/// and links the stops and windchest groups to them.
+fn load_console(conf: &HashMap<String, IniProps>, organ: &mut Organ) {
+    let has_pedals = conf
+        .iter()
+        .find(|(section_name, _)| section_name.eq_ignore_ascii_case("organ"))
+        .is_some_and(|(_, props)| read_bool(props, "HasPedals", false));
+
+    for (id_str, props) in numbered_sections(conf, "switch") {
+        organ.switches.insert(
+            id_str.clone(),
+            Switch {
+                name: read_prop(props, "Name").unwrap_or_default(),
+                id_str,
+                control: read_switch_logic(props),
+            },
+        );
+    }
+
+    for (id_str, props) in numbered_sections(conf, "enclosure") {
+        organ.enclosures.push(Enclosure {
+            name: read_prop(props, "Name").unwrap_or_default(),
+            id_str,
+            min_level_percent: read_number(props, "AmpMinimumLevel", 0u8).min(100),
+        });
+    }
+
+    for (id_str, props) in numbered_sections(conf, "windchestgroup") {
+        if let Some(group) = organ.windchest_groups.get_mut(&id_str) {
+            group.enclosure_ids = read_id_list(props, "NumberOfEnclosures", "Enclosure");
+        }
+    }
+
+    let coupler_sections: HashMap<String, &IniProps> =
+        numbered_sections(conf, "coupler").into_iter().collect();
+    let mut manual_of_stop: HashMap<String, String> = HashMap::new();
+
+    for (manual_id, props) in numbered_sections(conf, "manual") {
+        for stop_id in read_id_list(props, "NumberOfStops", "Stop") {
+            manual_of_stop
+                .entry(stop_id)
+                .or_insert_with(|| manual_id.clone());
+        }
+
+        for coupler_id in read_id_list(props, "NumberOfCouplers", "Coupler") {
+            let Some(coupler_props) = coupler_sections.get(&coupler_id) else {
+                log::warn!(
+                    "GrandOrgue: Manual {} refers to missing Coupler {}",
+                    manual_id,
+                    coupler_id
+                );
+                continue;
+            };
+            organ
+                .couplers
+                .push(read_coupler(coupler_id, &manual_id, coupler_props));
+        }
+
+        organ.manuals.push(Manual {
+            name: read_prop(props, "Name").unwrap_or_default(),
+            is_pedal: has_pedals && manual_id == "000",
+            id_str: manual_id,
+            first_midi_note: read_number(props, "FirstAccessibleKeyMIDINoteNumber", 36),
+            key_count: read_number(props, "NumberOfAccessibleKeys", 0),
+        });
+    }
+
+    let stop_sections: HashMap<String, &IniProps> =
+        numbered_sections(conf, "stop").into_iter().collect();
+    for stop in &mut organ.stops {
+        stop.manual_id = manual_of_stop.get(&stop.id_str).cloned();
+        if let Some(props) = stop_sections.get(&stop.id_str) {
+            stop.control = read_switch_logic(props);
+        }
+    }
+
+    log::info!(
+        "Loaded console: {} manuals, {} couplers, {} enclosures, {} switches.",
+        organ.manuals.len(),
+        organ.couplers.len(),
+        organ.enclosures.len(),
+        organ.switches.len()
+    );
+}
+
+fn read_coupler(id_str: String, manual_id: &str, props: &IniProps) -> Coupler {
+    let through = |direction: &str| {
+        read_bool(
+            props,
+            &format!("CoupleToSubsequent{}Couplers", direction),
+            false,
+        )
+    };
+    Coupler {
+        name: read_prop(props, "Name").unwrap_or_default(),
+        id_str,
+        manual_id: manual_id.to_string(),
+        destination_manual_id: read_id(props, "DestinationManual")
+            .unwrap_or_else(|| manual_id.to_string()),
+        key_shift: read_number(props, "DestinationKeyshift", 0),
+        unison_off: read_bool(props, "UnisonOff", false),
+        kind: match read_prop(props, "CouplerType")
+            .unwrap_or_default()
+            .to_lowercase()
+            .as_str()
+        {
+            "bass" => CouplerKind::Bass,
+            "melody" => CouplerKind::Melody,
+            _ => CouplerKind::Normal,
+        },
+        couples_through: CoupleThrough {
+            unison_intermanual: through("UnisonIntermanual"),
+            upward_intermanual: through("UpwardIntermanual"),
+            downward_intermanual: through("DownwardIntermanual"),
+            upward_intramanual: through("UpwardIntramanual"),
+            downward_intramanual: through("DownwardIntramanual"),
+        },
+        control: read_switch_logic(props),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn stop(id: &str) -> Stop {
+        Stop {
+            id_str: id.to_string(),
+            ..Default::default()
+        }
+    }
+
+    fn follows(function: SwitchFunction, ids: &[&str]) -> SwitchLogic {
+        SwitchLogic::Follows {
+            function,
+            switch_ids: ids.iter().map(|id| id.to_string()).collect(),
+        }
+    }
+
+    #[test]
+    fn loads_manuals_couplers_and_enclosures() {
+        let conf = inistr!(
+            r#"
+[Organ]
+HasPedals=Y
+[Manual000]
+Name=Pedal
+NumberOfAccessibleKeys=32
+FirstAccessibleKeyMIDINoteNumber=36
+NumberOfStops=2
+Stop001=001
+Stop002=99
+NumberOfCouplers=1
+Coupler001=001
+[Manual001]
+Name=Great
+NumberOfAccessibleKeys=61
+NumberOfStops=1
+Stop001=002
+NumberOfCouplers=1
+Coupler001=2
+[Coupler001]
+Name=Pedal to Great
+DestinationManual=1
+DestinationKeyshift=0
+Function=And
+SwitchCount=1
+Switch001=003
+[Coupler002]
+Name=Sub octave
+DestinationManual=1
+DestinationKeyshift=-12
+CouplerType=Bass
+CoupleToSubsequentUnisonIntermanualCouplers=Y
+[Stop001]
+Function=And
+SwitchCount=2
+Switch001=2
+Switch002=001
+[Stop002]
+DefaultToEngaged=Y
+[Switch001]
+Name=Blower
+DefaultToEngaged=Y
+[Switch002]
+Name=Principal
+[Switch003]
+Function=Not
+Switch001=001
+[Panel001Switch001]
+Name=Must not be loaded
+[Enclosure001]
+Name=Swell
+AmpMinimumLevel=60
+[WindchestGroup001]
+NumberOfEnclosures=1
+Enclosure001=001
+"#
+        );
+        let mut organ = Organ {
+            stops: vec![stop("001"), stop("002"), stop("099")],
+            windchest_groups: HashMap::from([("001".to_string(), WindchestGroup::default())]),
+            ..Default::default()
+        };
+        load_console(&conf, &mut organ);
+
+        let manuals: Vec<_> = organ
+            .manuals
+            .iter()
+            .map(|m| (m.name.as_str(), m.is_pedal, m.key_count))
+            .collect();
+        assert_eq!(manuals, [("Pedal", true, 32), ("Great", false, 61)]);
+
+        let coupler = &organ.couplers[0];
+        assert_eq!(coupler.manual_id, "000");
+        assert_eq!(coupler.destination_manual_id, "001");
+        assert_eq!(coupler.control, follows(SwitchFunction::And, &["003"]));
+        let coupler = &organ.couplers[1];
+        assert_eq!(coupler.key_shift, -12);
+        assert_eq!(coupler.kind, CouplerKind::Bass);
+        assert!(coupler.couples_through.unison_intermanual);
+        assert!(!coupler.couples_through.upward_intermanual);
+
+        let stop_manuals: Vec<_> = organ.stops.iter().map(|s| s.manual_id.as_deref()).collect();
+        assert_eq!(stop_manuals, [Some("000"), Some("001"), Some("000")]);
+        assert_eq!(
+            organ.stops[0].control,
+            follows(SwitchFunction::And, &["002", "001"])
+        );
+        assert_eq!(
+            organ.stops[1].control,
+            SwitchLogic::Input { default_on: true }
+        );
+
+        assert_eq!(organ.switches.len(), 3);
+        assert_eq!(
+            organ.switches["003"].control,
+            follows(SwitchFunction::Not, &["001"])
+        );
+        assert_eq!(organ.enclosures[0].min_level_percent, 60);
+        assert_eq!(organ.windchest_groups["001"].enclosure_ids, ["001"]);
+    }
 }

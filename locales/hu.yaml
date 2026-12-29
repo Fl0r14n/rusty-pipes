@@ -273,7 +273,7 @@ tui:
   status_rec_midi: " [FELV MIDI] "
   status_rec_wav: " [FELV WAV] "
   
-  status_bar_fmt: "%{rec}CPU: %{cpu}% | Gain: %{gain}% | Hangok: %{active}/%{poly} | [Q]Kilép [P]ánik +/-:Gain E/R:Okt [/]:Poly F1-12:Betölt Shift+F1-12:Ment [I]:MIDI Tanulás"
+  status_bar_fmt: "%{rec}CPU: %{cpu}% | Gain: %{gain}% | Hangok: %{active}/%{poly} | [Q]Kilép [P]ánik +/-:Gain E/R:Okt [/]:Poly F1-12:Betölt Shift+F1-12:Ment [I]:MIDI Tanulás [K]:Billentyűzetek"
   
   err_underrun: "⚠ AUDIO KIESÉS (UNDERRUN) ⚠"
   
@@ -317,6 +317,7 @@ web:
   stops_channel_hint: "Minden váltási művelet erre a csatornára vonatkozik."
   channel_fmt: "%{num}. csatorna"
   default_division_heading: "Regiszterek"
+  key_noise_heading: "Billentyűzajok"
   tremulants_hint: "Érintéssel kapcsolható. Hosszan nyomva tartással engedélyezés/letiltás triggert tanulhat."
   no_tremulants: "Ennek az orgonának nincsenek tremulánsai."
 
@@ -469,3 +470,9 @@ web:
   file_browser_up_title: "Ugrás a szülőkönyvtárba"
   file_browser_empty: "Nincs megfelelő fájl ebben a könyvtárban."
   file_browser_drives_label: "Meghajtók"
+
+keyboards:
+  title: "Billentyűzetek"
+  hint: "Válassza ki az orgona egyik billentyűzetét, majd nyomjon le egy billentyűt azon, amelyik megszólaltassa."
+  none: "Ez az orgona nem sorolja fel a billentyűzeteit."
+  not_assigned: "Nincs hozzárendelve"

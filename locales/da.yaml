@@ -273,7 +273,7 @@ tui:
   status_rec_midi: " [OPT MIDI] "
   status_rec_wav: " [OPT WAV] "
   
-  status_bar_fmt: "%{rec}CPU: %{cpu}% | Gain: %{gain}% | Stemmer: %{active}/%{poly} | [Q]Afslut [P]anik +/-:Gain E/R:Okt [/]:Poly F1-12:Hent Shift+F1-12:Gem [I]:MIDI Learn"
+  status_bar_fmt: "%{rec}CPU: %{cpu}% | Gain: %{gain}% | Stemmer: %{active}/%{poly} | [Q]Afslut [P]anik +/-:Gain E/R:Okt [/]:Poly F1-12:Hent Shift+F1-12:Gem [I]:MIDI Learn [K]:Klaviaturer"
   
   err_underrun: "⚠ LYDUDFALD (UNDERRUN) ⚠"
   
@@ -317,6 +317,7 @@ web:
   stops_channel_hint: "Alle skifteaktioner gælder denne kanal."
   channel_fmt: "Kanal %{num}"
   default_division_heading: "Registre"
+  key_noise_heading: "Tastelyde"
   tremulants_hint: "Tryk for at skifte. Lang tryk for at lære en aktiver/deaktiver-trigger."
   no_tremulants: "Dette orgel har ingen tremulanter."
 
@@ -469,3 +470,9 @@ web:
   file_browser_up_title: "Gå til overordnet mappe"
   file_browser_empty: "Ingen matchende filer i denne mappe."
   file_browser_drives_label: "Drev"
+
+keyboards:
+  title: "Klaviaturer"
+  hint: "Vælg et af orglets klaviaturer, og tryk derefter på en tangent på det, der skal spille det."
+  none: "Dette orgel angiver ikke sine klaviaturer."
+  not_assigned: "Ikke tildelt"

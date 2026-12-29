@@ -12,6 +12,7 @@ use crate::app::TuiMessage;
 use crate::app_state::{AppState, connect_to_midi};
 use crate::config::{MidiDeviceConfig, sync_midi_devices};
 use crate::midi;
+use crate::midi_keyboards::SharedKeyboardRouter;
 use crate::midi_recorder::MidiRecorder;
 
 /// How often we look for devices that were switched on or off. Has to be shorter
@@ -46,6 +47,7 @@ impl MidiDeviceWatcher {
     ) -> Result<Self> {
         let scanner = MidiInput::new("Rusty Pipes - Device Scan")?;
         let (stop_tx, stop_rx) = mpsc::channel();
+        let keyboard_router = Arc::clone(&app_state.lock().unwrap().keyboard_router);
         let mut connections = DeviceConnections {
             devices,
             connections: HashMap::new(),
@@ -53,6 +55,7 @@ impl MidiDeviceWatcher {
             tui_tx,
             app_state,
             midi_recorder,
+            keyboard_router,
         };
 
         let thread = thread::spawn(move || {
@@ -99,6 +102,7 @@ struct DeviceConnections {
     tui_tx: Sender<TuiMessage>,
     app_state: Arc<Mutex<AppState>>,
     midi_recorder: Arc<Mutex<Option<MidiRecorder>>>,
+    keyboard_router: SharedKeyboardRouter,
 }
 
 impl DeviceConnections {
@@ -147,6 +151,7 @@ impl DeviceConnections {
                     device,
                     Arc::clone(&self.midi_recorder),
                     Arc::clone(&held_notes),
+                    Arc::clone(&self.keyboard_router),
                 )
             });
 
@@ -218,7 +223,7 @@ impl DeviceConnections {
 
         // Keys held while the device went away never send their note off
         let now = Instant::now();
-        for (channel, note) in held_notes.lock().unwrap().drain() {
+        for ((_, note), channel) in held_notes.lock().unwrap().drain() {
             let _ = self.tui_tx.send(TuiMessage::MidiNoteOff(note, channel));
             let _ = self.tui_tx.send(TuiMessage::TuiNoteOff(note, channel, now));
         }

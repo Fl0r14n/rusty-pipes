@@ -25,14 +25,18 @@ pub struct Organ {
     pub ranks: HashMap<String, Rank>, // Keyed by rank ID (e.g., "013")
     pub windchest_groups: HashMap<String, WindchestGroup>, // Keyed by group ID (e.g. "001")
     pub tremulants: HashMap<String, Tremulant>, // Keyed by tremulant ID (e.g. "001")
-    pub base_path: PathBuf,           // The directory containing the .organ file
-    pub cache_path: PathBuf,          // The directory for cached converted samples
+    pub manuals: Vec<Manual>,         // Sorted by ID, the pedal comes first
+    pub couplers: Vec<Coupler>,
+    pub enclosures: Vec<Enclosure>,
+    pub switches: HashMap<String, Switch>, // Keyed by switch ID (e.g. "001")
+    pub base_path: PathBuf,                // The directory containing the .organ file
+    pub cache_path: PathBuf,               // The directory for cached converted samples
     pub sample_cache: Option<HashMap<PathBuf, Arc<Vec<f32>>>>, // Cache for loaded samples
     pub metadata_cache: Option<HashMap<PathBuf, Arc<SampleMetadata>>>, // Cache for loop points etc.
 }
 
 /// Represents a single stop (a button on the TUI).
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct Stop {
     pub name: String,
     pub id_str: String,        // e.g., "013"
@@ -40,6 +44,104 @@ pub struct Stop {
     /// Division/register prefix for grouping (e.g. "HW", "SW", "P").
     /// Empty when the organ format doesn't carry division metadata.
     pub division_id: String,
+    /// The keyboard this stop belongs to, if the organ definition says so.
+    pub manual_id: Option<String>,
+    /// How the console turns this stop on.
+    pub control: SwitchLogic,
+    /// True for the mechanical noise of the keys, which isn't a speaking stop.
+    pub is_key_noise: bool,
+}
+
+/// Represents a keyboard of the console, including the pedal.
+#[allow(dead_code)]
+#[derive(Debug, Clone, Default)]
+pub struct Manual {
+    pub name: String,
+    pub id_str: String, // e.g., "001"
+    pub is_pedal: bool,
+    pub first_midi_note: u8,
+    pub key_count: usize,
+}
+
+/// Represents a coupler, which plays the keys of one manual on another one.
+#[allow(dead_code)]
+#[derive(Debug, Clone, Default)]
+pub struct Coupler {
+    pub name: String,
+    pub id_str: String,
+    pub manual_id: String,             // The manual that is played
+    pub destination_manual_id: String, // The manual that sounds as well
+    pub key_shift: i32,                // In keys, e.g. 12 for a super octave coupler
+    pub unison_off: bool,              // Silences the manual's own stops instead of coupling
+    pub kind: CouplerKind,
+    pub couples_through: CoupleThrough,
+    pub control: SwitchLogic,
+}
+
+/// Which of the pressed keys a coupler passes on.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum CouplerKind {
+    #[default]
+    Normal,
+    Bass,   // Only the lowest key
+    Melody, // Only the highest key
+}
+
+/// Which couplers of the destination manual also act on the coupled keys.
+#[allow(dead_code)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct CoupleThrough {
+    pub unison_intermanual: bool,
+    pub upward_intermanual: bool,
+    pub downward_intermanual: bool,
+    pub upward_intramanual: bool,
+    pub downward_intramanual: bool,
+}
+
+/// Represents a swell pedal, which changes the volume of its windchest groups.
+#[allow(dead_code)]
+#[derive(Debug, Clone, Default)]
+pub struct Enclosure {
+    pub name: String,
+    pub id_str: String,
+    pub min_level_percent: u8, // Volume left when the pedal is fully closed
+}
+
+/// Represents a switch of the console, e.g. a drawstop knob.
+#[allow(dead_code)]
+#[derive(Debug, Clone, Default)]
+pub struct Switch {
+    pub name: String,
+    pub id_str: String,
+    pub control: SwitchLogic,
+}
+
+/// How a stop, coupler or switch gets its on/off state.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SwitchLogic {
+    /// Operated by the player.
+    Input { default_on: bool },
+    /// Follows other switches.
+    Follows {
+        function: SwitchFunction,
+        switch_ids: Vec<String>,
+    },
+}
+
+impl Default for SwitchLogic {
+    fn default() -> Self {
+        SwitchLogic::Input { default_on: false }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SwitchFunction {
+    And,
+    Or,
+    Not,
+    Nand,
+    Nor,
+    Xor,
 }
 
 /// Represents a rank (a set of pipes).
@@ -66,6 +168,7 @@ pub struct WindchestGroup {
     pub name: String,
     pub id_str: String,
     pub tremulant_ids: Vec<String>, // IDs of tremulants attached to this group
+    pub enclosure_ids: Vec<String>, // IDs of swell pedals acting on this group
 }
 
 /// Represents a Tremulant definitions.

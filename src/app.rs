@@ -12,6 +12,7 @@ pub enum WsMessage {
     StopsChanged,
     PresetsChanged,
     TremulantsChanged,
+    KeyboardsChanged,
     AudioChanged,
     /// Instructs the web client to reload all state. Pushed by the server
     /// to every newly-connected WebSocket and on every mode change.

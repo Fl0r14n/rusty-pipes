@@ -273,7 +273,7 @@ tui:
   status_rec_midi: " [錄製 MIDI] "
   status_rec_wav: " [錄製 WAV] "
   
-  status_bar_fmt: "%{rec}CPU: %{cpu}% | 增益: %{gain}% | 發音數: %{active}/%{poly} | [Q]退出 [P]急停 +/-:增益 E/R:八度 [/]:複音數 F1-12:讀取 Shift+F1-12:存檔 [I]:MIDI學習"
+  status_bar_fmt: "%{rec}CPU: %{cpu}% | 增益: %{gain}% | 發音數: %{active}/%{poly} | [Q]退出 [P]急停 +/-:增益 E/R:八度 [/]:複音數 F1-12:讀取 Shift+F1-12:存檔 [I]:MIDI學習 [K]:鍵盤"
   
   err_underrun: "⚠ 音訊緩衝不足 (UNDERRUN) ⚠"
   
@@ -317,6 +317,7 @@ web:
   stops_channel_hint: "所有切換操作都作用於此通道。"
   channel_fmt: "通道 %{num}"
   default_division_heading: "音栓"
+  key_noise_heading: "琴鍵噪音"
   tremulants_hint: "點擊切換。長按可學習啟用/停用觸發器。"
   no_tremulants: "此管風琴沒有顫音。"
 
@@ -469,3 +470,9 @@ web:
   file_browser_up_title: "前往上層目錄"
   file_browser_empty: "此目錄中沒有相符的檔案。"
   file_browser_drives_label: "磁碟機"
+
+keyboards:
+  title: "鍵盤"
+  hint: "選擇管風琴的一個鍵盤,然後在要彈奏它的鍵盤上按一個鍵。"
+  none: "此管風琴沒有列出其鍵盤。"
+  not_assigned: "未指派"

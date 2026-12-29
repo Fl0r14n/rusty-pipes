@@ -1,7 +1,7 @@
 use anyhow::Result;
 use midir::{MidiInput, MidiInputPort, MidiOutput, MidiOutputConnection};
 use midly::{MetaMessage, MidiMessage as MidlyMidiMessage, Smf, TrackEventKind};
-use std::collections::HashSet;
+use std::collections::HashMap;
 use std::fs;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -12,7 +12,8 @@ use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use crate::app::TuiMessage;
-use crate::config::{MidiDeviceConfig, MidiMappingMode};
+use crate::config::{MidiDeviceConfig, MidiMappingMode, stable_midi_name};
+use crate::midi_keyboards::SharedKeyboardRouter;
 use crate::midi_recorder::MidiRecorder;
 
 /// Returns a list of all available MIDI input device names.
@@ -35,8 +36,10 @@ pub fn midi_note_to_name(note: u8) -> String {
     format!("{}{}", note_name, octave)
 }
 
-/// The keys currently held on one MIDI device, as (mapped channel, note).
-pub type HeldNotes = Arc<Mutex<HashSet<(u8, u8)>>>;
+/// The keys currently held on one MIDI device, as (channel sent by the device, note),
+/// with the internal channel they play. A key has to be released on that channel, even
+/// if its keyboard was assigned to another one in the meantime.
+pub type HeldNotes = Arc<Mutex<HashMap<(u8, u8), u8>>>;
 
 /// Connects to a specific MIDI port with a specific configuration.
 /// `held_notes` always contains the keys that are down on this device.
@@ -48,9 +51,10 @@ pub fn connect_to_midi(
     config: MidiDeviceConfig,
     shared_recorder: Arc<Mutex<Option<MidiRecorder>>>,
     held_notes: HeldNotes,
+    keyboard_router: SharedKeyboardRouter,
 ) -> Result<midir::MidiInputConnection<()>> {
     let tx_clone = tui_tx.clone();
-    let name_clone = device_name.to_string();
+    let stable_name = stable_midi_name(device_name).to_string();
 
     midi_input
         .connect(
@@ -61,9 +65,10 @@ pub fn connect_to_midi(
                     message,
                     &tx_clone,
                     &config,
-                    &name_clone,
+                    &stable_name,
                     &shared_recorder,
                     &held_notes,
+                    &keyboard_router,
                 );
             },
             (),
@@ -76,9 +81,10 @@ fn process_live_midi_message(
     message: &[u8],
     tui_tx: &Sender<TuiMessage>,
     config: &MidiDeviceConfig,
-    _device_name: &str, // Useful if you want to log *which* device sent the message
+    device_name: &str,
     shared_recorder: &Arc<Mutex<Option<MidiRecorder>>>,
     held_notes: &HeldNotes,
+    keyboard_router: &SharedKeyboardRouter,
 ) {
     if message.len() < 3 {
         return;
@@ -99,7 +105,14 @@ fn process_live_midi_message(
     let msg_type = status & 0xF0;
 
     // --- APPLY MAPPING ---
-    let target_channel = match config.mapping_mode {
+    let assigned_channel = keyboard_router.lock().ok().and_then(|mut router| {
+        if msg_type == 0x90 && message[2] > 0 {
+            router.key_pressed(device_name, raw_channel);
+        }
+        router.get_channel(device_name, raw_channel)
+    });
+    // Keyboards that aren't assigned use the mapping of their device
+    let target_channel = assigned_channel.unwrap_or_else(|| match config.mapping_mode {
         MidiMappingMode::Simple => config.simple_target_channel,
         MidiMappingMode::Complex => {
             // Safety check for array bounds (0-15)
@@ -109,44 +122,72 @@ fn process_live_midi_message(
                 .cloned()
                 .unwrap_or(raw_channel)
         }
-    };
+    });
 
-    if let Ok(mut recorder_guard) = shared_recorder.lock() {
-        if let Some(recorder) = recorder_guard.as_mut() {
-            // Record using the MAPPED target_channel, not the raw_channel
-            recorder.record(target_channel, status, message[1], message[2]);
+    let channels = track_held_notes(
+        held_notes,
+        msg_type,
+        raw_channel,
+        target_channel,
+        message[1],
+        message[2],
+    );
+
+    for channel in channels {
+        if let Ok(mut recorder_guard) = shared_recorder.lock() {
+            if let Some(recorder) = recorder_guard.as_mut() {
+                // Record using the MAPPED channel, not the raw_channel
+                recorder.record(channel, status, message[1], message[2]);
+            }
         }
+
+        // Reconstruct the status byte with the new channel
+        let new_status = msg_type | (channel & 0x0F);
+
+        // Create new message buffer
+        let mut mapped_message = Vec::with_capacity(message.len());
+        mapped_message.push(new_status);
+        mapped_message.extend_from_slice(&message[1..]);
+
+        // Pass to the parser
+        parse_and_send(&mapped_message, tui_tx, channel);
     }
-
-    track_held_notes(held_notes, msg_type, target_channel, message[1], message[2]);
-
-    // Reconstruct the status byte with the new channel
-    let new_status = msg_type | (target_channel & 0x0F);
-
-    // Create new message buffer
-    let mut mapped_message = Vec::with_capacity(message.len());
-    mapped_message.push(new_status);
-    mapped_message.extend_from_slice(&message[1..]);
-
-    // Pass to the parser
-    parse_and_send(&mapped_message, tui_tx, target_channel);
 }
 
-fn track_held_notes(held_notes: &HeldNotes, msg_type: u8, channel: u8, data1: u8, data2: u8) {
+/// Updates the held keys and returns the internal channels the message is for.
+/// That's `target_channel`, except for keys pressed before their keyboard was
+/// assigned to it.
+fn track_held_notes(
+    held_notes: &HeldNotes,
+    msg_type: u8,
+    raw_channel: u8,
+    target_channel: u8,
+    data1: u8,
+    data2: u8,
+) -> Vec<u8> {
+    let mut channels = vec![target_channel];
     let Ok(mut held) = held_notes.lock() else {
-        return;
+        return channels;
     };
     match (msg_type, data1, data2) {
         (0x90, note, velocity) if velocity > 0 => {
-            held.insert((channel, note));
+            held.insert((raw_channel, note), target_channel);
         }
         (0x80 | 0x90, note, _) => {
-            held.remove(&(channel, note));
+            if let Some(channel) = held.remove(&(raw_channel, note)) {
+                channels = vec![channel];
+            }
         }
         // All Notes Off
-        (0xB0, 123, _) => held.retain(|(held_channel, _)| *held_channel != channel),
+        (0xB0, 123, _) => held.retain(|&(held_channel, _), channel| {
+            if held_channel == raw_channel && !channels.contains(channel) {
+                channels.push(*channel);
+            }
+            held_channel != raw_channel
+        }),
         _ => {}
     }
+    channels
 }
 
 /// Parses the (mapped) message and sends TUI/Audio events.
@@ -580,22 +621,34 @@ mod tests {
     fn tracks_the_keys_held_on_a_device() {
         let held = HeldNotes::default();
         let notes = |held: &HeldNotes| {
-            let mut notes: Vec<_> = held.lock().unwrap().iter().copied().collect();
+            let mut notes: Vec<_> = held.lock().unwrap().keys().copied().collect();
             notes.sort();
             notes
         };
-        track_held_notes(&held, 0x90, 0, 60, 100);
-        track_held_notes(&held, 0x90, 1, 60, 100);
-        track_held_notes(&held, 0x90, 1, 64, 100);
-        track_held_notes(&held, 0x90, 2, 67, 100);
-        track_held_notes(&held, 0x80, 0, 60, 0);
+        track_held_notes(&held, 0x90, 0, 0, 60, 100);
+        track_held_notes(&held, 0x90, 1, 1, 60, 100);
+        track_held_notes(&held, 0x90, 1, 1, 64, 100);
+        track_held_notes(&held, 0x90, 2, 2, 67, 100);
+        track_held_notes(&held, 0x80, 0, 0, 60, 0);
         // Velocity 0 is a note off, too
-        track_held_notes(&held, 0x90, 2, 67, 0);
+        track_held_notes(&held, 0x90, 2, 2, 67, 0);
         assert_eq!(notes(&held), [(1, 60), (1, 64)]);
         // Other controllers don't matter, All Notes Off does
-        track_held_notes(&held, 0xB0, 1, 11, 0);
+        track_held_notes(&held, 0xB0, 1, 1, 11, 0);
         assert_eq!(notes(&held).len(), 2);
-        track_held_notes(&held, 0xB0, 1, 123, 0);
+        track_held_notes(&held, 0xB0, 1, 1, 123, 0);
         assert!(notes(&held).is_empty());
+    }
+
+    #[test]
+    fn releases_keys_on_the_channel_they_were_pressed_on() {
+        let held = HeldNotes::default();
+        assert_eq!(track_held_notes(&held, 0x90, 0, 0, 60, 100), [0]);
+        assert_eq!(track_held_notes(&held, 0x90, 0, 0, 64, 100), [0]);
+        // Now the keyboard is assigned to channel 2
+        assert_eq!(track_held_notes(&held, 0x80, 0, 2, 60, 0), [0]);
+        assert_eq!(track_held_notes(&held, 0x90, 0, 2, 60, 100), [2]);
+        assert_eq!(track_held_notes(&held, 0xB0, 0, 2, 123, 0), [2, 0]);
+        assert!(held.lock().unwrap().is_empty());
     }
 }

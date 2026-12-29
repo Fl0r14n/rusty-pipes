@@ -273,7 +273,7 @@ tui:
   status_rec_midi: " [ЗАПИСЬ MIDI] "
   status_rec_wav: " [ЗАПИСЬ WAV] "
   
-  status_bar_fmt: "%{rec}ЦП: %{cpu}% | Gain: %{gain}% | Голоса: %{active}/%{poly} | [Q]Выход [P]аника +/-:Gain E/R:Окт [/]:Poly F1-12:Загр Shift+F1-12:Сохр [I]:MIDI Обуч"
+  status_bar_fmt: "%{rec}ЦП: %{cpu}% | Gain: %{gain}% | Голоса: %{active}/%{poly} | [Q]Выход [P]аника +/-:Gain E/R:Окт [/]:Poly F1-12:Загр Shift+F1-12:Сохр [I]:MIDI Обуч [K]:Клавиатуры"
   
   err_underrun: "⚠ СБОЙ АУДИО (UNDERRUN) ⚠"
   
@@ -317,6 +317,7 @@ web:
   stops_channel_hint: "Все действия переключения применяются к этому каналу."
   channel_fmt: "Канал %{num}"
   default_division_heading: "Регистры"
+  key_noise_heading: "Шум клавиш"
   tremulants_hint: "Коснитесь для переключения. Долгое нажатие — обучение триггера вкл/выкл."
   no_tremulants: "У этого органа нет тремулянтов."
 
@@ -469,3 +470,9 @@ web:
   file_browser_up_title: "Перейти в родительский каталог"
   file_browser_empty: "В этом каталоге нет подходящих файлов."
   file_browser_drives_label: "Диски"
+
+keyboards:
+  title: "Клавиатуры"
+  hint: "Выберите клавиатуру органа, затем нажмите клавишу на той, которая должна на ней играть."
+  none: "Этот орган не указывает свои клавиатуры."
+  not_assigned: "Не назначена"

@@ -273,7 +273,7 @@ tui:
   status_rec_midi: " [QON MIDI] "
   status_rec_wav: " [QON WAV] "
   
-  status_bar_fmt: "%{rec}CPU: %{cpu}% | HoS: %{gain}% | rogh: %{active}/%{poly} | [Q]mev [P]HUJ +/-:HoS E/R:Oct [/]:rogh F1-12:qaw Shift+F1-12:pol [I]:Ghoj"
+  status_bar_fmt: "%{rec}CPU: %{cpu}% | HoS: %{gain}% | rogh: %{active}/%{poly} | [Q]mev [P]HUJ +/-:HoS E/R:Oct [/]:rogh F1-12:qaw Shift+F1-12:pol [I]:Ghoj [K]:SeHlawmey"
   
   err_underrun: "⚠ QOYWI' QAGH ⚠"
   
@@ -317,6 +317,7 @@ web:
   stops_channel_hint: "Hap vam taghlaH Hoch."
   channel_fmt: "Hap %{num}"
   default_division_heading: "ghu'"
+  key_noise_heading: "leQ wab"
   tremulants_hint: "yIqIp lan; nI' yIqIp lan vum/qul loQ yIghoj."
   no_tremulants: "'o'rghan vam tremulants ghajbe'."
 
@@ -469,3 +470,9 @@ web:
   file_browser_up_title: "vay' Dunmey"
   file_browser_empty: "Hap pImlu'be' Dunmey vamDaq."
   file_browser_drives_label: "DIvI'mey"
+
+keyboards:
+  title: "SeHlawmey"
+  hint: "'o'rghan SeHlaw yIwIv, ghIq SeHlaw DalI'bogh yI'uy."
+  none: "SeHlawmeyDaj 'agh'be' 'o'rghanvam."
+  not_assigned: "ngaQHa'"

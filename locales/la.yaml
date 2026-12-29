@@ -273,7 +273,7 @@ tui:
   status_rec_midi: " [REC MIDI] "
   status_rec_wav: " [REC WAV] "
   
-  status_bar_fmt: "%{rec}CPU: %{cpu}% | Lucrum: %{gain}% | Voces: %{active}/%{poly} | [Q]Exire [P]avor +/-:Lucr E/R:Oct [/]:Poly F1-12:Revoc Shift+F1-12:Serv [I]:MIDI Discere"
+  status_bar_fmt: "%{rec}CPU: %{cpu}% | Lucrum: %{gain}% | Voces: %{active}/%{poly} | [Q]Exire [P]avor +/-:Lucr E/R:Oct [/]:Poly F1-12:Revoc Shift+F1-12:Serv [I]:MIDI Discere [K]:Claviaturae"
   
   err_underrun: "⚠ DEFECTUS AUDITIONIS (UNDERRUN) ⚠"
   
@@ -317,6 +317,7 @@ web:
   stops_channel_hint: "Omnes actiones permutationis huic canali applicantur."
   channel_fmt: "Canalis %{num}"
   default_division_heading: "Registra"
+  key_noise_heading: "Strepitus clavium"
   tremulants_hint: "Tange ad permutandum. Diutius preme ad discendum exsuscitatorium activationis/deactivationis."
   no_tremulants: "Hoc organum tremulantes non habet."
 
@@ -469,3 +470,9 @@ web:
   file_browser_up_title: "Ire ad directorium parens"
   file_browser_empty: "Nulli fasciculi congruentes in hoc directorio."
   file_browser_drives_label: "Discos"
+
+keyboards:
+  title: "Claviaturae"
+  hint: "Elige claviaturam organi, deinde preme clavem in ea quae eam canat."
+  none: "Hoc organum claviaturas suas non enumerat."
+  not_assigned: "Non assignata"

@@ -273,7 +273,7 @@ tui:
   status_rec_midi: " [REG MIDI] "
   status_rec_wav: " [REG WAV] "
   
-  status_bar_fmt: "%{rec}CPU: %{cpu}% | Gain: %{gain}% | Voci: %{active}/%{poly} | [Q]Esci [P]anico +/-:Gain E/R:Ott [/]:Poli F1-12:Carica Shift+F1-12:Salva [I]:MIDI Learn"
+  status_bar_fmt: "%{rec}CPU: %{cpu}% | Gain: %{gain}% | Voci: %{active}/%{poly} | [Q]Esci [P]anico +/-:Gain E/R:Ott [/]:Poli F1-12:Carica Shift+F1-12:Salva [I]:MIDI Learn [K]:Tastiere"
   
   err_underrun: "⚠ UNDERRUN AUDIO (Interruzione) ⚠"
   
@@ -317,6 +317,7 @@ web:
   stops_channel_hint: "Tutte le azioni si applicano a questo canale."
   channel_fmt: "Canale %{num}"
   default_division_heading: "Registri"
+  key_noise_heading: "Rumore dei tasti"
   tremulants_hint: "Tocca per attivare/disattivare. Pressione lunga per apprendere un trigger di attivazione/disattivazione."
   no_tremulants: "Questo organo non ha tremoli."
 
@@ -469,3 +470,9 @@ web:
   file_browser_up_title: "Vai alla directory superiore"
   file_browser_empty: "Nessun file compatibile in questa directory."
   file_browser_drives_label: "Unità"
+
+keyboards:
+  title: "Tastiere"
+  hint: "Scegli una tastiera dell'organo, poi premi un tasto su quella che deve suonarla."
+  none: "Questo organo non elenca le sue tastiere."
+  not_assigned: "Non assegnata"

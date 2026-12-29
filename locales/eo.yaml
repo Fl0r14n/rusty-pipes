@@ -273,7 +273,7 @@ tui:
   status_rec_midi: " [REG MIDI] "
   status_rec_wav: " [REG WAV] "
   
-  status_bar_fmt: "%{rec}CPU: %{cpu}% | Gajno: %{gain}% | Voĉoj: %{active}/%{poly} | [Q]Forlasi [P]aniko +/-:Gajno E/R:Okt [/]:Pol F1-12:Revoki Shift+F1-12:Konservi [I]:Lerni"
+  status_bar_fmt: "%{rec}CPU: %{cpu}% | Gajno: %{gain}% | Voĉoj: %{active}/%{poly} | [Q]Forlasi [P]aniko +/-:Gajno E/R:Okt [/]:Pol F1-12:Revoki Shift+F1-12:Konservi [I]:Lerni [K]:Klavaroj"
   
   err_underrun: "⚠ AŬDA SUBFLUO (UNDERRUN) ⚠"
   
@@ -317,6 +317,7 @@ web:
   stops_channel_hint: "Ĉiuj baskulagoj efikas al ĉi tiu kanalo."
   channel_fmt: "Kanalo %{num}"
   default_division_heading: "Registroj"
+  key_noise_heading: "Bruoj de klavoj"
   tremulants_hint: "Tuŝu por baskuli. Longa premo por lerni ŝalt/malŝalt-ekagilon."
   no_tremulants: "Ĉi tiu orgeno ne havas tremolulojn."
 
@@ -469,3 +470,9 @@ web:
   file_browser_up_title: "Iri al la patra dosierujo"
   file_browser_empty: "Neniuj kongruaj dosieroj en ĉi tiu dosierujo."
   file_browser_drives_label: "Diskoj"
+
+keyboards:
+  title: "Klavaroj"
+  hint: "Elektu klavaron de la orgeno, poste premu klavon sur tiu, kiu ludu ĝin."
+  none: "Ĉi tiu orgeno ne listigas siajn klavarojn."
+  not_assigned: "Ne asignita"

@@ -108,6 +108,7 @@ mod tests {
                     id_str: String::new(),
                     rank_ids: Vec::new(),
                     division_id: String::new(),
+                    ..Default::default()
                 })
                 .collect(),
             ..Default::default()
