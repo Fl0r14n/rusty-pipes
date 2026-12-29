@@ -3,7 +3,7 @@ import { ArrowUpIcon, FileIcon, FolderIcon } from 'lucide-react'
 import { useState } from 'react'
 import { Button } from '../atoms/button'
 import { Dialog, DialogClose, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '../atoms/dialog'
-import { api } from '../lib/api'
+import { api, type Folder } from '../lib/api'
 import { formatFileSize } from '../lib/format'
 import { t } from '../lib/i18n'
 
@@ -17,12 +17,15 @@ interface FileBrowserProps {
 
 export const FileBrowser = ({ title, extensions, onPick, onClose }: FileBrowserProps) => {
   const [path, setPath] = useState<string | null>(null)
-  const { data: folder, error } = useQuery({
+  const [folder, setFolder] = useState<Folder>()
+  const { data, error, refetch } = useQuery({
     queryKey: ['browse', path, extensions],
     queryFn: () => api.browse(path, extensions),
-    staleTime: 0,
-    placeholderData: previous => previous
+    staleTime: 0
   })
+  // Stays on the last folder while the next one loads or if it can't be read
+  if (data && data !== folder) setFolder(data)
+  const open = (next: string | null) => (next === path ? void refetch() : setPath(next))
   const upLabel = t('file_browser_up_title')
 
   return (
@@ -38,7 +41,7 @@ export const FileBrowser = ({ title, extensions, onPick, onClose }: FileBrowserP
             title={upLabel}
             aria-label={upLabel}
             disabled={!folder?.parent_path}
-            onClick={() => setPath(folder?.parent_path ?? null)}>
+            onClick={() => open(folder?.parent_path ?? null)}>
             <ArrowUpIcon />
           </Button>
           <span className="min-w-0 truncate font-mono text-sm text-muted-foreground">
@@ -61,7 +64,7 @@ export const FileBrowser = ({ title, extensions, onPick, onClose }: FileBrowserP
                   className="flex w-full min-w-0 items-center gap-2.5 px-3 py-2 text-left outline-none hover:bg-accent focus-visible:bg-accent"
                   onClick={() => {
                     if (entry.is_dir) {
-                      setPath(entry.path)
+                      open(entry.path)
                     } else {
                       onClose()
                       onPick(entry.path)

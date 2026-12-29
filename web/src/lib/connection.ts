@@ -73,6 +73,7 @@ const refetchAll = async () => {
     })
   } catch (error) {
     console.warn(error)
+    if (state.status === 'connected') setTimeout(() => void refetchAll(), MIN_DELAY_MS)
   }
 }
 
@@ -116,7 +117,7 @@ const handleMessage = (message: ServerMessage) => {
       void refetchAll()
       break
     case 'StopsChanged':
-      setActiveChannels(message.active_channels)
+      void setActiveChannels(message.active_channels)
       break
     case 'PresetsChanged':
       void refresh('presets')
@@ -165,6 +166,8 @@ export const connect = () => {
     clearTimeout(timeout)
     if (socket !== current) return
     update({ status: 'reconnecting' })
+    // A proxy may let only the REST requests through
+    void refetchAll()
     retryTimer = setTimeout(connect, retryDelay)
     retryDelay = Math.min(retryDelay * 2, MAX_DELAY_MS)
   }

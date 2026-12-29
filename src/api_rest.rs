@@ -515,14 +515,14 @@ async fn get_stops(data: web::Data<ApiData>) -> impl Responder {
 }
 
 /// Turns a stop on for the keyboard it belongs to, or off on all channels.
+/// If its keyboard isn't known, the first channel plays it.
 #[utoipa::path(
     post, path = "/stops/{stop_id}", tag = "Stops",
     request_body = ChannelUpdateRequest,
     params(("stop_id" = usize, Path, description = "Index of the stop")),
     responses(
         (status = 200),
-        (status = 404),
-        (status = 409, description = "The organ definition doesn't name a keyboard for this stop")
+        (status = 404)
     )
 )]
 async fn update_stop(
@@ -539,12 +539,11 @@ async fn update_stop(
     let name = stop.name.clone();
 
     match state.set_stop_active(stop_index, body.active, &play.audio_tx) {
-        Ok(true) => {
+        Ok(()) => {
             let action = if body.active { "Enabled" } else { "Disabled" };
             state.add_midi_log(format!("API: {} Stop '{}'", action, name));
             HttpResponse::Ok().json(serde_json::json!({ "status": "success" }))
         }
-        Ok(false) => HttpResponse::Conflict().body("The keyboard of this stop isn't known"),
         Err(e) => HttpResponse::InternalServerError().body(e.to_string()),
     }
 }
