@@ -2,11 +2,12 @@ import { useSyncExternalStore } from 'react'
 import { attempt, notify } from './actions'
 import { api, type LearnTarget, type Mode } from './api'
 import { setTranslations, t } from './i18n'
-import { queryClient, setActiveChannels } from './queries'
+import { queryClient, setActiveChannels, setActiveCouplers } from './queries'
 
 type ServerMessage =
   | { type: 'Refetch' }
   | { type: 'StopsChanged'; active_channels: Record<string, number[]> }
+  | { type: 'CouplersChanged'; active: string[] }
   | { type: 'PresetsChanged' }
   | { type: 'TremulantsChanged' }
   | { type: 'KeyboardsChanged' }
@@ -118,6 +119,9 @@ const handleMessage = (message: ServerMessage) => {
       break
     case 'StopsChanged':
       void setActiveChannels(message.active_channels)
+      break
+    case 'CouplersChanged':
+      void setActiveCouplers(message.active)
       break
     case 'PresetsChanged':
       void refresh('presets')

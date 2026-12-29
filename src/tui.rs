@@ -47,6 +47,7 @@ enum AppMode {
 enum MainViewMode {
     #[default]
     Stops,
+    Couplers,
     Tremulants,
     Presets,
 }
@@ -54,7 +55,8 @@ enum MainViewMode {
 impl MainViewMode {
     fn next(&self) -> Self {
         match self {
-            MainViewMode::Stops => MainViewMode::Tremulants,
+            MainViewMode::Stops => MainViewMode::Couplers,
+            MainViewMode::Couplers => MainViewMode::Tremulants,
             MainViewMode::Tremulants => MainViewMode::Presets,
             MainViewMode::Presets => MainViewMode::Stops,
         }
@@ -71,6 +73,7 @@ struct TuiState {
 
     // List States for each view
     stop_list_state: ListState, // Renamed from list_state
+    coupler_list_state: ListState,
     tremulant_list_state: ListState,
     preset_list_state: ListState,
 
@@ -92,6 +95,11 @@ impl TuiState {
         }
         let items_per_column = (stops_count + NUM_COLUMNS - 1) / NUM_COLUMNS;
 
+        let mut coupler_list_state = ListState::default();
+        if !app_state_locked.organ.list_couplers().is_empty() {
+            coupler_list_state.select(Some(0));
+        }
+
         // Tremulant list state
         let mut tremulant_list_state = ListState::default();
         if !app_state_locked.organ.tremulants.is_empty() {
@@ -109,6 +117,7 @@ impl TuiState {
             main_view_mode: MainViewMode::Stops,
             app_state,
             stop_list_state,
+            coupler_list_state,
             tremulant_list_state,
             preset_list_state,
             items_per_column,
@@ -132,6 +141,14 @@ impl TuiState {
                     None => 0,
                 };
                 self.stop_list_state.select(Some(i));
+            }
+            MainViewMode::Couplers => {
+                let count = self.app_state.lock().unwrap().organ.list_couplers().len();
+                if count > 0 {
+                    let i = self.coupler_list_state.selected();
+                    let next = i.map_or(0, |i| (i + 1) % count);
+                    self.coupler_list_state.select(Some(next));
+                }
             }
             MainViewMode::Tremulants => {
                 let count = self.app_state.lock().unwrap().organ.tremulants.len();
@@ -172,6 +189,14 @@ impl TuiState {
                     None => 0,
                 };
                 self.stop_list_state.select(Some(i));
+            }
+            MainViewMode::Couplers => {
+                let count = self.app_state.lock().unwrap().organ.list_couplers().len();
+                if count > 0 {
+                    let i = self.coupler_list_state.selected();
+                    let previous = i.map_or(0, |i| (i + count - 1) % count);
+                    self.coupler_list_state.select(Some(previous));
+                }
             }
             MainViewMode::Tremulants => {
                 let count = self.app_state.lock().unwrap().organ.tremulants.len();
@@ -236,6 +261,18 @@ impl TuiState {
             let mut app_state = self.app_state.lock().unwrap();
             let active = !app_state.is_stop_on(selected_index);
             app_state.set_stop_active(selected_index, active, audio_tx)?;
+        }
+        Ok(())
+    }
+
+    fn toggle_coupler(&mut self, audio_tx: &Sender<AppMessage>) -> Result<()> {
+        let mut app_state = self.app_state.lock().unwrap();
+        let selected = self.coupler_list_state.selected();
+        let couplers = app_state.organ.list_couplers();
+        if let Some((_, coupler)) = selected.and_then(|i| couplers.get(i)) {
+            let id = coupler.id_str.clone();
+            let active = !app_state.active_couplers.contains(&id);
+            app_state.set_coupler_active(&id, active, audio_tx)?;
         }
         Ok(())
     }
@@ -436,6 +473,7 @@ pub fn run_tui_loop(
                                                         tui_state.mode = AppMode::MidiLearn;
                                                     }
                                                 }
+                                                MainViewMode::Couplers => {}
                                                 MainViewMode::Tremulants => {
                                                     // Need to get Tremulant ID by index
                                                     if let Some(idx) =
@@ -482,6 +520,9 @@ pub fn run_tui_loop(
                                             match tui_state.main_view_mode {
                                                 MainViewMode::Stops => {
                                                     tui_state.toggle_stop(&audio_tx)?;
+                                                }
+                                                MainViewMode::Couplers => {
+                                                    tui_state.toggle_coupler(&audio_tx)?;
                                                 }
                                                 MainViewMode::Tremulants => {
                                                     if let Some(idx) =
@@ -561,7 +602,9 @@ pub fn run_tui_loop(
                                                 KeyCode::Right => tui_state.next_col(),
                                                 KeyCode::Left => tui_state.prev_col(),
                                                 KeyCode::Char('p') => {
-                                                    audio_tx.send(AppMessage::AllNotesOff)?;
+                                                    let mut state =
+                                                        tui_state.app_state.lock().unwrap();
+                                                    state.stop_all_notes(&audio_tx)?;
                                                 }
                                                 KeyCode::Char('m')
                                                     if key
@@ -781,11 +824,13 @@ fn draw_main_app_ui(frame: &mut Frame, app_state: &mut AppState, tui_state: &mut
         .split(frame.area());
 
     // --- Tabs ---
-    let titles = vec!["Stops", "Tremulants", "Presets"];
+    let couplers_title = t!("gui.couplers_heading");
+    let titles = vec!["Stops", couplers_title.as_ref(), "Tremulants", "Presets"];
     let selected_tab = match tui_state.main_view_mode {
         MainViewMode::Stops => 0,
-        MainViewMode::Tremulants => 1,
-        MainViewMode::Presets => 2,
+        MainViewMode::Couplers => 1,
+        MainViewMode::Tremulants => 2,
+        MainViewMode::Presets => 3,
     };
 
     let tabs = ratatui::widgets::Tabs::new(titles)
@@ -811,6 +856,12 @@ fn draw_main_app_ui(frame: &mut Frame, app_state: &mut AppState, tui_state: &mut
             content_area,
             app_state,
             &mut tui_state.stop_list_state,
+        ),
+        MainViewMode::Couplers => draw_couplers_view(
+            frame,
+            content_area,
+            app_state,
+            &mut tui_state.coupler_list_state,
         ),
         MainViewMode::Tremulants => draw_tremulants_view(
             frame,
@@ -1054,6 +1105,41 @@ fn draw_stops_view(
             *rect,
         );
     }
+}
+
+fn draw_couplers_view(
+    frame: &mut Frame,
+    area: Rect,
+    app_state: &AppState,
+    list_state: &mut ListState,
+) {
+    let organ = &app_state.organ;
+    let couplers = organ.list_couplers();
+    if couplers.is_empty() {
+        let msg = Paragraph::new(t!("gui.no_couplers")).alignment(Alignment::Center);
+        frame.render_widget(msg, area);
+        return;
+    }
+
+    let items = couplers.into_iter().map(|(_, coupler)| {
+        let active = app_state.active_couplers.contains(&coupler.id_str);
+        let status = if active { "[ON] " } else { "[   ] " };
+        let keyboard = organ.keyboard_name(&coupler.manual_id);
+        let content = format!("{status}{keyboard} {}", organ.coupler_label(coupler));
+        let style = if active {
+            Style::default().fg(Color::Green)
+        } else {
+            Style::default()
+        };
+        ListItem::new(content).style(style)
+    });
+
+    let title = t!("gui.couplers_heading");
+    let list = List::new(items)
+        .block(Block::default().borders(Borders::ALL).title(title))
+        .highlight_style(Style::default().fg(Color::Black).bg(Color::Cyan));
+
+    frame.render_stateful_widget(list, area, list_state);
 }
 
 fn draw_tremulants_view(

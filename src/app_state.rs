@@ -6,7 +6,8 @@ use crate::{
     midi_control::{ControlAction, MidiControlMap},
     midi_keyboards::{KeyboardInput, SharedKeyboardRouter},
     midi_recorder::MidiRecorder,
-    organ::Organ,
+    organ::{Coupler, Organ, SwitchLogic},
+    organ_couplers::{SoundingPipes, find_wanted_pipes},
     organ_state::{OrganState, SavedStop, start_organ_state_writer},
 };
 
@@ -104,6 +105,9 @@ pub struct AppState {
     pub octave_offset: i8, // Octave offset for computer keyboard input
     pub reverb_mix: f32,
     pub selected_reverb_index: Option<usize>,
+    /// IDs of the couplers that are on
+    pub active_couplers: BTreeSet<String>,
+    sounding_pipes: SoundingPipes,
     /// Set of currently active tremulant IDs
     pub active_tremulants: BTreeSet<String>,
     pub is_recording_midi: bool,
@@ -240,6 +244,8 @@ impl AppState {
             octave_offset: 0,
             reverb_mix: 0.0,
             selected_reverb_index: None,
+            active_couplers: BTreeSet::new(),
+            sounding_pipes: SoundingPipes::default(),
             active_tremulants: BTreeSet::new(),
             is_recording_midi: false,
             is_recording_audio: false,
@@ -266,7 +272,7 @@ impl AppState {
         })
     }
 
-    /// Switches the stops and tremulants on that were on when this organ was last used.
+    /// Switches the stops, couplers and tremulants on that were on when this organ was last used.
     pub fn restore_organ_state(&mut self, audio_tx: &Sender<AppMessage>) -> Result<()> {
         let saved = OrganState::load(&OrganState::get_file_path(&self.organ_id));
         for stop in &saved.stops {
@@ -278,6 +284,9 @@ impl AppState {
                 self.set_stop_channel_state(index, channel, true, audio_tx)?;
             }
         }
+        for id in &saved.couplers {
+            self.set_coupler_active(id, true, audio_tx)?;
+        }
         for id in saved.tremulants {
             if self.organ.tremulants.contains_key(&id) {
                 self.set_tremulant_active(id, true, audio_tx);
@@ -286,7 +295,7 @@ impl AppState {
         Ok(())
     }
 
-    /// Has to be called after every change of the stops or tremulants.
+    /// Has to be called after every change of the stops, couplers or tremulants.
     fn save_organ_state(&self) {
         let mut stops: Vec<SavedStop> = self
             .stop_channels
@@ -304,6 +313,7 @@ impl AppState {
         let _ = self.organ_state_tx.send(OrganState {
             stop_count: self.organ.stops.len(),
             stops,
+            couplers: self.active_couplers.clone(),
             tremulants: self.active_tremulants.clone(),
         });
     }
@@ -554,19 +564,7 @@ impl AppState {
                 }
 
                 // Track the active note (for visuals/logic)
-                self.channel_active_notes
-                    .entry(channel)
-                    .or_default()
-                    .insert(note, vel);
-                // Find all stops mapped to this channel and send AppMessage
-                for (stop_index, active_channels) in &self.stop_channels {
-                    if active_channels.contains(&channel) {
-                        if let Some(stop) = self.organ.stops.get(*stop_index) {
-                            let stop_name = stop.name.clone();
-                            audio_tx.send(AppMessage::NoteOn(note, vel, stop_name))?;
-                        }
-                    }
-                }
+                self.hold_key(channel, note, vel, audio_tx)?;
             }
             TuiMessage::MidiNoteOff(note, channel) => {
                 // Create Spec
@@ -600,18 +598,7 @@ impl AppState {
                 }
 
                 // Stop tracking the active note
-                if let Some(notes) = self.channel_active_notes.get_mut(&channel) {
-                    notes.remove(&note);
-                }
-                // Find all stops mapped to this channel and send AppMessage
-                for (stop_index, active_channels) in &self.stop_channels {
-                    if active_channels.contains(&channel) {
-                        if let Some(stop) = self.organ.stops.get(*stop_index) {
-                            let stop_name = stop.name.clone();
-                            audio_tx.send(AppMessage::NoteOff(note, stop_name))?;
-                        }
-                    }
-                }
+                self.release_key(channel, note, audio_tx)?;
             }
             TuiMessage::MidiSysEx(data) => {
                 // Create Spec
@@ -643,20 +630,8 @@ impl AppState {
             }
             TuiMessage::MidiChannelNotesOff(channel) => {
                 // Handle channel-specific all notes off
-                if let Some(notes_to_stop) = self.channel_active_notes.remove(&channel) {
-                    // Find all stops mapped to this channel
-                    for (stop_index, active_channels) in &self.stop_channels {
-                        if active_channels.contains(&channel) {
-                            if let Some(stop) = self.organ.stops.get(*stop_index) {
-                                let stop_name = stop.name.clone();
-                                // Send NoteOff for each note that was active on this channel
-                                for (&note, _) in &notes_to_stop {
-                                    audio_tx.send(AppMessage::NoteOff(note, stop_name.clone()))?;
-                                }
-                            }
-                        }
-                    }
-                }
+                self.channel_active_notes.remove(&channel);
+                self.update_sound(audio_tx)?;
             }
 
             // --- Other TUI messages ---
@@ -755,25 +730,90 @@ impl AppState {
         }
     }
 
-    /// Sends NoteOn for every note currently held on `channel`, routed through the given stop.
-    /// Used when a stop-channel mapping becomes active while notes are being held,
-    /// so those notes start sounding through the newly activated stop.
-    fn dispatch_held_notes_on(
-        &self,
-        stop_index: usize,
+    fn hold_key(
+        &mut self,
         channel: u8,
+        note: u8,
+        velocity: u8,
         audio_tx: &Sender<AppMessage>,
     ) -> Result<()> {
-        if let (Some(active_notes), Some(stop)) = (
-            self.channel_active_notes.get(&channel),
-            self.organ.stops.get(stop_index),
-        ) {
-            let stop_name = stop.name.clone();
-            for (&note, &vel) in active_notes {
-                audio_tx.send(AppMessage::NoteOn(note, vel, stop_name.clone()))?;
-            }
+        // A key that is already held has lost its release and starts again
+        self.release_key(channel, note, audio_tx)?;
+        self.channel_active_notes
+            .entry(channel)
+            .or_default()
+            .insert(note, velocity);
+        self.update_sound(audio_tx)
+    }
+
+    fn release_key(&mut self, channel: u8, note: u8, audio_tx: &Sender<AppMessage>) -> Result<()> {
+        let held = self.channel_active_notes.get_mut(&channel);
+        if held.is_some_and(|notes| notes.remove(&note).is_some()) {
+            self.update_sound(audio_tx)?;
         }
         Ok(())
+    }
+
+    /// Starts and ends pipes until exactly those sound that the held keys play.
+    /// Has to be called after every change of the keys, stops or couplers.
+    fn update_sound(&mut self, audio_tx: &Sender<AppMessage>) -> Result<()> {
+        let wanted = find_wanted_pipes(
+            &self.organ,
+            &self.stop_channels,
+            &self.active_couplers,
+            &self.channel_active_notes,
+        );
+        let (ending, starting) = self.sounding_pipes.change_to(&wanted);
+        let name_of = |stop_index: usize| self.organ.stops[stop_index].name.clone();
+        for (stop_index, note) in ending {
+            audio_tx.send(AppMessage::NoteOff(note, name_of(stop_index)))?;
+        }
+        for ((stop_index, note), velocity) in starting {
+            audio_tx.send(AppMessage::NoteOn(note, velocity, name_of(stop_index)))?;
+        }
+        Ok(())
+    }
+
+    /// Silences the organ. Keys that are still held have to be pressed again.
+    pub fn stop_all_notes(&mut self, audio_tx: &Sender<AppMessage>) -> Result<()> {
+        self.channel_active_notes.clear();
+        self.sounding_pipes.clear();
+        audio_tx.send(AppMessage::AllNotesOff)?;
+        Ok(())
+    }
+
+    /// Switches a coupler, together with those that the organ puts on the same knob.
+    /// Returns false if there is no such coupler.
+    pub fn set_coupler_active(
+        &mut self,
+        coupler_id: &str,
+        active: bool,
+        audio_tx: &Sender<AppMessage>,
+    ) -> Result<bool> {
+        let couplers = &self.organ.couplers;
+        let Some(coupler) = couplers.iter().find(|c| c.id_str == coupler_id) else {
+            return Ok(false);
+        };
+        let is_same_knob = |other: &Coupler| {
+            matches!(coupler.control, SwitchLogic::Follows { .. })
+                && other.control == coupler.control
+        };
+        for other in couplers {
+            if other.id_str != coupler.id_str && !is_same_knob(other) {
+                continue;
+            }
+            if active {
+                self.active_couplers.insert(other.id_str.clone());
+            } else {
+                self.active_couplers.remove(&other.id_str);
+            }
+        }
+        self.update_sound(audio_tx)?;
+        self.ws_broadcast(WsMessage::CouplersChanged {
+            active: self.active_couplers.clone(),
+        });
+        self.save_organ_state();
+        Ok(true)
     }
 
     pub fn set_stop_channel_state(
@@ -783,30 +823,13 @@ impl AppState {
         active: bool,
         audio_tx: &Sender<AppMessage>,
     ) -> Result<()> {
-        let was_active = self
-            .stop_channels
-            .get(&stop_index)
-            .map_or(false, |s| s.contains(&channel));
-
-        if active && !was_active {
-            self.stop_channels
-                .entry(stop_index)
-                .or_default()
-                .insert(channel);
-            self.dispatch_held_notes_on(stop_index, channel, audio_tx)?;
-        } else if !active && was_active {
-            if let Some(stop_set) = self.stop_channels.get_mut(&stop_index) {
-                stop_set.remove(&channel);
-            }
-            if let Some(notes_to_stop) = self.channel_active_notes.get(&channel) {
-                if let Some(stop) = self.organ.stops.get(stop_index) {
-                    let stop_name = stop.name.clone();
-                    for (&note, _) in notes_to_stop {
-                        audio_tx.send(AppMessage::NoteOff(note, stop_name.clone()))?;
-                    }
-                }
-            }
+        let channels = self.stop_channels.entry(stop_index).or_default();
+        if active {
+            channels.insert(channel);
+        } else {
+            channels.remove(&channel);
         }
+        self.update_sound(audio_tx)?;
 
         // Update LCD info
         if let Some(stop) = self.organ.stops.get(stop_index) {
@@ -839,25 +862,11 @@ impl AppState {
             self.currently_playing_notes
                 .insert(note, played_note.clone());
             self.active_midi_notes.insert((channel, note), played_note);
-            self.channel_active_notes
-                .entry(channel)
-                .or_default()
-                .insert(note, velocity);
 
             // Update Log
             self.add_midi_log(format!("Key On: {} (Ch 1, Vel {})", note_name, velocity));
 
-            // Dispatch Audio for mapped stops
-            // We iterate all loaded stops to see which ones are listening to Channel 0
-            for (stop_idx, stop) in self.organ.stops.iter().enumerate() {
-                if let Some(channels) = self.stop_channels.get(&stop_idx) {
-                    if channels.contains(&channel) {
-                        // This stop is mapped to Ch 1, play it!
-                        let _ =
-                            audio_tx.send(AppMessage::NoteOn(note, velocity, stop.name.clone()));
-                    }
-                }
-            }
+            let _ = self.hold_key(channel, note, velocity, audio_tx);
         } else {
             // --- NOTE OFF ---
 
@@ -870,21 +879,11 @@ impl AppState {
             }
 
             self.active_midi_notes.remove(&(channel, note));
-            if let Some(notes) = self.channel_active_notes.get_mut(&channel) {
-                notes.remove(&note);
-            }
 
             // Update Log
             self.add_midi_log(format!("Key Off: {} (Ch 1)", note_name));
 
-            // Dispatch Audio
-            for (stop_idx, stop) in self.organ.stops.iter().enumerate() {
-                if let Some(channels) = self.stop_channels.get(&stop_idx) {
-                    if channels.contains(&channel) {
-                        let _ = audio_tx.send(AppMessage::NoteOff(note, stop.name.clone()));
-                    }
-                }
-            }
+            let _ = self.release_key(channel, note, audio_tx);
         }
     }
 
@@ -895,42 +894,9 @@ impl AppState {
         channel: u8,
         audio_tx: &Sender<AppMessage>,
     ) -> Result<()> {
-        let is_active = {
-            let stop_set = self.stop_channels.entry(stop_index).or_default();
-
-            if stop_set.contains(&channel) {
-                stop_set.remove(&channel);
-
-                // --- Send NoteOff for all active notes on this channel for this stop ---
-                if let Some(notes_to_stop) = self.channel_active_notes.get(&channel) {
-                    if let Some(stop) = self.organ.stops.get(stop_index) {
-                        let stop_name = stop.name.clone();
-                        for (&note, _) in notes_to_stop {
-                            audio_tx.send(AppMessage::NoteOff(note, stop_name.clone()))?;
-                        }
-                    }
-                }
-                false
-            } else {
-                stop_set.insert(channel);
-                true
-            }
-        };
-
-        if is_active {
-            self.dispatch_held_notes_on(stop_index, channel, audio_tx)?;
-        }
-
-        // Update LCD info
-        if let Some(stop) = self.organ.stops.get(stop_index) {
-            self.last_stop_change_name =
-                self.get_stop_activity_label(is_active) + &stop.name.clone();
-        }
-        self.refresh_lcds();
-        self.broadcast_stops();
-        self.save_organ_state();
-
-        Ok(())
+        let channels = self.stop_channels.get(&stop_index);
+        let is_active = channels.is_some_and(|channels| channels.contains(&channel));
+        self.set_stop_channel_state(stop_index, channel, !is_active, audio_tx)
     }
 
     /// Activates all channels for the specified stop.
@@ -939,14 +905,8 @@ impl AppState {
         stop_index: usize,
         audio_tx: &Sender<AppMessage>,
     ) -> Result<()> {
-        let newly_added: Vec<u8> = {
-            let stop_set = self.stop_channels.entry(stop_index).or_default();
-            (0..16u8).filter(|&c| stop_set.insert(c)).collect()
-        };
-
-        for channel in newly_added {
-            self.dispatch_held_notes_on(stop_index, channel, audio_tx)?;
-        }
+        self.stop_channels.insert(stop_index, (0..16).collect());
+        self.update_sound(audio_tx)?;
 
         // Update LCD info
         if let Some(stop) = self.organ.stops.get(stop_index) {
@@ -965,32 +925,8 @@ impl AppState {
         stop_index: usize,
         audio_tx: &Sender<AppMessage>,
     ) -> Result<()> {
-        if let Some(stop_set) = self.stop_channels.get_mut(&stop_index) {
-            // Collect channels to deactivate
-            let channels_to_deactivate: Vec<u8> =
-                stop_set.iter().copied().filter(|&c| c < 16).collect();
-
-            if !channels_to_deactivate.is_empty() {
-                if let Some(stop) = self.organ.stops.get(stop_index) {
-                    let stop_name = stop.name.clone();
-                    for channel in channels_to_deactivate {
-                        // --- Send NoteOff for all active notes on this channel for this stop ---
-                        if let Some(notes_to_stop) = self.channel_active_notes.get(&channel) {
-                            for (&note, _) in notes_to_stop {
-                                audio_tx.send(AppMessage::NoteOff(note, stop_name.clone()))?;
-                            }
-                        }
-                        // Now remove it from the state
-                        stop_set.remove(&channel);
-                    }
-                } else {
-                    // Fallback (shouldn't happen)
-                    for channel in channels_to_deactivate {
-                        stop_set.remove(&channel);
-                    }
-                }
-            }
-        }
+        self.stop_channels.remove(&stop_index);
+        self.update_sound(audio_tx)?;
 
         // Update LCD info
         if let Some(stop) = self.organ.stops.get(stop_index) {
@@ -1111,71 +1047,18 @@ impl AppState {
         }
         if let Some(preset_data) = &self.presets[slot] {
             let new_preset_map = &preset_data.stop_channels;
-            let _preset_name = &preset_data.name;
 
             let is_valid = new_preset_map
                 .keys()
                 .all(|&stop_index| stop_index < self.organ.stops.len());
 
             if is_valid {
-                // Snapshot the current configuration before we change it
-                let old_map = self.stop_channels.clone();
-
-                // Update the state to the new preset immediately
-                // Any new notes played after this line will use the new mapping
+                let preset_name = preset_data.name.clone();
                 self.stop_channels = new_preset_map.clone();
-
-                // We iterate over the OLD map to find Stop -> Channel mappings that have been removed.
-                for (stop_index, old_active_channels) in &old_map {
-                    // Get the set of channels enabled for this stop in the new preset
-                    let new_active_channels_opt = self.stop_channels.get(stop_index);
-
-                    for &channel in old_active_channels {
-                        // Check if this specific channel is still mapped to this stop in the new preset
-                        let is_still_mapped = match new_active_channels_opt {
-                            Some(new_set) => new_set.contains(&channel),
-                            None => false, // The stop was completely disabled in the new preset
-                        };
-
-                        // If the channel is no longer mapped to this stop, we must cut the audio
-                        // for any notes currently being held on this MIDI channel.
-                        if !is_still_mapped {
-                            if let Some(active_notes_on_channel) =
-                                self.channel_active_notes.get(&channel)
-                            {
-                                if let Some(stop) = self.organ.stops.get(*stop_index) {
-                                    let stop_name = stop.name.clone();
-
-                                    // Send NoteOff for currently active notes on this specific channel/stop combo
-                                    for (&note, _) in active_notes_on_channel {
-                                        audio_tx
-                                            .send(AppMessage::NoteOff(note, stop_name.clone()))?;
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                let added_mappings: Vec<(usize, u8)> = self
-                    .stop_channels
-                    .iter()
-                    .flat_map(|(&stop_index, new_channels)| {
-                        let old_opt = old_map.get(&stop_index);
-                        new_channels
-                            .iter()
-                            .copied()
-                            .filter(move |c| old_opt.map_or(true, |old| !old.contains(c)))
-                            .map(move |c| (stop_index, c))
-                    })
-                    .collect();
-
-                for (stop_index, channel) in added_mappings {
-                    self.dispatch_held_notes_on(stop_index, channel, audio_tx)?;
-                }
+                self.update_sound(audio_tx)?;
 
                 log::info!("Recalled preset from slot F{}", slot + 1);
-                self.last_recalled_preset_name = format!("F{}: {}", slot + 1, _preset_name);
+                self.last_recalled_preset_name = format!("F{}: {}", slot + 1, preset_name);
                 self.last_recalled_preset_slot = Some(slot + 1);
                 self.add_midi_log(format!("Recalled preset F{}", slot + 1));
                 self.broadcast_stops();

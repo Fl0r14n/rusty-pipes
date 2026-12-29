@@ -34,6 +34,11 @@ gui:
   default_preset_name_fmt: "Preestablert F%{num}"
   default_pedal_name: "Pedal"
   default_manual_name_fmt: "Manual %{num}"
+  couplers_heading: "Acoblaments"
+  no_couplers: "Aquest orgue no té acoblaments."
+  coupler_unison_off: "Uníson desactivat"
+  coupler_bass: "baix"
+  coupler_melody: "melodia"
   tremulants_heading: "Tremolants"
   no_tremulants: "No s'han trobat tremolants."
 
@@ -304,6 +309,7 @@ web:
 
   tab_presets: "Presets"
   tab_stops: "Registres"
+  tab_stops_couplers: "Registres i acoblaments"
   tab_tremulants: "Trèmols"
   tab_audio: "Àudio"
   tab_recording: "Gravació"
@@ -442,6 +448,7 @@ web:
   err_load_fmt: "Error en carregar: %{err}"
   err_save_fmt: "Error en desar: %{err}"
   err_clear_fmt: "Error en esborrar: %{err}"
+  err_coupler_fmt: "No s'ha pogut canviar l'acoblament: %{err}"
   err_tremulant_fmt: "Error en alternar trèmol: %{err}"
   err_recording_fmt: "Error de gravació: %{err}"
   err_panic_fmt: "Error de pànic: %{err}"

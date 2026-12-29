@@ -1,4 +1,4 @@
-import type { MidiDevice, Stop } from './api'
+import type { Coupler, MidiDevice, Stop } from './api'
 import { t } from './i18n'
 
 const DIVISION_NAMES: Record<string, string> = {
@@ -27,17 +27,27 @@ export const stopName = ({ name, division }: Stop) => {
   return /^[\s.:]/.test(rest) ? rest.replace(/^[\s.:]+/, '') : name
 }
 
-export const groupStops = (stops: Stop[]) => {
-  const speaking = stops.filter(stop => !stop.is_key_noise)
-  const keyNoises = stops.filter(stop => stop.is_key_noise)
+interface Division {
+  name: string
+  stops: Stop[]
+  couplers: Coupler[]
+}
+
+/** Groups the stops and couplers by the keyboard that they belong to */
+export const listDivisions = (stops: Stop[], couplers: Coupler[]) => {
   // Map.groupBy is missing on older tablets
-  const byDivision = new Map<string, Stop[]>()
-  for (const stop of speaking) {
-    const name = divisionName(stop.division)
-    byDivision.set(name, [...(byDivision.get(name) ?? []), stop])
+  const divisions = new Map<string, Division>()
+  const divisionOf = (name: string) => {
+    const division = divisions.get(name) ?? { name, stops: [], couplers: [] }
+    divisions.set(name, division)
+    return division
   }
-  const groups = [...byDivision].map(([name, stops]) => ({ name, stops }))
-  return keyNoises.length > 0 ? [...groups, { name: t('key_noise_heading'), stops: keyNoises }] : groups
+  for (const stop of stops.filter(({ is_key_noise }) => !is_key_noise)) {
+    divisionOf(stop.keyboard ?? divisionName(stop.division)).stops.push(stop)
+  }
+  for (const coupler of couplers) divisionOf(coupler.keyboard).couplers.push(coupler)
+  for (const stop of stops.filter(({ is_key_noise }) => is_key_noise)) divisionOf(t('key_noise_heading')).stops.push(stop)
+  return [...divisions.values()]
 }
 
 export const isStopOn = ({ active_channels, channel }: Stop) =>

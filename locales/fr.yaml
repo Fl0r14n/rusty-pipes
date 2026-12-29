@@ -34,6 +34,11 @@ gui:
   default_preset_name_fmt: "Preset F%{num}"
   default_pedal_name: "Pédale"
   default_manual_name_fmt: "Clavier %{num}"
+  couplers_heading: "Accouplements"
+  no_couplers: "Cet orgue n'a pas d'accouplements."
+  coupler_unison_off: "Unisson coupé"
+  coupler_bass: "basse"
+  coupler_melody: "mélodie"
   tremulants_heading: "Trémolos"
   no_tremulants: "Aucun trémolo trouvé."
 
@@ -304,6 +309,7 @@ web:
 
   tab_presets: "Presets"
   tab_stops: "Jeux"
+  tab_stops_couplers: "Jeux et accouplements"
   tab_tremulants: "Tremblants"
   tab_audio: "Audio"
   tab_recording: "Enregistrement"
@@ -442,6 +448,7 @@ web:
   err_load_fmt: "Échec du chargement : %{err}"
   err_save_fmt: "Échec de l'enregistrement : %{err}"
   err_clear_fmt: "Échec de l'effacement : %{err}"
+  err_coupler_fmt: "Échec du changement de l'accouplement : %{err}"
   err_tremulant_fmt: "Échec du tremblant : %{err}"
   err_recording_fmt: "Échec de l'enregistrement : %{err}"
   err_panic_fmt: "Échec de la panique : %{err}"

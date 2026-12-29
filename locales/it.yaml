@@ -34,6 +34,11 @@ gui:
   default_preset_name_fmt: "Preset F%{num}"
   default_pedal_name: "Pedale"
   default_manual_name_fmt: "Manuale %{num}"
+  couplers_heading: "Accoppiamenti"
+  no_couplers: "Questo organo non ha accoppiamenti."
+  coupler_unison_off: "Unisono escluso"
+  coupler_bass: "basso"
+  coupler_melody: "melodia"
   tremulants_heading: "Tremolanti"
   no_tremulants: "Nessun tremolante trovato."
 
@@ -304,6 +309,7 @@ web:
 
   tab_presets: "Preset"
   tab_stops: "Registri"
+  tab_stops_couplers: "Registri e accoppiamenti"
   tab_tremulants: "Tremoli"
   tab_audio: "Audio"
   tab_recording: "Registrazione"
@@ -442,6 +448,7 @@ web:
   err_load_fmt: "Caricamento fallito: %{err}"
   err_save_fmt: "Salvataggio fallito: %{err}"
   err_clear_fmt: "Cancellazione fallita: %{err}"
+  err_coupler_fmt: "Impossibile cambiare l'accoppiamento: %{err}"
   err_tremulant_fmt: "Cambio tremolo fallito: %{err}"
   err_recording_fmt: "Registrazione fallita: %{err}"
   err_panic_fmt: "Panico fallito: %{err}"

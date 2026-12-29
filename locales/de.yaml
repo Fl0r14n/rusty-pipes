@@ -34,6 +34,11 @@ gui:
   default_preset_name_fmt: "Preset F%{num}"
   default_pedal_name: "Pedal"
   default_manual_name_fmt: "Manual %{num}"
+  couplers_heading: "Koppeln"
+  no_couplers: "Diese Orgel hat keine Koppeln."
+  coupler_unison_off: "Äquallage ab"
+  coupler_bass: "Bass"
+  coupler_melody: "Melodie"
   tremulants_heading: "Tremulanten"
   no_tremulants: "Keine Tremulanten gefunden."
 
@@ -304,6 +309,7 @@ web:
 
   tab_presets: "Presets"
   tab_stops: "Register"
+  tab_stops_couplers: "Register und Koppeln"
   tab_tremulants: "Tremulanten"
   tab_audio: "Audio"
   tab_recording: "Aufnahme"
@@ -442,6 +448,7 @@ web:
   err_load_fmt: "Laden fehlgeschlagen: %{err}"
   err_save_fmt: "Speichern fehlgeschlagen: %{err}"
   err_clear_fmt: "Löschen fehlgeschlagen: %{err}"
+  err_coupler_fmt: "Koppel konnte nicht geschaltet werden: %{err}"
   err_tremulant_fmt: "Tremulant-Umschaltung fehlgeschlagen: %{err}"
   err_recording_fmt: "Aufnahme fehlgeschlagen: %{err}"
   err_panic_fmt: "Panik fehlgeschlagen: %{err}"

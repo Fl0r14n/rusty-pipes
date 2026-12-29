@@ -72,6 +72,8 @@ pub struct StopStatusResponse {
     /// Virtual channel (0-15) of the keyboard this stop belongs to. None if the
     /// organ definition doesn't say so.
     channel: Option<u8>,
+    /// Name of that keyboard
+    keyboard: Option<String>,
     /// True for the mechanical noise of the keys, which isn't a speaking stop.
     is_key_noise: bool,
 }
@@ -191,6 +193,19 @@ pub struct AudioSettingsResponse {
 }
 
 #[derive(Serialize, Clone, ToSchema)]
+pub struct CouplerResponse {
+    id: String,
+    /// What it adds to its keyboard, e.g. "+ Swell 4'"
+    label: String,
+    /// Name in the organ definition
+    name: String,
+    /// Virtual channel (0-15) and name of the keyboard that it belongs to
+    channel: u8,
+    keyboard: String,
+    active: bool,
+}
+
+#[derive(Serialize, ToSchema)]
 pub struct TremulantResponse {
     id: String,
     name: String,
@@ -313,6 +328,8 @@ macro_rules! require_config {
         get_reverbs,
         set_reverb,
         set_reverb_mix,
+        get_couplers,
+        set_coupler,
         get_tremulants,
         set_tremulant,
         midi_learn_start,
@@ -338,6 +355,7 @@ macro_rules! require_config {
             ReverbMixRequest,
             ReverbEntry,
             AudioSettingsResponse,
+            CouplerResponse,
             TremulantResponse,
             TremulantSetRequest,
             MidiLearnStartRequest,
@@ -465,7 +483,7 @@ async fn panic(data: web::Data<ApiData>) -> impl Responder {
     let play = require_play!(data);
     let mut state = play.app_state.lock().unwrap();
 
-    let _ = play.audio_tx.send(AppMessage::AllNotesOff);
+    let _ = state.stop_all_notes(&play.audio_tx);
 
     state.add_midi_log("API: Executed Panic (All Notes Off)".into());
     HttpResponse::Ok().json(serde_json::json!({"status": "success"}))
@@ -502,12 +520,15 @@ async fn get_stops(data: web::Data<ApiData>) -> impl Responder {
                 .unwrap_or_default()
         };
 
+        let channel = state.organ.channel_of_stop(stop);
+        let manual_id = stop.manual_id.as_deref().filter(|_| channel.is_some());
         response_list.push(StopStatusResponse {
             index: i,
             name: stop.name.clone(),
             active_channels,
             division,
-            channel: state.organ.channel_of_stop(stop),
+            channel,
+            keyboard: manual_id.map(|id| state.organ.keyboard_name(id).to_string()),
             is_key_noise: stop.is_key_noise,
         });
     }
@@ -842,6 +863,51 @@ async fn set_reverb_mix(
     };
     broadcast(&data, WsMessage::AudioChanged);
     HttpResponse::Ok().json(serde_json::json!({"status": "success", "mix": mix}))
+}
+
+/// Lists the couplers, in the order of the keyboards that they belong to.
+#[utoipa::path(
+    get, path = "/couplers", tag = "Stops",
+    responses((status = 200, body = Vec<CouplerResponse>))
+)]
+async fn get_couplers(data: web::Data<ApiData>) -> impl Responder {
+    let play = require_play!(data);
+    let state = play.app_state.lock().unwrap();
+    let couplers: Vec<CouplerResponse> = state
+        .organ
+        .list_couplers()
+        .into_iter()
+        .map(|(channel, coupler)| CouplerResponse {
+            id: coupler.id_str.clone(),
+            label: state.organ.coupler_label(coupler),
+            name: coupler.name.clone(),
+            channel,
+            keyboard: state.organ.keyboard_name(&coupler.manual_id).to_string(),
+            active: state.active_couplers.contains(&coupler.id_str),
+        })
+        .collect();
+    HttpResponse::Ok().json(couplers)
+}
+
+/// Switches a coupler on or off.
+#[utoipa::path(
+    post, path = "/couplers/{coupler_id}", tag = "Stops",
+    request_body = ChannelUpdateRequest,
+    params(("coupler_id" = String, Path, description = "Coupler ID")),
+    responses((status = 200), (status = 404))
+)]
+async fn set_coupler(
+    path: web::Path<String>,
+    body: web::Json<ChannelUpdateRequest>,
+    data: web::Data<ApiData>,
+) -> impl Responder {
+    let play = require_play!(data);
+    let mut state = play.app_state.lock().unwrap();
+    match state.set_coupler_active(&path, body.active, &play.audio_tx) {
+        Ok(true) => HttpResponse::Ok().json(serde_json::json!({"status": "success"})),
+        Ok(false) => HttpResponse::NotFound().body("Coupler ID not found"),
+        Err(e) => HttpResponse::InternalServerError().body(e.to_string()),
+    }
 }
 
 /// Get list of Tremulants and their status.
@@ -2244,6 +2310,8 @@ pub fn start_api_server(
                 .route("/record/midi", web::post().to(start_stop_midi_recording))
                 .route("/record/audio", web::post().to(start_stop_audio_recording))
                 // Tremulants
+                .route("/couplers", web::get().to(get_couplers))
+                .route("/couplers/{coupler_id}", web::post().to(set_coupler))
                 .route("/tremulants", web::get().to(get_tremulants))
                 .route("/tremulants/{trem_id}", web::post().to(set_tremulant))
                 // MIDI Learn (web flow)

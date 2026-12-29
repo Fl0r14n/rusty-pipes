@@ -34,6 +34,11 @@ gui:
   default_preset_name_fmt: "Esiasetus F%{num}"
   default_pedal_name: "Jalkio"
   default_manual_name_fmt: "Sormio %{num}"
+  couplers_heading: "Yhdistimet"
+  no_couplers: "Näissä uruissa ei ole yhdistimiä."
+  coupler_unison_off: "Perussoitto pois"
+  coupler_bass: "basso"
+  coupler_melody: "melodia"
   tremulants_heading: "Tremulantit"
   no_tremulants: "Tremulantteja ei löytynyt."
 
@@ -304,6 +309,7 @@ web:
 
   tab_presets: "Esiasetukset"
   tab_stops: "Äänikertimet"
+  tab_stops_couplers: "Äänikerrat ja yhdistimet"
   tab_tremulants: "Tremulantit"
   tab_audio: "Ääni"
   tab_recording: "Tallennus"
@@ -442,6 +448,7 @@ web:
   err_load_fmt: "Lataus epäonnistui: %{err}"
   err_save_fmt: "Tallennus epäonnistui: %{err}"
   err_clear_fmt: "Tyhjennys epäonnistui: %{err}"
+  err_coupler_fmt: "Yhdistimen vaihto epäonnistui: %{err}"
   err_tremulant_fmt: "Tremulantin vaihto epäonnistui: %{err}"
   err_recording_fmt: "Tallennus epäonnistui: %{err}"
   err_panic_fmt: "Paniikki epäonnistui: %{err}"

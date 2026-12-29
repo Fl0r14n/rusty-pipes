@@ -11,7 +11,10 @@ use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 
-use crate::organ::{ConversionTask, Manual, Organ, Pipe, Rank, ReleaseSample, Stop};
+use crate::organ::{
+    ConversionTask, CoupleThrough, Coupler, Manual, Organ, Pipe, Rank, ReleaseSample, Stop,
+    SwitchFunction, SwitchLogic,
+};
 use crate::wav_converter;
 
 // XML Helper Definitions
@@ -75,8 +78,22 @@ struct XmlKeyAction {
     source_keyboard_id: String,
     #[serde(rename = "DestIsKeyboardNotDivision", default = "default_string")]
     dest_is_keyboard: String,
+    #[serde(rename = "DestKeyboardID", default = "default_string")]
+    dest_keyboard_id: String,
     #[serde(rename = "DestDivisionID", default = "default_string")]
     dest_division_id: String,
+    #[serde(rename = "Name", default = "default_string")]
+    name: String,
+    #[serde(rename = "ConditionSwitchLinkIfEngaged", default = "default_string")]
+    link_if_engaged: String,
+    /// 1 = every key
+    #[serde(rename = "ActionTypeCode", default = "default_string")]
+    type_code: String,
+    /// 1 = plays the destination
+    #[serde(rename = "ActionEffectCode", default = "default_string")]
+    effect_code: String,
+    #[serde(rename = "MIDINoteNumberIncrement", default = "default_string")]
+    key_shift: String,
     #[serde(rename = "ConditionSwitchID", default = "default_string")]
     condition_switch_id: String,
     #[serde(
@@ -794,6 +811,7 @@ pub fn load_hauptwerk(
         read_manuals(xml_keyboards, &xml_key_actions, |division_id| {
             get_division_prefix(division_id) == "P"
         });
+    organ.couplers = read_couplers(&xml_key_actions, &manual_of_division);
     organ.manuals = manuals;
 
     let mut stop_to_ranks_map: HashMap<String, Vec<String>> = HashMap::new();
@@ -1339,6 +1357,61 @@ pub fn load_hauptwerk(
     Ok(organ)
 }
 
+/// Returns the key actions that a switch turns on or off. The rules of the other kinds
+/// (bass, melody, silencing) aren't known well enough to play them.
+fn read_couplers(
+    key_actions: &[XmlKeyAction],
+    manual_of_division: &HashMap<String, String>,
+) -> Vec<Coupler> {
+    let mut couplers = Vec::new();
+    for (index, action) in key_actions.iter().enumerate() {
+        if action.condition_switch_id.is_empty() {
+            continue;
+        }
+        let is_known = |code: &str| code.is_empty() || code == "1";
+        if action.link_if_engaged == "N"
+            || !is_known(&action.type_code)
+            || !is_known(&action.effect_code)
+        {
+            log::warn!("Hauptwerk: Coupler '{}' isn't supported", action.name);
+            continue;
+        }
+        let to_keyboard = action.dest_is_keyboard == "Y";
+        let destination = if to_keyboard {
+            Some(&action.dest_keyboard_id)
+        } else {
+            manual_of_division.get(&action.dest_division_id)
+        };
+        let Some(destination) = destination else {
+            log::warn!("Hauptwerk: Coupler '{}' has no keyboard", action.name);
+            continue;
+        };
+        couplers.push(Coupler {
+            name: action.name.clone(),
+            id_str: format!("{:03}", index + 1),
+            manual_id: action.source_keyboard_id.clone(),
+            destination_manual_id: destination.clone(),
+            key_shift: action.key_shift.trim().parse().unwrap_or(0),
+            // A coupled keyboard does all that it does when it is played
+            couples_through: CoupleThrough {
+                unison_intermanual: to_keyboard,
+                upward_intermanual: to_keyboard,
+                downward_intermanual: to_keyboard,
+                upward_intramanual: to_keyboard,
+                downward_intramanual: to_keyboard,
+            },
+            first_midi_note: u8::try_from(action.first_midi_note).unwrap_or(0),
+            key_count: usize::try_from(action.key_count).unwrap_or(128),
+            control: SwitchLogic::Follows {
+                function: SwitchFunction::And,
+                switch_ids: vec![action.condition_switch_id.clone()],
+            },
+            ..Default::default()
+        });
+    }
+    couplers
+}
+
 /// Returns the playable keyboards, the pedal first, and the keyboard of each division.
 fn read_manuals(
     keyboards: Vec<XmlKeyboard>,
@@ -1448,6 +1521,41 @@ mod tests {
         assert_eq!(manual_of_division["20"], "2");
         assert_eq!(manual_of_division["10"], "1");
         assert!(!manual_of_division.contains_key("40"));
+    }
+
+    #[test]
+    fn reads_couplers() {
+        let switch = "<ConditionSwitchID>145</ConditionSwitchID>";
+        let octave = format!("{switch}<MIDINoteNumberIncrement>12</MIDINoteNumberIncrement>");
+        let inverted =
+            format!("{switch}<ConditionSwitchLinkIfEngaged>N</ConditionSwitchLinkIfEngaged>");
+        let key_actions = [
+            parse_key_action(1, 10, ""),
+            parse_key_action(1, 20, &format!("{switch}<NumberOfKeys>61</NumberOfKeys>")),
+            parse_key_action(2, 20, &octave),
+            parse_key_action(2, 10, &inverted),
+            parse_key_action(2, 99, switch),
+        ];
+        let manual_of_division =
+            HashMap::from([("10", "1"), ("20", "2")].map(|(d, m)| (d.to_string(), m.to_string())));
+        let summary: Vec<_> = read_couplers(&key_actions, &manual_of_division)
+            .into_iter()
+            .map(|c| {
+                (
+                    c.manual_id,
+                    c.destination_manual_id,
+                    c.key_shift,
+                    c.key_count,
+                )
+            })
+            .collect();
+        assert_eq!(
+            summary,
+            [
+                ("1".to_string(), "2".to_string(), 0, 61),
+                ("2".to_string(), "2".to_string(), 12, 128)
+            ]
+        );
     }
 
     #[test]

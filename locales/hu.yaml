@@ -34,6 +34,11 @@ gui:
   default_preset_name_fmt: "Preset F%{num}"
   default_pedal_name: "Pedál"
   default_manual_name_fmt: "Manuál %{num}"
+  couplers_heading: "Kopulák"
+  no_couplers: "Ennek az orgonának nincsenek kopulái."
+  coupler_unison_off: "Alaphang ki"
+  coupler_bass: "basszus"
+  coupler_melody: "dallam"
   tremulants_heading: "Tremulánsok"
   no_tremulants: "Nem található tremuláns."
 
@@ -304,6 +309,7 @@ web:
 
   tab_presets: "Preset-ek"
   tab_stops: "Regiszterek"
+  tab_stops_couplers: "Regiszterek és kopulák"
   tab_tremulants: "Tremulánsok"
   tab_audio: "Hang"
   tab_recording: "Felvétel"
@@ -442,6 +448,7 @@ web:
   err_load_fmt: "Betöltés sikertelen: %{err}"
   err_save_fmt: "Mentés sikertelen: %{err}"
   err_clear_fmt: "Törlés sikertelen: %{err}"
+  err_coupler_fmt: "A kopula kapcsolása nem sikerült: %{err}"
   err_tremulant_fmt: "Tremuláns kapcsolása sikertelen: %{err}"
   err_recording_fmt: "Felvétel sikertelen: %{err}"
   err_panic_fmt: "Pánik sikertelen: %{err}"

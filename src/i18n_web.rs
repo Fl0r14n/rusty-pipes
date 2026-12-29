@@ -81,6 +81,10 @@ pub fn web_translations() -> Value {
     // Tabs
     s.insert("tab_presets".into(), t!("web.tab_presets").into());
     s.insert("tab_stops".into(), t!("web.tab_stops").into());
+    s.insert(
+        "tab_stops_couplers".into(),
+        t!("web.tab_stops_couplers").into(),
+    );
     s.insert("tab_tremulants".into(), t!("web.tab_tremulants").into());
     s.insert("tab_audio".into(), t!("web.tab_audio").into());
     s.insert("tab_recording".into(), t!("web.tab_recording").into());
@@ -514,6 +518,7 @@ pub fn web_translations() -> Value {
         ("err_load_fmt", "web.err_load_fmt"),
         ("err_save_fmt", "web.err_save_fmt"),
         ("err_clear_fmt", "web.err_clear_fmt"),
+        ("err_coupler_fmt", "web.err_coupler_fmt"),
         ("err_tremulant_fmt", "web.err_tremulant_fmt"),
         ("err_recording_fmt", "web.err_recording_fmt"),
         ("err_panic_fmt", "web.err_panic_fmt"),

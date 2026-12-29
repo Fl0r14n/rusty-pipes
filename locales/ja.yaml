@@ -34,6 +34,11 @@ gui:
   default_preset_name_fmt: "プリセット F%{num}"
   default_pedal_name: "ペダル"
   default_manual_name_fmt: "手鍵盤 %{num}"
+  couplers_heading: "カプラー"
+  no_couplers: "このオルガンにはカプラーがありません。"
+  coupler_unison_off: "ユニゾンオフ"
+  coupler_bass: "バス"
+  coupler_melody: "メロディー"
   tremulants_heading: "トレムラント"
   no_tremulants: "トレムラントが見つかりません。"
 
@@ -304,6 +309,7 @@ web:
 
   tab_presets: "プリセット"
   tab_stops: "ストップ"
+  tab_stops_couplers: "ストップとカプラー"
   tab_tremulants: "トレモロ"
   tab_audio: "オーディオ"
   tab_recording: "録音"
@@ -442,6 +448,7 @@ web:
   err_load_fmt: "読み込みに失敗しました: %{err}"
   err_save_fmt: "保存に失敗しました: %{err}"
   err_clear_fmt: "クリアに失敗しました: %{err}"
+  err_coupler_fmt: "カプラーの切り替えに失敗しました: %{err}"
   err_tremulant_fmt: "トレモロ切替に失敗しました: %{err}"
   err_recording_fmt: "録音に失敗しました: %{err}"
   err_panic_fmt: "パニックに失敗しました: %{err}"

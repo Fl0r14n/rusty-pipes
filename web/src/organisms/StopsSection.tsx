@@ -1,11 +1,12 @@
 import { useState } from 'react'
+import { Button } from '../atoms/button'
 import { Tile } from '../atoms/Tile'
 import { attempt } from '../lib/actions'
-import { api, type Stop } from '../lib/api'
+import { api, type Coupler, type Stop } from '../lib/api'
 import { startLearning } from '../lib/connection'
-import { describeOtherChannels, groupStops, isStopOn, stopName } from '../lib/format'
+import { describeOtherChannels, isStopOn, listDivisions, stopName } from '../lib/format'
 import { t } from '../lib/i18n'
-import { patch, refresh, useKeyboards, useStops } from '../lib/queries'
+import { patch, refresh, useCouplers, useKeyboards, useStops } from '../lib/queries'
 import { ActionDialog } from './ActionDialog'
 
 const setStop = async (stop: Stop, channel: number | null, active: boolean) => {
@@ -20,6 +21,11 @@ const setStop = async (stop: Stop, channel: number | null, active: boolean) => {
   if (!(await attempt(save, 'err_stop_toggle_fmt'))) await refresh('stops')
 }
 
+const setCoupler = async (id: string, active: boolean) => {
+  patch<Coupler[]>('couplers', couplers => couplers.map(coupler => (coupler.id === id ? { ...coupler, active } : coupler)))
+  if (!(await attempt(() => api.setCoupler(id, active), 'err_coupler_fmt'))) await refresh('couplers')
+}
+
 interface StopsSectionProps {
   /** Without a channel, each stop is switched for its own keyboard */
   channel: number | null
@@ -27,6 +33,7 @@ interface StopsSectionProps {
 
 export const StopsSection = ({ channel }: StopsSectionProps) => {
   const { data: stops = [] } = useStops()
+  const { data: couplers = [] } = useCouplers()
   const { data: keyboards = [] } = useKeyboards()
   const [selected, setSelected] = useState<Stop>()
   const isUnassigned = keyboards.length > 0 && keyboards.every(keyboard => keyboard.input_device === null)
@@ -41,7 +48,7 @@ export const StopsSection = ({ channel }: StopsSectionProps) => {
           {t('stops_assign_hint', { tab: t('keyboards_title') })}
         </p>
       )}
-      {groupStops(stops).map(({ name: division, stops: group }) => (
+      {listDivisions(stops, couplers).map(({ name: division, stops: group, couplers: divisionCouplers }) => (
         <section key={division} className="rounded-lg border border-l-4 border-l-primary bg-card p-3.5">
           <h3 className="mb-3 border-b pb-2 font-bold tracking-wide text-primary">{division}</h3>
           <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-[repeat(auto-fill,minmax(170px,1fr))]">
@@ -62,6 +69,20 @@ export const StopsSection = ({ channel }: StopsSectionProps) => {
               )
             })}
           </div>
+          {divisionCouplers.length > 0 && (
+            <div className="mt-3 flex flex-wrap gap-1.5">
+              {divisionCouplers.map(coupler => (
+                <Button
+                  key={coupler.id}
+                  variant={coupler.active ? 'default' : 'outline'}
+                  aria-pressed={coupler.active}
+                  title={coupler.name}
+                  onClick={() => void setCoupler(coupler.id, !coupler.active)}>
+                  {coupler.label}
+                </Button>
+              ))}
+            </div>
+          )}
         </section>
       ))}
       {selected && (

@@ -34,6 +34,11 @@ gui:
   default_preset_name_fmt: "Пресет F%{num}"
   default_pedal_name: "Педаль"
   default_manual_name_fmt: "Мануал %{num}"
+  couplers_heading: "Копули"
+  no_couplers: "У цього органа немає копул."
+  coupler_unison_off: "Унісон вимкнено"
+  coupler_bass: "бас"
+  coupler_melody: "мелодія"
   tremulants_heading: "Тремулянти"
   no_tremulants: "Тремулянтів не знайдено."
 
@@ -304,6 +309,7 @@ web:
 
   tab_presets: "Пресети"
   tab_stops: "Регістри"
+  tab_stops_couplers: "Регістри та копули"
   tab_tremulants: "Тремулянти"
   tab_audio: "Звук"
   tab_recording: "Запис"
@@ -442,6 +448,7 @@ web:
   err_load_fmt: "Не вдалося завантажити: %{err}"
   err_save_fmt: "Не вдалося зберегти: %{err}"
   err_clear_fmt: "Не вдалося очистити: %{err}"
+  err_coupler_fmt: "Не вдалося перемкнути копулу: %{err}"
   err_tremulant_fmt: "Не вдалося перемкнути тремулянт: %{err}"
   err_recording_fmt: "Не вдалося записати: %{err}"
   err_panic_fmt: "Не вдалося виконати паніку: %{err}"

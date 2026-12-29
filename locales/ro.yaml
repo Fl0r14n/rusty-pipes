@@ -34,6 +34,11 @@ gui:
   default_preset_name_fmt: "Presetare F%{num}"
   default_pedal_name: "Pedal"
   default_manual_name_fmt: "Manual %{num}"
+  couplers_heading: "Cuplaje"
+  no_couplers: "Această orgă nu are cuplaje."
+  coupler_unison_off: "Unison oprit"
+  coupler_bass: "bas"
+  coupler_melody: "melodie"
   tremulants_heading: "Tremulante"
   no_tremulants: "Nu s-au găsit tremulante."
 
@@ -304,6 +309,7 @@ web:
 
   tab_presets: "Presetări"
   tab_stops: "Registre"
+  tab_stops_couplers: "Registre și cuplaje"
   tab_tremulants: "Tremoluri"
   tab_audio: "Audio"
   tab_recording: "Înregistrare"
@@ -442,6 +448,7 @@ web:
   err_load_fmt: "Încărcarea a eșuat: %{err}"
   err_save_fmt: "Salvarea a eșuat: %{err}"
   err_clear_fmt: "Ștergerea a eșuat: %{err}"
+  err_coupler_fmt: "Comutarea cuplajului a eșuat: %{err}"
   err_tremulant_fmt: "Comutarea tremolului a eșuat: %{err}"
   err_recording_fmt: "Înregistrarea a eșuat: %{err}"
   err_panic_fmt: "Panica a eșuat: %{err}"

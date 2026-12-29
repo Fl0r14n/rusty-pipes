@@ -34,6 +34,11 @@ gui:
   default_preset_name_fmt: "预设 F%{num}"
   default_pedal_name: "脚键盘"
   default_manual_name_fmt: "手键盘 %{num}"
+  couplers_heading: "联键"
+  no_couplers: "此管风琴没有联键。"
+  coupler_unison_off: "同度关闭"
+  coupler_bass: "低音"
+  coupler_melody: "旋律"
   tremulants_heading: "颤音器 (Tremulants)"
   no_tremulants: "未找到颤音器。"
 
@@ -304,6 +309,7 @@ web:
 
   tab_presets: "预设"
   tab_stops: "音栓"
+  tab_stops_couplers: "音栓与联键"
   tab_tremulants: "颤音"
   tab_audio: "音频"
   tab_recording: "录制"
@@ -442,6 +448,7 @@ web:
   err_load_fmt: "加载失败: %{err}"
   err_save_fmt: "保存失败: %{err}"
   err_clear_fmt: "清除失败: %{err}"
+  err_coupler_fmt: "切换联键失败:%{err}"
   err_tremulant_fmt: "颤音切换失败: %{err}"
   err_recording_fmt: "录制失败: %{err}"
   err_panic_fmt: "紧急失败: %{err}"

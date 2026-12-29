@@ -33,6 +33,11 @@ gui:
   default_preset_name_fmt: "Preset F%{num}"
   default_pedal_name: "Pedal"
   default_manual_name_fmt: "Manual %{num}"
+  couplers_heading: "Couplers"
+  no_couplers: "This organ has no couplers."
+  coupler_unison_off: "Unison off"
+  coupler_bass: "bass"
+  coupler_melody: "melody"
   tremulants_heading: "Tremulants"
   no_tremulants: "No tremulants found."
 
@@ -323,6 +328,7 @@ web:
   # Play-mode tabs
   tab_presets: "Presets"
   tab_stops: "Stops"
+  tab_stops_couplers: "Stops & couplers"
   tab_tremulants: "Tremulants"
   tab_audio: "Audio"
   tab_recording: "Recording"
@@ -493,6 +499,7 @@ web:
   err_load_fmt: "Load failed: %{err}"
   err_save_fmt: "Save failed: %{err}"
   err_clear_fmt: "Clear failed: %{err}"
+  err_coupler_fmt: "Coupler toggle failed: %{err}"
   err_tremulant_fmt: "Tremulant toggle failed: %{err}"
   err_recording_fmt: "Recording failed: %{err}"
   err_panic_fmt: "Panic failed: %{err}"
