@@ -30,7 +30,13 @@ export const stopName = ({ name, division }: Stop) => {
 export const groupStops = (stops: Stop[]) => {
   const speaking = stops.filter(stop => !stop.is_key_noise)
   const keyNoises = stops.filter(stop => stop.is_key_noise)
-  const groups = [...Map.groupBy(speaking, stop => divisionName(stop.division))].map(([name, stops]) => ({ name, stops }))
+  // Map.groupBy is missing on older tablets
+  const byDivision = new Map<string, Stop[]>()
+  for (const stop of speaking) {
+    const name = divisionName(stop.division)
+    byDivision.set(name, [...(byDivision.get(name) ?? []), stop])
+  }
+  const groups = [...byDivision].map(([name, stops]) => ({ name, stops }))
   return keyNoises.length > 0 ? [...groups, { name: t('key_noise_heading'), stops: keyNoises }] : groups
 }
 

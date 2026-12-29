@@ -19,7 +19,8 @@ export const SliderSetting = ({ label, value, min, max, step, decimals = 0, disa
   const timer = useRef<Timer>(undefined)
   const shown = moved ?? value
 
-  const commit = (next: number) => {
+  const move = (next: number) => {
+    setMoved(next)
     clearTimeout(timer.current)
     timer.current = setTimeout(() => {
       setMoved(undefined)
@@ -38,11 +39,8 @@ export const SliderSetting = ({ label, value, min, max, step, decimals = 0, disa
         max={Math.max(max, value)}
         step={step}
         disabled={disabled}
-        onValueChange={([next]) => {
-          clearTimeout(timer.current)
-          setMoved(next)
-        }}
-        onValueCommit={([next]) => next !== undefined && commit(next)}
+        // onValueCommit is no use here: it stays silent if a drag ends where it began
+        onValueChange={([next]) => next !== undefined && move(next)}
       />
       <output className="min-w-14 text-right text-muted-foreground tabular-nums">{shown.toFixed(decimals)}</output>
     </div>

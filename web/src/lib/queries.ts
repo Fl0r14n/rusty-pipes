@@ -24,9 +24,11 @@ export const patch = <T>(key: string, change: (data: T) => T) => {
   queryClient.setQueryData<T>([key], data => data && change(data))
 }
 
-export const setActiveChannels = (active: Record<string, number[]>) => {
-  // Cancelling the first request would leave the page without stops
-  if (!queryClient.getQueryData(['stops'])) return void refresh('stops')
+export const setActiveChannels = async (active: Record<string, number[]>) => {
+  // The answer of a running request may be older than this change
+  if (queryClient.isFetching({ queryKey: ['stops'] }) > 0) {
+    await queryClient.fetchQuery({ queryKey: ['stops'], queryFn: api.stops }).catch(console.warn)
+  }
   patch<Stop[]>('stops', stops => stops.map(stop => ({ ...stop, active_channels: active[stop.index] ?? [] })))
 }
 

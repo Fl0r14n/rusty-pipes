@@ -18,7 +18,8 @@ export const App = () => {
     queryFn: api.translations,
     enabled: false
   })
-  if (!translations) return null
+  // The texts come from the server, so there is only the name until then
+  if (!translations) return <p className="animate-pulse p-8 text-center text-muted-foreground">Rusty Pipes</p>
 
   return (
     <>

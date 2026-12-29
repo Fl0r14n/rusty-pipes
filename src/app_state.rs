@@ -1004,23 +1004,19 @@ impl AppState {
     }
 
     /// Turns a stop on for the keyboard it belongs to, or off on all channels.
-    /// Returns false if it can't be turned on, because its keyboard isn't known.
+    /// If its keyboard isn't known, the first channel plays it.
     pub fn set_stop_active(
         &mut self,
         stop_index: usize,
         active: bool,
         audio_tx: &Sender<AppMessage>,
-    ) -> Result<bool> {
+    ) -> Result<()> {
         if !active {
-            self.select_none_channels_for_stop(stop_index, audio_tx)?;
-            return Ok(true);
+            return self.select_none_channels_for_stop(stop_index, audio_tx);
         }
         let stop = self.organ.stops.get(stop_index);
-        let Some(channel) = stop.and_then(|stop| self.organ.channel_of_stop(stop)) else {
-            return Ok(false);
-        };
-        self.set_stop_channel_state(stop_index, channel, true, audio_tx)?;
-        Ok(true)
+        let channel = stop.and_then(|stop| self.organ.channel_of_stop(stop));
+        self.set_stop_channel_state(stop_index, channel.unwrap_or(0), true, audio_tx)
     }
 
     pub fn is_stop_on(&self, stop_index: usize) -> bool {

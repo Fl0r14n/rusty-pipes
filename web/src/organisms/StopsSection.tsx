@@ -10,10 +10,10 @@ import { ActionDialog } from './ActionDialog'
 
 const setStop = async (stop: Stop, channel: number | null, active: boolean) => {
   const { index } = stop
-  const switched = channel ?? stop.channel
+  const switched = channel ?? stop.channel ?? 0
   const others = stop.active_channels.filter(other => other !== switched)
   const isOffEverywhere = channel === null && !active
-  const channels = isOffEverywhere ? [] : active && switched !== null ? [...others, switched].toSorted((a, b) => a - b) : others
+  const channels = isOffEverywhere ? [] : active ? [...others, switched].sort((a, b) => a - b) : others
 
   patch<Stop[]>('stops', stops => stops.map(other => (other.index === index ? { ...other, active_channels: channels } : other)))
   const save = () => (channel === null ? api.setStop(index, active) : api.setStopChannel(index, channel, active))

@@ -1121,16 +1121,15 @@ impl EguiApp {
 
                         let response = ui
                             .horizontal(|ui| {
-                                // Without a known keyboard there are only the channels below
-                                if organ.channel_of_stop(stop).is_some() {
-                                    let mut is_on = organ.is_stop_on(stop, &active_channels);
-                                    if ui.checkbox(&mut is_on, "").changed() {
-                                        let mut app_state = self.app_state.lock().unwrap();
-                                        if let Err(e) =
-                                            app_state.set_stop_active(i, is_on, &self.audio_tx)
-                                        {
-                                            app_state.add_midi_log(format!("ERROR: {}", e));
-                                        }
+                                // Long names would run into the next column
+                                ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
+                                let mut is_on = organ.is_stop_on(stop, &active_channels);
+                                if ui.checkbox(&mut is_on, "").changed() {
+                                    let mut app_state = self.app_state.lock().unwrap();
+                                    if let Err(e) =
+                                        app_state.set_stop_active(i, is_on, &self.audio_tx)
+                                    {
+                                        app_state.add_midi_log(format!("ERROR: {}", e));
                                     }
                                 }
                                 ui.selectable_label(is_selected, label_text)
