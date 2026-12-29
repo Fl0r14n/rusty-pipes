@@ -11,6 +11,7 @@ use tokio::sync::broadcast;
 use crate::app::WsMessage;
 use crate::audio::{
     get_audio_device_names, get_default_audio_device_name, get_supported_sample_rates,
+    is_same_device,
 };
 use crate::input::KeyboardLayout;
 use crate::midi_devices::{MIDI_SCAN_INTERVAL, list_midi_ports};
@@ -138,6 +139,9 @@ pub struct AppSettings {
     pub audio_buffer_frames: usize,
     pub max_ram_gb: f32,
     pub precache: bool,
+    /// Keep pre-cached samples in RAM as FLAC
+    #[serde(default)]
+    pub compress_precache: bool,
     pub convert_to_16bit: bool,
     pub original_tuning: bool,
     pub tui_mode: bool,
@@ -258,6 +262,7 @@ impl Default for AppSettings {
             audio_buffer_frames: 256,
             max_ram_gb: 8.0,
             precache: false,
+            compress_precache: false,
             convert_to_16bit: false,
             original_tuning: false,
             tui_mode: false, // Default to GUI
@@ -285,6 +290,7 @@ pub struct RuntimeConfig {
     pub audio_buffer_frames: usize,
     pub max_ram_gb: f32,
     pub precache: bool,
+    pub compress_precache: bool,
     pub convert_to_16bit: bool,
     pub original_tuning: bool,
     pub gain: f32,
@@ -544,9 +550,10 @@ impl ConfigState {
 
         // Try to select the saved audio device
         if let Some(saved_name) = &settings.audio_device_name {
-            if available_audio_devices.contains(saved_name) {
-                selected_audio_device_name = Some(saved_name.clone());
-            }
+            selected_audio_device_name = available_audio_devices
+                .iter()
+                .find(|name| is_same_device(name, saved_name))
+                .cloned();
         }
 
         // If no saved device, try to select the system default

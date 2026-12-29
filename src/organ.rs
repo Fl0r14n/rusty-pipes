@@ -9,9 +9,11 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, mpsc};
 
+use crate::wav::read_sample_info;
 use crate::wav_converter;
 use crate::wav_converter::SampleMetadata;
 
+use crate::organ_flac::{self, FlacSample};
 use crate::organ_grandorgue;
 use crate::organ_hauptwerk;
 
@@ -190,7 +192,7 @@ pub struct Pipe {
     pub gain_db: f32,
     pub pitch_tuning_cents: f32,
     pub releases: Vec<ReleaseSample>,
-    pub preloaded_bytes: Option<Arc<Vec<f32>>>,
+    pub preloaded_bytes: Option<Arc<PreloadedSample>>,
 }
 
 /// Represents a release sample and its trigger condition.
@@ -199,7 +201,152 @@ pub struct ReleaseSample {
     pub path: PathBuf,
     /// Max key press time in ms. -1 means "default".
     pub max_key_press_time_ms: i64,
-    pub preloaded_bytes: Option<Arc<Vec<f32>>>,
+    pub preloaded_bytes: Option<Arc<PreloadedSample>>,
+}
+
+/// The start of a sample is always converted to stereo when it is preloaded
+const PRELOADED_CHANNELS: usize = 2;
+
+/// The part of a sample that is kept in memory, shared by all voices that play it.
+/// This is either the start of the sample or all of it.
+pub struct PreloadedSample {
+    /// Interleaved samples
+    data: Arc<Vec<f32>>,
+    /// The whole sample as FLAC, if `data` is only the start of it and the rest isn't
+    /// streamed from disk
+    compressed: Option<Arc<FlacSample>>,
+    channels: usize,
+    /// Length of the whole sample
+    total_frames: usize,
+    /// First frame of the loop and first frame after it
+    loop_range: Option<(usize, usize)>,
+}
+
+impl PreloadedSample {
+    pub fn new(
+        data: Arc<Vec<f32>>,
+        channels: usize,
+        total_frames: usize,
+        loop_info: Option<(u32, u32)>,
+    ) -> Self {
+        Self {
+            data,
+            compressed: None,
+            channels: channels.max(1),
+            total_frames,
+            loop_range: valid_loop_range(loop_info, total_frames),
+        }
+    }
+
+    /// Creates a sample that is completely in memory, but only its start is uncompressed.
+    pub fn new_compressed(
+        head: Vec<f32>,
+        flac: Arc<FlacSample>,
+        total_frames: usize,
+        loop_info: Option<(u32, u32)>,
+    ) -> Self {
+        let mut sample = Self::new(Arc::new(head), PRELOADED_CHANNELS, total_frames, loop_info);
+        if !sample.is_complete(false) {
+            sample.compressed = Some(flac);
+        }
+        sample
+    }
+
+    pub fn compressed(&self) -> Option<&Arc<FlacSample>> {
+        self.compressed.as_ref()
+    }
+
+    pub fn loop_range(&self) -> Option<(usize, usize)> {
+        self.loop_range
+    }
+
+    /// Size in bytes
+    pub fn size_in_memory(&self) -> usize {
+        size_of_val(self.data.as_slice()) + self.compressed.as_ref().map_or(0, |c| c.size_in_memory())
+    }
+
+    pub fn frames_in_memory(&self) -> usize {
+        self.data.len() / self.channels
+    }
+
+    /// The frame where playback ends or jumps back to the start of the loop
+    fn end_frame(&self, is_looping: bool) -> usize {
+        match self.loop_range {
+            Some((_, loop_end)) if is_looping => loop_end,
+            _ => self.total_frames,
+        }
+    }
+
+    /// True if the sample can be played without a loader thread.
+    pub fn is_complete(&self, is_looping: bool) -> bool {
+        self.frames_in_memory() >= self.end_frame(is_looping)
+    }
+
+    /// Number of frames that can be read from the given position on.
+    pub fn frames_after(&self, position: usize, is_looping: bool) -> usize {
+        if is_looping && self.loop_range.is_some() && self.is_complete(true) {
+            usize::MAX
+        } else {
+            self.frames_in_memory()
+                .min(self.end_frame(is_looping))
+                .saturating_sub(position)
+        }
+    }
+
+    /// Appends up to `frames` stereo frames to `out` and advances the position.
+    pub fn read(
+        &self,
+        position: &mut usize,
+        is_looping: bool,
+        mut frames: usize,
+        out: &mut Vec<f32>,
+    ) {
+        let end = self.frames_in_memory().min(self.end_frame(is_looping));
+        while frames > 0 {
+            if *position >= end {
+                match self.loop_range {
+                    Some((loop_start, _)) if is_looping && self.is_complete(true) => {
+                        *position = loop_start
+                    }
+                    _ => return,
+                }
+            }
+            let count = frames.min(end - *position);
+            let source = &self.data[*position * self.channels..(*position + count) * self.channels];
+            if self.channels == 2 {
+                out.extend_from_slice(source);
+            } else {
+                // Mono is played on both sides, and only the first two of more channels are used
+                for frame in source.chunks_exact(self.channels) {
+                    out.extend([frame[0], frame[1.min(self.channels - 1)]]);
+                }
+            }
+            *position += count;
+            frames -= count;
+        }
+    }
+}
+
+impl std::fmt::Debug for PreloadedSample {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        // Leaves out the audio data
+        f.debug_struct("PreloadedSample")
+            .field("frames_in_memory", &self.frames_in_memory())
+            .field("total_frames", &self.total_frames)
+            .field("loop_range", &self.loop_range)
+            .finish_non_exhaustive()
+    }
+}
+
+/// Converts loop points from a file to a range of frames, if they fit the sample.
+pub fn valid_loop_range(
+    loop_info: Option<(u32, u32)>,
+    total_frames: usize,
+) -> Option<(usize, usize)> {
+    let (start, end) = loop_info?;
+    let start = start as usize;
+    let end = if end == 0 { total_frames } else { end as usize };
+    (start < end && end <= total_frames).then_some((start, end))
 }
 
 /// Internal struct to track unique conversion jobs for parallel processing
@@ -220,6 +367,7 @@ impl Organ {
         path: &Path,
         convert_to_16_bit: bool,
         pre_cache: bool,
+        compress_precache: bool,
         original_tuning: bool,
         target_sample_rate: u32,
         progress_tx: Option<mpsc::Sender<(f32, String)>>,
@@ -258,7 +406,13 @@ impl Organ {
             return Err(anyhow!("Unsupported organ file format: {:?}", path));
         };
 
-        if pre_cache {
+        if compress_precache && !pre_cache {
+            log::info!("[Organ] Compression is ignored, as pre-caching is off.");
+        }
+        if pre_cache && compress_precache {
+            log::info!("[Organ] Pre-caching compressed samples. This may take a moment...");
+            organ.precache_compressed(target_sample_rate, &progress_tx);
+        } else if pre_cache {
             log::info!("[Organ] Pre-caching mode enabled. This may take a moment...");
 
             // Initialize the caches
@@ -417,13 +571,13 @@ impl Organ {
         expected_sample_rate: u32,
         expected_16bit: bool,
         progress_tx: &Option<mpsc::Sender<(f32, String)>>,
-    ) -> Option<HashMap<PathBuf, Arc<Vec<f32>>>> {
+    ) -> Option<HashMap<PathBuf, Arc<PreloadedSample>>> {
         let file = fs::File::open(path).ok()?;
         let mut reader = BufReader::with_capacity(1_024 * 1_024, file);
 
         // Validate Magic Header
         let mut magic = [0u8; 4];
-        if reader.read_exact(&mut magic).is_err() || &magic != b"TRNS" {
+        if reader.read_exact(&mut magic).is_err() || &magic != b"TRN2" {
             log::warn!("[Cache] Cache file corrupted or invalid format.");
             return None;
         }
@@ -512,6 +666,17 @@ impl Organ {
             let path_str = String::from_utf8_lossy(&path_buffer).to_string();
             let path = PathBuf::from(path_str);
 
+            // Read Sample Length and Loop (an empty range means no loop)
+            let mut info_buf = [0u8; 24];
+            if reader.read_exact(&mut info_buf).is_err() {
+                break;
+            }
+            let info: Vec<usize> = info_buf
+                .chunks_exact(8)
+                .map(|bytes| u64::from_le_bytes(bytes.try_into().unwrap()) as usize)
+                .collect();
+            let (total_frames, loop_start, loop_end) = (info[0], info[1], info[2]);
+
             // Read Data Length (number of f32s)
             if reader.read_exact(&mut len_buf).is_err() {
                 break;
@@ -530,7 +695,14 @@ impl Organ {
                 break;
             }
 
-            map.insert(path, Arc::new(samples));
+            let sample = PreloadedSample {
+                data: Arc::new(samples),
+                compressed: None,
+                channels: PRELOADED_CHANNELS,
+                total_frames,
+                loop_range: (loop_start < loop_end).then_some((loop_start, loop_end)),
+            };
+            map.insert(path, Arc::new(sample));
 
             if let Some(tx) = progress_tx {
                 if i % 1000 == 0 || i == total_count - 1 {
@@ -552,7 +724,7 @@ impl Organ {
     fn save_transient_cache(
         &self,
         path: &Path,
-        data: &HashMap<PathBuf, Arc<Vec<f32>>>,
+        data: &HashMap<PathBuf, Arc<PreloadedSample>>,
         frames_per_sample: usize,
         original_tuning: bool,
         sample_rate: u32,
@@ -563,7 +735,7 @@ impl Organ {
         let mut writer = BufWriter::with_capacity(1_024 * 1_024, file);
 
         // Write Magic Header
-        writer.write_all(b"TRNS")?;
+        writer.write_all(b"TRN2")?;
         // Write Frames Per Sample
         writer.write_all(&(frames_per_sample as u64).to_le_bytes())?;
 
@@ -581,11 +753,17 @@ impl Organ {
         writer.write_all(&(total_count as u64).to_le_bytes())?;
 
         let mut i = 0;
-        for (path_buf, samples) in data {
+        for (path_buf, sample) in data {
+            let samples = sample.data.as_slice();
             let path_str = path_buf.to_string_lossy();
             let path_bytes = path_str.as_bytes();
             writer.write_all(&(path_bytes.len() as u64).to_le_bytes())?;
             writer.write_all(path_bytes)?;
+
+            let (loop_start, loop_end) = sample.loop_range.unwrap_or((0, 0));
+            for value in [sample.total_frames, loop_start, loop_end] {
+                writer.write_all(&(value as u64).to_le_bytes())?;
+            }
 
             writer.write_all(&(samples.len() as u64).to_le_bytes())?;
 
@@ -655,8 +833,7 @@ impl Organ {
         // Heuristic: Assume Stereo (2 channels) to be safe.
         // If files are mono, we simply load less duration than we could have, but we won't crash RAM.
         // If files are stereo, we hit the target exactly.
-        let assumed_channels = 2;
-        let bytes_per_frame = bytes_per_float * assumed_channels;
+        let bytes_per_frame = bytes_per_float * PRELOADED_CHANNELS;
 
         let frames_to_preload = bytes_per_file / bytes_per_frame;
 
@@ -681,7 +858,7 @@ impl Organ {
         }
 
         // Check transient cache first
-        let mut loaded_chunks: Option<HashMap<PathBuf, Arc<Vec<f32>>>> = None;
+        let mut loaded_chunks: Option<HashMap<PathBuf, Arc<PreloadedSample>>> = None;
         let cache_path_result = self.get_transient_cache_path();
 
         if let Ok(cache_path) = &cache_path_result {
@@ -708,16 +885,26 @@ impl Organ {
         } else {
             // Load them in parallel
             let loaded_count = AtomicUsize::new(0);
-            let map: HashMap<PathBuf, Arc<Vec<f32>>> = unique_paths
+            let map: HashMap<PathBuf, Arc<PreloadedSample>> = unique_paths
                 .par_iter()
                 .filter_map(|path| {
                     // Load just the start using a helper from wav_converter
-                    match wav_converter::load_sample_head(
+                    let sample = wav_converter::load_sample_head(
                         path,
                         target_sample_rate,
                         frames_to_preload,
-                    ) {
-                        Ok(data) => {
+                    )
+                    .and_then(|data| {
+                        let (total_frames, loop_info) = read_sample_info(path)?;
+                        Ok(PreloadedSample::new(
+                            Arc::new(data),
+                            PRELOADED_CHANNELS,
+                            total_frames,
+                            loop_info,
+                        ))
+                    });
+                    match sample {
+                        Ok(sample) => {
                             let current = loaded_count.fetch_add(1, Ordering::Relaxed);
                             if let Some(tx) = &progress_tx {
                                 if current % 50 == 0 {
@@ -727,7 +914,7 @@ impl Organ {
                                     ));
                                 }
                             }
-                            Some((path.clone(), Arc::new(data)))
+                            Some((path.clone(), Arc::new(sample)))
                         }
                         Err(e) => {
                             log::warn!("Failed to preload {:?}: {}", path, e);
@@ -756,24 +943,25 @@ impl Organ {
         };
 
         // Assign the loaded chunks back to the pipes
-        for rank in self.ranks.values_mut() {
-            for pipe in rank.pipes.values_mut() {
-                if let Some(data) = chunks_map.get(&pipe.attack_sample_path) {
-                    pipe.preloaded_bytes = Some(data.clone());
-                }
-                for release in &mut pipe.releases {
-                    if let Some(data) = chunks_map.get(&release.path) {
-                        release.preloaded_bytes = Some(data.clone());
-                    }
-                }
-            }
-        }
+        self.assign_preloaded_samples(&chunks_map);
 
         log::info!(
             "[Cache] Successfully pre-loaded {} attack headers.",
             chunks_map.len()
         );
         Ok(())
+    }
+
+    /// Gives all pipes access to their preloaded samples.
+    fn assign_preloaded_samples(&mut self, samples: &HashMap<PathBuf, Arc<PreloadedSample>>) {
+        for rank in self.ranks.values_mut() {
+            for pipe in rank.pipes.values_mut() {
+                pipe.preloaded_bytes = samples.get(&pipe.attack_sample_path).cloned();
+                for release in &mut pipe.releases {
+                    release.preloaded_bytes = samples.get(&release.path).cloned();
+                }
+            }
+        }
     }
 
     fn get_all_unique_sample_paths(&self) -> HashSet<PathBuf> {
@@ -790,6 +978,26 @@ impl Organ {
     }
 
     /// Runs the pre-caching in parallel after the organ struct is built.
+    fn precache_compressed(
+        &mut self,
+        target_sample_rate: u32,
+        progress_tx: &Option<mpsc::Sender<(f32, String)>>,
+    ) {
+        let paths: Vec<PathBuf> = self.get_all_unique_sample_paths().into_iter().collect();
+        let cache_path = self
+            .get_transient_cache_path()
+            .map(|path| path.with_extension("flac.bin"))
+            .inspect_err(|e| log::warn!("[Cache] No place for compressed samples: {}", e))
+            .ok();
+        let samples = organ_flac::load_samples(
+            &paths,
+            target_sample_rate,
+            cache_path.as_deref(),
+            progress_tx,
+        );
+        self.assign_preloaded_samples(&samples);
+    }
+
     fn run_parallel_precache(
         &mut self,
         target_sample_rate: u32,
@@ -826,15 +1034,25 @@ impl Organ {
             })
             .collect();
 
+        let mut preloaded = HashMap::with_capacity(total_samples);
         let sample_cache = self.sample_cache.as_mut().unwrap();
         let metadata_cache = self.metadata_cache.as_mut().unwrap();
 
         for result in results {
             if let Ok((path, samples, metadata)) = result {
+                let channels = metadata.channel_count.max(1) as usize;
+                let sample = PreloadedSample::new(
+                    samples.clone(),
+                    channels,
+                    samples.len() / channels,
+                    metadata.loop_info,
+                );
+                preloaded.insert(path.clone(), Arc::new(sample));
                 sample_cache.insert(path.clone(), samples);
                 metadata_cache.insert(path, metadata);
             }
         }
+        self.assign_preloaded_samples(&preloaded);
         Ok(())
     }
 }

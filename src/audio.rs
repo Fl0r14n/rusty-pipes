@@ -1,13 +1,12 @@
 use anyhow::{Result, anyhow};
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{
-    BufferSize, Device, FromSample, HostId, SampleFormat, SizedSample, Stream, StreamConfig,
-    SupportedBufferSize,
+    BufferSize, Device, ErrorKind, FromSample, HostId, SampleFormat, SizedSample, Stream,
+    StreamConfig, SupportedBufferSize,
 };
 use ringbuf::HeapRb;
-use ringbuf::traits::{Consumer, Observer, Producer, Split};
-use std::cmp::Ordering as CmpOrdering;
-use std::collections::{HashMap, VecDeque};
+use ringbuf::traits::{Consumer, Producer, Split};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
 use std::thread;
@@ -20,9 +19,9 @@ use crate::organ::Organ;
 
 use crate::audio_convolver::StereoConvolver;
 use crate::audio_event::{enforce_voice_limit, process_message, process_note_on};
-use crate::audio_loader::run_loader_job;
+use crate::audio_loader::LoaderPool;
 use crate::audio_recorder::AudioRecorder;
-use crate::voice::{CHANNEL_COUNT, SpawnJob, TREMULANT_AM_BOOST, TremulantLfo, Voice};
+use crate::voice::{CHANNEL_COUNT, TREMULANT_AM_BOOST, TremulantLfo, Voice};
 
 // Handle struct that manages the lifecycle for the audio thread
 #[allow(dead_code)]
@@ -66,6 +65,52 @@ fn parse_device_id(full_id: &str) -> Option<(HostId, String)> {
     None
 }
 
+/// Returns the backend's device ID from "[Host] "Name"/Ok(DeviceId(Host, "ID"))"
+fn backend_device_id(full_name: &str) -> Option<&str> {
+    let (_, id) = full_name.rsplit_once("/Ok(DeviceId(")?;
+    let (_, id) = id.split_once(", ")?;
+    let id = id.strip_suffix("))")?.trim_matches('"');
+    // cpal before 0.18 named the JACK output after its client
+    Some(if id == "cpal_client_out" {
+        "output"
+    } else {
+        id
+    })
+}
+
+/// Checks if two identifiers mean the same device, even if its display name has changed.
+/// cpal updates and driver updates can do that, while the ID stays the same.
+pub fn is_same_device(a: &str, b: &str) -> bool {
+    if a.eq_ignore_ascii_case(b) {
+        return true;
+    }
+    let host = |name: &str| name.split_once(']').map(|(host, _)| host.to_string());
+    match (backend_device_id(a), backend_device_id(b)) {
+        (Some(id_a), Some(id_b)) => host(a) == host(b) && id_a.eq_ignore_ascii_case(id_b),
+        _ => false,
+    }
+}
+
+/// Buffer sizes to try when opening a stream, in order of preference.
+/// The reported minimum is respected, as WASAPI accepts smaller sizes but still asks for
+/// that many frames at once. The maximum is not, as WASAPI accepts and uses larger ones.
+/// Limits can also be wrong for the chosen sample rate, so other sizes follow.
+fn buffer_size_candidates(requested: u32, supported: &SupportedBufferSize) -> Vec<u32> {
+    let mut sizes = Vec::new();
+    if let SupportedBufferSize::Range { min, max } = supported {
+        let at_least_min = requested.max(*min);
+        sizes.extend([at_least_min, at_least_min.min(*max)]);
+    }
+    sizes.push(requested);
+    // Prefer larger sizes, as smaller ones are more likely to cause underruns
+    sizes.extend((1..=4).filter_map(|n| requested.checked_mul(1 << n)));
+    sizes.extend((1..=4).map(|n| requested >> n));
+
+    let mut seen = HashSet::new();
+    sizes.retain(|&size| size > 0 && seen.insert(size));
+    sizes
+}
+
 /// Helper to locate a specific device based on our custom identifier string
 fn get_device_by_name(name_opt: Option<String>) -> Result<(Device, StreamConfig)> {
     // If no name provided, use system default
@@ -88,9 +133,11 @@ fn get_device_by_name(name_opt: Option<String>) -> Result<(Device, StreamConfig)
                         Ok(mut configs) => {
                             if configs.next().is_some() {
                                 if let Ok(description) = d.description() {
-                                    if format!("{:?}/{:?}", description.name(), d.id())
-                                        .eq_ignore_ascii_case(dev_name.as_str())
-                                    {
+                                    let candidate = format_device_id(
+                                        host_id,
+                                        &format!("{:?}/{:?}", description.name(), d.id()),
+                                    );
+                                    if is_same_device(&candidate, &full_name) {
                                         found_device = Some(d);
                                         break;
                                     }
@@ -240,19 +287,11 @@ fn spawn_audio_processing_thread<P>(
     P: Producer<Item = f32> + Send + 'static,
 {
     let (ir_loader_tx, ir_loader_rx) = mpsc::channel::<Result<StereoConvolver>>();
-    let (spawner_tx, spawner_rx) = mpsc::channel::<SpawnJob>();
+    let loader_pool = LoaderPool::new();
 
-    // Background Thread: Spawner / Loader
-    thread::spawn(move || {
-        log::info!("[SpawnerThread] Started.");
-        for job in spawner_rx {
-            // Detached thread for each voice load to allow concurrency
-            thread::spawn(move || {
-                run_loader_job(job);
-            });
-        }
-        log::info!("[SpawnerThread] Shutting down.");
-    });
+    // Freeing memory can take a while, so finished voices are dropped on their own thread
+    let (finished_voice_tx, finished_voice_rx) = mpsc::channel::<Voice>();
+    thread::spawn(move || finished_voice_rx.into_iter().for_each(drop));
 
     // Real-time Audio Processing Thread
     thread::spawn(move || {
@@ -289,11 +328,6 @@ fn spawn_audio_processing_thread<P>(
         let mut active_tremulants_ids: HashMap<String, bool> = HashMap::new();
         let mut tremulant_lfos: HashMap<String, TremulantLfo> = HashMap::new();
         let mut prev_windchest_mods: HashMap<String, f32> = HashMap::new();
-        // Worst-case: needed_frames = ceil(buffer_size_frames * pitch_max) + 2, and
-        // to_read = min(available, needed_frames * 2). Sized for pitch_max = 2.0 (well
-        // beyond any realistic tremulant modulation) so resize never fires on the audio thread.
-        let scratch_capacity = (buffer_size_frames * 2 + 2) * 2 * CHANNEL_COUNT;
-        let mut scratch_read_buffer: Vec<f32> = vec![0.0; scratch_capacity];
         let mut audio_recorder: Option<AudioRecorder> = None;
 
         loop {
@@ -327,7 +361,7 @@ fn spawn_audio_processing_thread<P>(
                         &mut voices,
                         &mut voice_counter,
                         &stop_name_to_index_map,
-                        &spawner_tx,
+                        &loader_pool,
                         &mut pending_note_queue,
                         &mut active_tremulants_ids,
                         &mut audio_recorder,
@@ -349,7 +383,7 @@ fn spawn_audio_processing_thread<P>(
                         &mut voice_counter,
                         &stop_name_to_index_map,
                         sample_rate,
-                        &spawner_tx,
+                        &loader_pool,
                     );
                     new_voice_count += 1;
                 } else {
@@ -440,28 +474,26 @@ fn spawn_audio_processing_thread<P>(
             // Crossfade Logic
             // Checks if any attack voices are waiting for their release samples to be ready
             let mut crossfades_to_start: Vec<(u64, u64)> = Vec::with_capacity(16);
-            for (attack_id, attack_voice) in voices.iter() {
-                if attack_voice.is_awaiting_release_sample {
-                    if let Some(release_id) = attack_voice.release_voice_id {
-                        if let Some(rv) = voices.get(&release_id) {
-                            // Check if the release voice has buffered enough data to start playing
-                            // We need at least one buffer worth of data to be safe
-                            let frames_buffered = rv.input_buffer.len() / CHANNEL_COUNT;
-                            let rb_available = rv.consumer.occupied_len() / CHANNEL_COUNT;
-
-                            // Condition: Either we have data in the input buffer,
-                            // OR the ringbuffer has enough to fill it.
-                            if frames_buffered > 0 || rb_available > buffer_size_frames {
-                                crossfades_to_start.push((*attack_id, release_id));
-                            } else if rv.is_finished.load(Ordering::Relaxed) {
-                                // If the loader finished but gave us no data, abort the wait
-                                crossfades_to_start.push((*attack_id, u64::MAX));
-                            }
-                        } else {
-                            // Release voice died?
-                            crossfades_to_start.push((*attack_id, u64::MAX));
-                        }
+            let waiting_voices: Vec<(u64, u64)> = voices
+                .iter()
+                .filter(|(_, voice)| voice.is_awaiting_release_sample)
+                .filter_map(|(id, voice)| Some((*id, voice.release_voice_id?)))
+                .collect();
+            for (attack_id, release_id) in waiting_voices {
+                if let Some(rv) = voices.get_mut(&release_id) {
+                    // Check if the release voice has enough data to start playing.
+                    // We need more than one buffer worth of data to be safe.
+                    // Check for the end first, as data can arrive in between.
+                    let is_finished = rv.is_stream_finished();
+                    if !rv.input_buffer.is_empty() || rv.has_frames(buffer_size_frames + 1) {
+                        crossfades_to_start.push((attack_id, release_id));
+                    } else if is_finished {
+                        // If the loader finished but gave us no data, abort the wait
+                        crossfades_to_start.push((attack_id, u64::MAX));
                     }
+                } else {
+                    // Release voice died?
+                    crossfades_to_start.push((attack_id, u64::MAX));
                 }
             }
 
@@ -499,39 +531,19 @@ fn spawn_audio_processing_thread<P>(
                 let pitch_end = 1.0 + (trem_end_am - 1.0) * 0.1;
                 let avg_pitch = (pitch_start + pitch_end) * 0.5;
 
-                // Buffer Management (Lazy Compaction)
                 let needed_frames_float = buffer_size_frames as f32 * avg_pitch;
                 let needed_frames = needed_frames_float.ceil() as usize + 2; // +2 for interpolation safety
                 let needed_samples = needed_frames * CHANNEL_COUNT;
 
-                // If the buffer is getting too full/fragmented, compact it now.
-                // We keep valid data from buffer_start_idx onwards.
-                if voice.buffer_start_idx + needed_samples > voice.input_buffer.capacity() {
-                    let remaining = voice.input_buffer.len() - voice.buffer_start_idx;
-                    voice.input_buffer.copy_within(voice.buffer_start_idx.., 0);
-                    voice.input_buffer.truncate(remaining);
-                    voice.buffer_start_idx = 0;
-                }
-
-                // Fill Buffer
-                let available = voice.consumer.occupied_len() / CHANNEL_COUNT;
-                let to_read = available.min(needed_frames * 2);
-
-                if to_read > 0 {
-                    let read_samples = to_read * CHANNEL_COUNT;
-                    debug_assert!(read_samples <= scratch_read_buffer.len());
-                    let _ = voice
-                        .consumer
-                        .pop_slice(&mut scratch_read_buffer[..read_samples]);
-                    voice
-                        .input_buffer
-                        .extend_from_slice(&scratch_read_buffer[..read_samples]);
-                }
+                // Fill Buffer. A few extra frames are for rounding while the pitch changes.
+                // Check for the end first, as data can arrive in between.
+                let is_finished = voice.is_stream_finished();
+                voice.fill_input_buffer(needed_frames + 4);
 
                 // Check actual available data
                 let total_valid_samples = voice.input_buffer.len() - voice.buffer_start_idx;
                 if total_valid_samples < needed_samples {
-                    if voice.is_finished.load(Ordering::Relaxed) {
+                    if is_finished {
                         voices_to_remove.push(*voice_id);
                     }
                     continue;
@@ -641,7 +653,9 @@ fn spawn_audio_processing_thread<P>(
             // Remove voices
             if !voices_to_remove.is_empty() {
                 for vid in voices_to_remove.iter() {
-                    voices.remove(vid);
+                    if let Some(voice) = voices.remove(vid) {
+                        let _ = finished_voice_tx.send(voice);
+                    }
                 }
                 voices_to_remove.clear();
             }
@@ -747,38 +761,89 @@ pub fn start_audio_playback(
         ));
     }
 
-    valid_configs.sort_by(|a, b| {
-        if a.sample_format() == SampleFormat::F32 {
-            CmpOrdering::Less
-        } else if b.sample_format() == SampleFormat::F32 {
-            CmpOrdering::Greater
-        } else {
-            CmpOrdering::Equal
-        }
+    // Prefer the channel count the stream is opened with, as limits can differ between them
+    valid_configs.sort_by_key(|c| {
+        (
+            c.sample_format() != SampleFormat::F32,
+            c.channels() != stream_config.channels,
+        )
     });
 
     let best_config_range = &valid_configs[0];
     let sample_format = best_config_range.sample_format();
 
-    // Configure Buffer Size
-    let buffer_size = match best_config_range.buffer_size() {
-        SupportedBufferSize::Range { min, max } => {
-            let clamped = (requested_buffer_size as u32).clamp(*min, *max);
-            if clamped != requested_buffer_size as u32 {
-                log::warn!(
-                    "[Cpal] Requested buffer {}, clamped to hardware limits: {}",
-                    requested_buffer_size,
-                    clamped
-                );
-            }
-            BufferSize::Fixed(clamped)
-        }
-        SupportedBufferSize::Unknown => BufferSize::Fixed(requested_buffer_size as u32),
-    };
-
-    // Update the config with our specific rate and buffer size
-    stream_config.buffer_size = buffer_size;
     stream_config.sample_rate = sample_rate;
+
+    let mix_channels = 2;
+    let stop_signal = Arc::new(AtomicBool::new(false));
+    let err_callback = |err: cpal::Error| log::error!("[Stream Error] {}", err);
+    let device_channels = stream_config.channels as usize;
+
+    // Open the stream with the first buffer size the device accepts
+    let mut buffer_sizes = buffer_size_candidates(
+        requested_buffer_size as u32,
+        best_config_range.buffer_size(),
+    )
+    .into_iter()
+    .peekable();
+    let (stream, producer, actual_buffer_frames) = loop {
+        let buffer_frames = buffer_sizes
+            .next()
+            .ok_or_else(|| anyhow!("Invalid audio buffer size: {}", requested_buffer_size))?;
+        stream_config.buffer_size = BufferSize::Fixed(buffer_frames);
+
+        // Setup Ring Buffer
+        let ring_buf = HeapRb::<f32>::new(buffer_frames as usize * mix_channels * 3);
+        let (producer, consumer) = ring_buf.split();
+
+        let result = match sample_format {
+            SampleFormat::F32 => build_stream::<f32>(
+                &device,
+                stream_config,
+                consumer,
+                device_channels,
+                tui_tx.clone(),
+                err_callback,
+            ),
+            SampleFormat::I32 => build_stream::<i32>(
+                &device,
+                stream_config,
+                consumer,
+                device_channels,
+                tui_tx.clone(),
+                err_callback,
+            ),
+            SampleFormat::I16 => build_stream::<i16>(
+                &device,
+                stream_config,
+                consumer,
+                device_channels,
+                tui_tx.clone(),
+                err_callback,
+            ),
+            SampleFormat::U16 => build_stream::<u16>(
+                &device,
+                stream_config,
+                consumer,
+                device_channels,
+                tui_tx.clone(),
+                err_callback,
+            ),
+            _ => {
+                let errormessage = format!("Unsupported sample format: {:?}", sample_format);
+                log::error!("{:?}", errormessage.to_string());
+                return Err(anyhow!(errormessage));
+            }
+        };
+
+        match result {
+            Ok(stream) => break (stream, producer, buffer_frames as usize),
+            Err(e) if e.kind() == ErrorKind::UnsupportedConfig && buffer_sizes.peek().is_some() => {
+                log::warn!("[Cpal] Buffer size {} not accepted: {}", buffer_frames, e);
+            }
+            Err(e) => return Err(e.into()),
+        }
+    };
 
     log::info!(
         "[Cpal] Final Config: Rate={}Hz, Channels={}, Format={:?}, Buffer={:?}",
@@ -787,19 +852,6 @@ pub fn start_audio_playback(
         sample_format,
         stream_config.buffer_size
     );
-
-    // Setup Ring Buffer
-    let mix_channels = 2;
-    let actual_buffer_frames = match stream_config.buffer_size {
-        BufferSize::Fixed(v) => v as usize,
-        _ => requested_buffer_size,
-    };
-
-    let ring_buf_capacity = actual_buffer_frames * mix_channels * 3;
-    let ring_buf = HeapRb::<f32>::new(ring_buf_capacity);
-    let (producer, consumer) = ring_buf.split();
-
-    let stop_signal = Arc::new(AtomicBool::new(false));
 
     spawn_audio_processing_thread(
         rx,
@@ -810,53 +862,10 @@ pub fn start_audio_playback(
         gain,
         polyphony,
         max_new_voices_per_block,
-        tui_tx.clone(),
+        tui_tx,
         shared_midi_recorder,
         stop_signal.clone(),
     );
-
-    let err_callback = |err| log::error!("[Stream Error] {}", err);
-    let device_channels = stream_config.channels as usize;
-
-    let stream = match sample_format {
-        SampleFormat::F32 => build_stream::<f32>(
-            &device,
-            &stream_config,
-            consumer,
-            device_channels,
-            tui_tx,
-            err_callback,
-        )?,
-        SampleFormat::I32 => build_stream::<i32>(
-            &device,
-            &stream_config,
-            consumer,
-            device_channels,
-            tui_tx,
-            err_callback,
-        )?,
-        SampleFormat::I16 => build_stream::<i16>(
-            &device,
-            &stream_config,
-            consumer,
-            device_channels,
-            tui_tx,
-            err_callback,
-        )?,
-        SampleFormat::U16 => build_stream::<u16>(
-            &device,
-            &stream_config,
-            consumer,
-            device_channels,
-            tui_tx,
-            err_callback,
-        )?,
-        _ => {
-            let errormessage = format!("Unsupported sample format: {:?}", sample_format);
-            log::error!("{:?}", errormessage.to_string());
-            return Err(anyhow!(errormessage));
-        }
-    };
 
     stream.play()?;
     Ok(AudioHandle {
@@ -868,12 +877,12 @@ pub fn start_audio_playback(
 // Helper to handle different sample formats (F32, I16, U16) in a generic way
 fn build_stream<T>(
     device: &Device,
-    config: &StreamConfig,
+    config: StreamConfig,
     mut consumer: impl Consumer<Item = f32> + Send + 'static,
     device_channels: usize,
     tui_tx: mpsc::Sender<TuiMessage>,
-    err_fn: impl Fn(cpal::StreamError) + Send + 'static,
-) -> Result<Stream>
+    err_fn: impl Fn(cpal::Error) + Send + 'static,
+) -> Result<Stream, cpal::Error>
 where
     T: SizedSample + FromSample<f32> + Send + 'static,
 {
@@ -927,4 +936,51 @@ where
     )?;
 
     Ok(stream)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn matches_device_after_display_name_change() {
+        assert!(is_same_device(
+            r#"[Wasapi] "Speakers"/Ok(DeviceId(Wasapi, "{0.0.0}.{abc}"))"#,
+            r#"[Wasapi] "Speakers (USB Audio)"/Ok(DeviceId(Wasapi, "{0.0.0}.{abc}"))"#,
+        ));
+    }
+
+    #[test]
+    fn matches_jack_output_saved_by_older_versions() {
+        assert!(is_same_device(
+            r#"[Jack] "cpal_client_out"/Ok(DeviceId(Jack, "cpal_client_out"))"#,
+            r#"[Jack] "JACK Output"/Ok(DeviceId(Jack, "output"))"#,
+        ));
+    }
+
+    #[test]
+    fn does_not_mix_up_devices_or_hosts() {
+        let device = r#"[Alsa] "Card"/Ok(DeviceId(Alsa, "hw:0,0"))"#;
+        assert!(is_same_device(device, device));
+        assert!(!is_same_device(
+            device,
+            r#"[Alsa] "Card"/Ok(DeviceId(Alsa, "hw:1,0"))"#
+        ));
+        assert!(!is_same_device(
+            device,
+            r#"[Jack] "Card"/Ok(DeviceId(Jack, "hw:0,0"))"#
+        ));
+        assert!(!is_same_device("Card", "Other card"));
+    }
+
+    #[test]
+    fn prefers_requested_buffer_size_above_minimum() {
+        let fixed = SupportedBufferSize::Range { min: 480, max: 480 };
+        assert_eq!(buffer_size_candidates(1024, &fixed)[..2], [1024, 480]);
+        assert_eq!(buffer_size_candidates(128, &fixed)[0], 480);
+        // At 192 kHz the real minimum can be 195, although 4 was reported
+        let wide = SupportedBufferSize::Range { min: 4, max: 8192 };
+        assert_eq!(buffer_size_candidates(128, &wide)[..2], [128, 256]);
+        assert!(buffer_size_candidates(0, &SupportedBufferSize::Unknown).is_empty());
+    }
 }
