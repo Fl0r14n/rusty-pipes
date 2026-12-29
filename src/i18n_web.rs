@@ -108,10 +108,6 @@ pub fn web_translations() -> Value {
         t!("web.stops_channel_hint").into(),
     );
     s.insert(
-        "stops_own_keyboard".into(),
-        t!("web.stops_own_keyboard").into(),
-    );
-    s.insert(
         "stops_own_keyboard_hint".into(),
         t!("web.stops_own_keyboard_hint").into(),
     );
@@ -409,6 +405,9 @@ pub fn web_translations() -> Value {
     s.insert("learn_waiting".into(), t!("web.learn_waiting").into());
     s.insert("swell_pedal".into(), t!("gui.swell_pedal").into());
     s.insert("pedal_hint".into(), t!("keyboards.pedal_hint").into());
+    s.insert("file_title".into(), t!("keyboards.file_title").into());
+    s.insert("file_hint".into(), t!("keyboards.file_hint").into());
+    s.insert("file_off".into(), t!("keyboards.file_off").into());
     s.insert("learn_done".into(), t!("web.learn_done").into());
     s.insert("learn_timed_out".into(), t!("web.learn_timed_out").into());
 

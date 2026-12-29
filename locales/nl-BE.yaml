@@ -21,7 +21,7 @@ main:
 gui:
   app_title_fmt: "Rusty Pipes - %{name}"
   
-  footer_tip: "Tip: F1-F12 Oproepen, Shift+F1-F12 Opslaan, 'P' Paniek, Pijltjes om te navigeren, Enter/1-0 Schakelen, E/R Octaaf, +/- Versterking, [ / ] Polyfonie"
+  footer_tip: "Tip: F1-F12 Oproepen, Shift+F1-F12 Opslaan, 'P' Paniek, Pijltjes om te navigeren, Enter Schakelen, E/R Octaaf, +/- Versterking, [ / ] Polyfonie"
   recording_active: "OPNEMEN"
   rec_midi_start: "⏺ Opname MIDI"
   rec_midi_stop: "⏹ Stop MIDI"
@@ -324,7 +324,6 @@ web:
   presets_hint: "Tik op een preset om te laden. Lang ingedrukt houden (of rechts klikken) om op te slaan of een MIDI-trigger te leren."
   stops_channel_label: "Kanaal:"
   stops_channel_hint: "Alle wisselacties gelden voor dit kanaal."
-  stops_own_keyboard: "Eigen klavier"
   stops_own_keyboard_hint: "Eén klik schakelt een register in voor zijn klavier."
   stops_assign_hint: "Er is nog geen klavier toegewezen. Wijs de uwe toe onder ‘%{tab}’, zodat elk zijn eigen registers bespeelt."
   channel_fmt: "Kanaal %{num}"
@@ -490,3 +489,7 @@ keyboards:
   pedal_hint: "Kies een zwelpedaal en beweeg daarna het echte."
   none: "Dit orgel vermeldt zijn klavieren niet."
   not_assigned: "Niet toegewezen"
+  file_title: "MIDI-bestand"
+  file_channel_fmt: "Kanaal %{num}: %{count} noten"
+  file_hint: "Kies welk klavier elk kanaal van het bestand speelt."
+  file_off: "Uit"

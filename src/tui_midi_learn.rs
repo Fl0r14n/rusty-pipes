@@ -28,7 +28,7 @@ pub struct MidiLearnTuiState {
     pub target_name: String,
 
     // Navigation
-    pub row_idx: usize, // 0..15 (Internal Channels)
+    pub row_idx: usize, // Index into the channels of the stop
     pub col_idx: usize, // 0 = Enable, 1 = Disable, 2 = Clear
 
     // Logic
@@ -77,6 +77,14 @@ impl MidiLearnTuiState {
         self.last_interaction = Instant::now();
     }
 
+    /// The channel of each row. Tremulants and presets have one row and no channel.
+    fn list_channels(&self, app_state: &Arc<Mutex<AppState>>) -> Vec<u8> {
+        match self.target {
+            LearnTarget::Stop(index) => app_state.lock().unwrap().organ.list_stop_channels(index),
+            _ => vec![0],
+        }
+    }
+
     pub fn handle_input(&mut self, key: KeyCode, app_state: &Arc<Mutex<AppState>>) -> bool {
         // If learning, block everything except Esc
         if self.learning_slot.is_some() {
@@ -98,29 +106,26 @@ impl MidiLearnTuiState {
             }
             KeyCode::Down => {
                 if let LearnTarget::Stop(_) = self.target {
-                    self.row_idx = (self.row_idx + 1).min(15);
+                    let last = self.list_channels(app_state).len() - 1;
+                    self.row_idx = (self.row_idx + 1).min(last);
                 }
             }
             KeyCode::Left => self.col_idx = self.col_idx.saturating_sub(1),
             KeyCode::Right => self.col_idx = (self.col_idx + 1).min(2),
 
             KeyCode::Enter => {
-                // For Tremulants, we only have one "row" (index 0)
-                let effective_row = if let LearnTarget::Tremulant(_) = self.target {
-                    0
-                } else {
-                    self.row_idx
-                };
+                let channels = self.list_channels(app_state);
+                let channel = channels.get(self.row_idx).copied().unwrap_or(0);
 
                 match self.col_idx {
                     0 => {
                         // Learn Enable
-                        self.learning_slot = Some((effective_row as u8, true));
+                        self.learning_slot = Some((channel, true));
                         self.last_interaction = Instant::now();
                     }
                     1 => {
                         // Learn Disable
-                        self.learning_slot = Some((effective_row as u8, false));
+                        self.learning_slot = Some((channel, false));
                         self.last_interaction = Instant::now();
                     }
                     2 => {
@@ -128,7 +133,7 @@ impl MidiLearnTuiState {
                         let mut state = app_state.lock().unwrap();
                         match &self.target {
                             LearnTarget::Stop(idx) => {
-                                state.midi_control_map.clear_stop(*idx, effective_row as u8);
+                                state.midi_control_map.clear_stop(*idx, channel);
                             }
                             LearnTarget::Tremulant(id) => {
                                 state.midi_control_map.clear_tremulant(id);
@@ -230,13 +235,22 @@ pub fn draw_midi_learn_modal(
                 .get(idx)
                 .cloned()
                 .unwrap_or_default();
-            (0..16u8)
-                .map(|channel| {
+            let organ = &app_state.organ;
+            organ
+                .list_stop_channels(*idx)
+                .into_iter()
+                .enumerate()
+                .map(|(row, channel)| {
                     let config = control_map.get(&channel);
                     let enable_evt = config.and_then(|c| c.enable_event.clone());
                     let disable_evt = config.and_then(|c| c.disable_event.clone());
-                    let label = t!("tui_midi_learn.fmt_ch_short", num = channel + 1).to_string();
-                    build_row(channel as usize, label, enable_evt, disable_evt, tui_state)
+                    let label = match organ.manuals.get(channel as usize) {
+                        Some(manual) if organ.has_keyboards() => {
+                            organ.keyboard_name(&manual.id_str).to_string()
+                        }
+                        _ => t!("tui_midi_learn.fmt_ch_short", num = channel + 1).to_string(),
+                    };
+                    build_row(row, channel, label, enable_evt, disable_evt, tui_state)
                 })
                 .collect()
         }
@@ -250,6 +264,7 @@ pub fn draw_midi_learn_modal(
             let label = "Tremulant".to_string();
             // Single row, index 0
             vec![build_row(
+                0,
                 0,
                 label,
                 control.enable_event.clone(),
@@ -266,7 +281,7 @@ pub fn draw_midi_learn_modal(
                 .flatten();
             let label = "Preset".to_string();
             // Single row, Enable column is used for Trigger, Disable is N/A
-            vec![build_row(0, label, trigger, None, tui_state)]
+            vec![build_row(0, 0, label, trigger, None, tui_state)]
         }
     };
 
@@ -315,6 +330,7 @@ pub fn draw_midi_learn_modal(
 
 fn build_row(
     row_idx: usize,
+    channel: u8,
     label: String,
     enable_evt: Option<crate::config::MidiEventSpec>,
     disable_evt: Option<crate::config::MidiEventSpec>,
@@ -336,7 +352,7 @@ fn build_row(
     };
 
     // Cell 1: Enable
-    let enable_text = if tui_state.learning_slot == Some((row_idx as u8, true)) {
+    let enable_text = if tui_state.learning_slot == Some((channel, true)) {
         t!("midi_learn.status_listening").to_string()
     } else if let Some(evt) = enable_evt {
         evt.to_string()
@@ -345,7 +361,7 @@ fn build_row(
     };
 
     // Cell 2: Disable
-    let disable_text = if tui_state.learning_slot == Some((row_idx as u8, false)) {
+    let disable_text = if tui_state.learning_slot == Some((channel, false)) {
         t!("midi_learn.status_listening").to_string()
     } else if let Some(evt) = disable_evt {
         evt.to_string()

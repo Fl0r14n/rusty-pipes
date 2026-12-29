@@ -4,7 +4,7 @@ import { Tile } from '../atoms/Tile'
 import { attempt } from '../lib/actions'
 import { api, type Coupler, type Stop } from '../lib/api'
 import { sendCommand, startLearning } from '../lib/connection'
-import { describeOtherChannels, isStopOn, listDivisions, stopName } from '../lib/format'
+import { isStopOn, listDivisions, stopName } from '../lib/format'
 import { t } from '../lib/i18n'
 import { patch, refresh, useCouplers, useEnclosures, useKeyboards, useStops } from '../lib/queries'
 import { ActionDialog } from './ActionDialog'
@@ -30,7 +30,7 @@ const setCoupler = async (id: string, active: boolean) => {
 }
 
 interface StopsSectionProps {
-  /** Without a channel, each stop is switched for its own keyboard */
+  /** Only for organs that don't list their keyboards */
   channel: number | null
 }
 
@@ -58,7 +58,6 @@ export const StopsSection = ({ channel }: StopsSectionProps) => {
           <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-[repeat(auto-fill,minmax(170px,1fr))]">
             {group.map(stop => {
               const active = channel === null ? isStopOn(stop) : stop.active_channels.includes(channel)
-              const otherChannels = channel === null ? describeOtherChannels(stop) : ''
               return (
                 <Tile
                   key={stop.index}
@@ -68,7 +67,6 @@ export const StopsSection = ({ channel }: StopsSectionProps) => {
                   onTap={() => void setStop(stop, channel, !active)}
                   onLongPress={() => setSelected(stop)}>
                   <span className="max-w-full flex-auto truncate">{stopName(stop)}</span>
-                  {otherChannels && <span className="text-xs opacity-70">{t('channel_fmt', { num: otherChannels })}</span>}
                 </Tile>
               )
             })}
@@ -102,7 +100,7 @@ export const StopsSection = ({ channel }: StopsSectionProps) => {
       {selected && (
         <ActionDialog
           title={selected.name}
-          description={t('stop_actions_channel_fmt', { num: learnChannel + 1 })}
+          description={channel === null ? (selected.keyboard ?? '') : t('stop_actions_channel_fmt', { num: channel + 1 })}
           onClose={() => setSelected(undefined)}
           actions={[
             { label: t('stop_action_learn_enable'), onSelect: () => void learn(selected, true) },
@@ -114,7 +112,9 @@ export const StopsSection = ({ channel }: StopsSectionProps) => {
                 void attempt(
                   () => api.clearStopBinding(selected.index, learnChannel),
                   'err_clear_fmt',
-                  t('toast_cleared_stop_fmt', { name: selected.name, num: learnChannel + 1 })
+                  channel === null
+                    ? t('toast_cleared_tremulant_fmt', { name: selected.name })
+                    : t('toast_cleared_stop_fmt', { name: selected.name, num: learnChannel + 1 })
                 )
             }
           ]}

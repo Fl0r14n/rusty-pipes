@@ -21,7 +21,7 @@ main:
 gui:
   app_title_fmt: "Rusty Pipes - %{name}"
   
-  footer_tip: "Vihje: F1-F12 Lataa, Shift+F1-F12 Tallenna, 'P' Paniikki, Nuolet Siirry, Enter/1-0 Vaihda, E/R Oktaavi, +/- Gain, [ / ] Polyfonia"
+  footer_tip: "Vihje: F1-F12 Lataa, Shift+F1-F12 Tallenna, 'P' Paniikki, Nuolet Siirry, Enter Vaihda, E/R Oktaavi, +/- Gain, [ / ] Polyfonia"
   recording_active: "TALLENNETAAN"
   rec_midi_start: "⏺ Tallenna MIDI"
   rec_midi_stop: "⏹ Pysäytä MIDI"
@@ -324,7 +324,6 @@ web:
   presets_hint: "Napauta esiasetusta ladataksesi. Pitkä painallus (tai oikea klikkaus) tallentamiseen tai MIDI-liipaisimen oppimiseen."
   stops_channel_label: "Kanava:"
   stops_channel_hint: "Kaikki vaihtotoiminnot vaikuttavat tähän kanavaan."
-  stops_own_keyboard: "Oma koskettimisto"
   stops_own_keyboard_hint: "Napsautus kytkee äänikerran päälle sen omalle koskettimistolle."
   stops_assign_hint: "Yhtään koskettimistoa ei ole vielä määritetty. Määritä omasi kohdassa ”%{tab}”, jotta kukin soittaa omia äänikertojaan."
   channel_fmt: "Kanava %{num}"
@@ -490,3 +489,7 @@ keyboards:
   pedal_hint: "Valitse paisutuspoljin ja liikuta sitten oikeaa poljinta."
   none: "Nämä urut eivät ilmoita koskettimistojaan."
   not_assigned: "Ei määritetty"
+  file_title: "MIDI-tiedosto"
+  file_channel_fmt: "Kanava %{num}: %{count} nuottia"
+  file_hint: "Valitse, mikä koskettimisto soittaa tiedoston kunkin kanavan."
+  file_off: "Pois"

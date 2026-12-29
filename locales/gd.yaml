@@ -21,7 +21,7 @@ main:
 gui:
   app_title_fmt: "Rusty Pipes - %{name}"
   
-  footer_tip: "Leid: F1-F12 Ath-ghairm, Shift+F1-F12 Sàbhail, 'P' Clisgeadh, Saighdean Seòl, Enter/1-0 Toglaich, E/R Ochdamh, +/- Meudachadh, [ / ] Polafonaidh"
+  footer_tip: "Leid: F1-F12 Ath-ghairm, Shift+F1-F12 Sàbhail, 'P' Clisgeadh, Saighdean Seòl, Enter Toglaich, E/R Ochdamh, +/- Meudachadh, [ / ] Polafonaidh"
   recording_active: "A' CLÀRADH"
   rec_midi_start: "⏺ Clàraich MIDI"
   rec_midi_stop: "⏹ Stad MIDI"
@@ -324,7 +324,6 @@ web:
   presets_hint: "Bean ri ro-shuidheachadh airson a luchdachadh. Brùth fada (no clic deas) airson a shàbhaladh no triogair MIDI ionnsachadh."
   stops_channel_label: "Seanail:"
   stops_channel_hint: "Buinidh gach toglachadh ris an t-seanail seo."
-  stops_own_keyboard: "Meur-chlàr fhèin"
   stops_own_keyboard_hint: "Cuiridh aon bhriogadh stad air airson a' mheur-chlàir aige."
   stops_assign_hint: "Chan eil meur-chlàr air a shònrachadh fhathast. Sònraich an fheadhainn agad fo “%{tab}” gus an cluich gach fear na stadan aige fhèin."
   channel_fmt: "Seanail %{num}"
@@ -490,3 +489,7 @@ keyboards:
   pedal_hint: "Airson troighean at, tagh e agus gluais am fear fìor."
   none: "Chan eil an t-organ seo a' liostadh nam meur-chlàr aige."
   not_assigned: "Gun sònrachadh"
+  file_title: "Faidhle MIDI"
+  file_channel_fmt: "Seanail %{num}: %{count} pongan"
+  file_hint: "Tagh dè am meur-chlàr a chluicheas gach seanail san fhaidhle."
+  file_off: "Dheth"

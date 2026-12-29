@@ -21,7 +21,7 @@ main:
 gui:
   app_title_fmt: "Rusty Pipes - %{name}"
   
-  footer_tip: "Wskazówka: F1-F12 Wczytaj, Shift+F1-F12 Zapisz, 'P' Panika, Strzałki: Nawigacja, Enter/1-0 Przełącz, E/R Oktawa, +/- Wzmocnienie, [ / ] Polifonia"
+  footer_tip: "Wskazówka: F1-F12 Wczytaj, Shift+F1-F12 Zapisz, 'P' Panika, Strzałki: Nawigacja, Enter Przełącz, E/R Oktawa, +/- Wzmocnienie, [ / ] Polifonia"
   recording_active: "NAGRYWANIE"
   rec_midi_start: "⏺ Nagr. MIDI"
   rec_midi_stop: "⏹ Stop MIDI"
@@ -324,7 +324,6 @@ web:
   presets_hint: "Dotknij preset, aby załadować. Długie naciśnięcie (lub kliknięcie prawym) aby zapisać lub uczyć się wyzwalacza MIDI."
   stops_channel_label: "Kanał:"
   stops_channel_hint: "Wszystkie akcje przełączania działają na ten kanał."
-  stops_own_keyboard: "Własna klawiatura"
   stops_own_keyboard_hint: "Jedno kliknięcie włącza głos dla jego klawiatury."
   stops_assign_hint: "Nie przypisano jeszcze żadnej klawiatury. Przypisz swoje w „%{tab}”, aby każda grała własnymi głosami."
   channel_fmt: "Kanał %{num}"
@@ -490,3 +489,7 @@ keyboards:
   pedal_hint: "Aby przypisać pedał ekspresji, wybierz go i porusz prawdziwym."
   none: "Te organy nie podają swoich klawiatur."
   not_assigned: "Nieprzypisana"
+  file_title: "Plik MIDI"
+  file_channel_fmt: "Kanał %{num}: %{count} nut"
+  file_hint: "Wybierz, która klawiatura gra każdy kanał pliku."
+  file_off: "Wyłączone"

@@ -20,7 +20,7 @@ main:
 gui:
   app_title_fmt: "Rusty Pipes - %{name}"
   
-  footer_tip: "Tip: F1-F12 to Recall, Shift+F1-F12 to Save, 'P' for Panic, Arrows to Navigate, Enter/1-0 to Toggle, E/R for Octave, +/- for Gain, [ / ] for Polyphony"
+  footer_tip: "Tip: F1-F12 to Recall, Shift+F1-F12 to Save, 'P' for Panic, Arrows to Navigate, Enter to Toggle, E/R for Octave, +/- for Gain, [ / ] for Polyphony"
   recording_active: "RECORDING"
   rec_midi_start: "⏺ Rec MIDI"
   rec_midi_stop: "⏹ Stop MIDI Rec"
@@ -345,7 +345,6 @@ web:
   presets_hint: "Tap a preset to load. Long-press (or right-click) to save or learn a MIDI trigger."
   stops_channel_label: "Channel:"
   stops_channel_hint: "All toggle actions affect this channel."
-  stops_own_keyboard: "Own keyboard"
   stops_own_keyboard_hint: "One click turns a stop on for its keyboard."
   stops_assign_hint: "No keyboard is assigned yet. Assign yours under “%{tab}”, so that each one plays its own stops."
   channel_fmt: "Channel %{num}"
@@ -528,3 +527,7 @@ keyboards:
   pedal_hint: "For a swell pedal, choose it, then move the real one."
   none: "This organ doesn't list its keyboards."
   not_assigned: "Not assigned"
+  file_title: "MIDI file"
+  file_channel_fmt: "Channel %{num}: %{count} notes"
+  file_hint: "Choose which keyboard plays each channel of the file."
+  file_off: "Off"

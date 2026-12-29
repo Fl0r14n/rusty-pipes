@@ -21,7 +21,7 @@ main:
 gui:
   app_title_fmt: "Rusty Pipes - %{name}"
   
-  footer_tip: "Consilium: F1-F12 Revocare, Shift+F1-F12 Servare, 'P' Pavor, Sagittae Navigare, Enter/1-0 Commutare, E/R Octava, +/- Lucrum, [ / ] Polyphonia"
+  footer_tip: "Consilium: F1-F12 Revocare, Shift+F1-F12 Servare, 'P' Pavor, Sagittae Navigare, Enter Commutare, E/R Octava, +/- Lucrum, [ / ] Polyphonia"
   recording_active: "PERSCRIBENS"
   rec_midi_start: "⏺ Rec MIDI"
   rec_midi_stop: "⏹ Stop MIDI"
@@ -324,7 +324,6 @@ web:
   presets_hint: "Tange praeparatum ut oneretur. Diutius preme (vel dextere clica) ad servandum vel discendum exsuscitatorium MIDI."
   stops_channel_label: "Canalis:"
   stops_channel_hint: "Omnes actiones permutationis huic canali applicantur."
-  stops_own_keyboard: "Claviatura propria"
   stops_own_keyboard_hint: "Uno ictu registrum pro claviatura sua excitatur."
   stops_assign_hint: "Nulla claviatura adhuc assignata est. Assigna tuas sub «%{tab}», ut quaeque registra sua canat."
   channel_fmt: "Canalis %{num}"
@@ -490,3 +489,7 @@ keyboards:
   pedal_hint: "Pedale expressivum elige, deinde verum move."
   none: "Hoc organum claviaturas suas non enumerat."
   not_assigned: "Non assignata"
+  file_title: "Fasciculus MIDI"
+  file_channel_fmt: "Canalis %{num}: %{count} notae"
+  file_hint: "Elige quae claviatura quemque canalem fasciculi canat."
+  file_off: "Exclusum"

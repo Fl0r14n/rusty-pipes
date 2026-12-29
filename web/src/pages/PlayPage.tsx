@@ -9,6 +9,7 @@ import { SelectSetting } from '../molecules/SelectSetting'
 import { AddOrganButton } from '../organisms/AddOrganButton'
 import { AudioSection } from '../organisms/AudioSection'
 import { KeyboardsSection } from '../organisms/KeyboardsSection'
+import { MidiFileSection } from '../organisms/MidiFileSection'
 import { OrgansSection } from '../organisms/OrgansSection'
 import { PresetsSection } from '../organisms/PresetsSection'
 import { RecordingSection } from '../organisms/RecordingSection'
@@ -26,10 +27,9 @@ export const PlayPage = ({ tab, onTabChange }: PlayPageProps) => {
   const { data: stops = [] } = useStops()
   const { data: couplers = [] } = useCouplers()
   const { data: enclosures = [] } = useEnclosures()
-  const [chosenChannel, setChannel] = useState<number | null>(null)
+  const [chosenChannel, setChannel] = useState(0)
   const hasOwnKeyboards = stops.some(stop => stop.channel !== null)
-  const channel = hasOwnKeyboards ? chosenChannel : (chosenChannel ?? 0)
-  const ownKeyboard = { value: null, label: t('stops_own_keyboard') }
+  const channel = hasOwnKeyboards ? null : chosenChannel
 
   const sections: Section[] = [
     {
@@ -42,13 +42,8 @@ export const PlayPage = ({ tab, onTabChange }: PlayPageProps) => {
       id: 'stops',
       label: t(couplers.length > 0 ? 'tab_stops_couplers' : 'tab_stops'),
       hint: t(channel === null ? 'stops_own_keyboard_hint' : 'stops_channel_hint'),
-      extra: (
-        <SelectSetting
-          label={t('stops_channel_label')}
-          value={channel}
-          choices={[...(hasOwnKeyboards ? [ownKeyboard] : []), ...channelChoices()]}
-          onSelect={setChannel}
-        />
+      extra: channel !== null && (
+        <SelectSetting label={t('stops_channel_label')} value={channel} choices={channelChoices()} onSelect={setChannel} />
       ),
       content: <StopsSection channel={channel} />
     },
@@ -62,7 +57,12 @@ export const PlayPage = ({ tab, onTabChange }: PlayPageProps) => {
       id: 'keyboards',
       label: t('keyboards_title'),
       hint: enclosures.length > 0 ? `${t('keyboards_hint')} ${t('pedal_hint')}` : t('keyboards_hint'),
-      content: <KeyboardsSection />
+      content: (
+        <>
+          <KeyboardsSection />
+          <MidiFileSection />
+        </>
+      )
     },
     { id: 'audio', label: t('tab_audio'), content: <AudioSection /> },
     { id: 'recording', label: t('tab_recording'), content: <RecordingSection /> },

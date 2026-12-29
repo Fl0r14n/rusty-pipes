@@ -16,7 +16,8 @@ use utoipa_swagger_ui::SwaggerUi;
 
 use crate::app::{AppMessage, LoadingState, MainLoopAction, WsMessage};
 use crate::app_state::{
-    AppState, ConsolePart, WebLearnSession, WebLearnTarget, describe_pedal_input,
+    AppState, ConsolePart, WebLearnSession, WebLearnTarget, describe_file_channel,
+    describe_pedal_input,
 };
 use crate::audio::get_supported_sample_rates;
 use crate::config::{
@@ -212,6 +213,28 @@ pub struct CouplerResponse {
 }
 
 #[derive(Serialize, ToSchema)]
+pub struct MidiFileResponse {
+    name: String,
+    channels: Vec<MidiFileChannelResponse>,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct MidiFileChannelResponse {
+    /// Channel in the file (0-15)
+    channel: u8,
+    /// E.g. "Channel 1: 842 notes (Manual I)"
+    label: String,
+    /// Virtual channel (0-15) of the keyboard that plays it. Unset if it is off.
+    keyboard: Option<u8>,
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct MidiFileChannelRequest {
+    /// Virtual channel (0-15) of the keyboard, or null for silence
+    keyboard: Option<u8>,
+}
+
+#[derive(Serialize, ToSchema)]
 pub struct EnclosureResponse {
     id: String,
     /// Named after its keyboards if possible, e.g. "Swell pedal: Swell"
@@ -388,6 +411,8 @@ macro_rules! require_config {
         get_couplers,
         set_coupler,
         get_enclosures,
+        get_midi_file,
+        set_midi_file_channel,
         set_enclosure,
         clear_enclosure_binding,
         get_tremulants,
@@ -598,7 +623,7 @@ async fn get_stops(data: web::Data<ApiData>) -> impl Responder {
 }
 
 /// Turns a stop on for the keyboard it belongs to, or off on all channels.
-/// If its keyboard isn't known, the first channel plays it.
+/// If its keyboard isn't known, the first manual plays it.
 #[utoipa::path(
     post, path = "/stops/{stop_id}", tag = "Stops",
     request_body = ChannelUpdateRequest,
@@ -631,7 +656,8 @@ async fn update_stop(
     }
 }
 
-/// Enables or disables a specific stop for a specific virtual MIDI channel.
+/// Enables or disables a specific stop for a specific virtual MIDI channel. If the
+/// keyboard of the stop is known, it is always switched for that one instead.
 #[utoipa::path(
     post, path = "/stops/{stop_id}/channels/{channel_id}", tag = "Stops",
     request_body = ChannelUpdateRequest,
@@ -1139,7 +1165,10 @@ async fn midi_learn_start(
                 Some(i) => i,
                 None => return HttpResponse::BadRequest().body("stop_index is required"),
             };
+            let stop_channels = state.organ.list_stop_channels(stop_index);
+            let has_keyboards = state.organ.has_keyboards();
             let channel = match body.channel {
+                _ if has_keyboards => stop_channels[0],
                 Some(c) if c <= 15 => c,
                 _ => return HttpResponse::BadRequest().body("channel (0-15) is required"),
             };
@@ -1148,12 +1177,12 @@ async fn midi_learn_start(
                 Some(s) => s.name.clone(),
                 None => return HttpResponse::NotFound().body("Stop not found"),
             };
-            let label = format!(
-                "Stop '{}' Ch{} ({})",
-                stop_name,
-                channel + 1,
-                if is_enable { "Enable" } else { "Disable" }
-            );
+            let action = if is_enable { "Enable" } else { "Disable" };
+            let label = if has_keyboards {
+                format!("Stop '{}' ({})", stop_name, action)
+            } else {
+                format!("Stop '{}' Ch{} ({})", stop_name, channel + 1, action)
+            };
             (
                 WebLearnTarget::Stop {
                     stop_index,
@@ -1381,7 +1410,11 @@ async fn clear_stop_binding(
         return HttpResponse::BadRequest().body("Channel ID > 15");
     }
     let mut state = play.app_state.lock().unwrap();
-    state.midi_control_map.clear_stop(stop_index, channel);
+    for own in state.organ.list_stop_channels(stop_index) {
+        if own == channel || state.organ.has_keyboards() {
+            state.midi_control_map.clear_stop(stop_index, own);
+        }
+    }
     let organ_id = state.organ_id.clone();
     let _ = state.midi_control_map.save(&organ_id);
     state.add_midi_log(format!(
@@ -1455,6 +1488,49 @@ async fn get_keyboards(data: web::Data<ApiData>) -> impl Responder {
         })
         .collect();
     HttpResponse::Ok().json(keyboards)
+}
+
+/// Returns the open MIDI file with the keyboards that play its channels, or null.
+#[utoipa::path(
+    get, path = "/midi-file", tag = "General",
+    responses((status = 200, body = Option<MidiFileResponse>))
+)]
+async fn get_midi_file(data: web::Data<ApiData>) -> impl Responder {
+    let play = require_play!(data);
+    let state = play.app_state.lock().unwrap();
+    let channels = state.list_file_channels().into_iter();
+    let channels: Vec<_> = channels
+        .map(|(channel, keyboard)| MidiFileChannelResponse {
+            channel: channel.channel,
+            label: describe_file_channel(&channel),
+            keyboard,
+        })
+        .collect();
+    let file = (!channels.is_empty()).then(|| MidiFileResponse {
+        name: state.get_midi_file_name(),
+        channels,
+    });
+    HttpResponse::Ok().json(file)
+}
+
+/// Lets a keyboard play a channel of the open MIDI file, or none.
+#[utoipa::path(
+    post, path = "/midi-file/channels/{channel}", tag = "General",
+    request_body = MidiFileChannelRequest,
+    params(("channel" = u8, Path, description = "Channel in the file (0-15)")),
+    responses((status = 200), (status = 400))
+)]
+async fn set_midi_file_channel(
+    path: web::Path<u8>,
+    body: web::Json<MidiFileChannelRequest>,
+    data: web::Data<ApiData>,
+) -> impl Responder {
+    let play = require_play!(data);
+    let mut state = play.app_state.lock().unwrap();
+    match state.set_file_route(path.into_inner(), body.keyboard) {
+        Ok(()) => HttpResponse::Ok().json(serde_json::json!({"status": "success"})),
+        Err(e) => HttpResponse::BadRequest().body(e.to_string()),
+    }
 }
 
 /// Removes the MIDI device assigned to a keyboard. Idempotent.
@@ -2534,6 +2610,11 @@ pub fn start_api_server(
                 .route("/record/audio", web::post().to(start_stop_audio_recording))
                 // Tremulants
                 .route("/enclosures", web::get().to(get_enclosures))
+                .route("/midi-file", web::get().to(get_midi_file))
+                .route(
+                    "/midi-file/channels/{channel}",
+                    web::post().to(set_midi_file_channel),
+                )
                 .route("/enclosures/{enclosure_id}", web::post().to(set_enclosure))
                 .route(
                     "/midi-bindings/enclosure/{enclosure_id}",

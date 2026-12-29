@@ -288,14 +288,22 @@ fn draw_stop_grid(
             .striped(true)
             .spacing([20.0, 8.0])
             .show(ui, |ui| {
-                ui.label(egui::RichText::new(t!("midi_learn.col_internal_channel")).strong());
+                let (channels, has_keyboards) = {
+                    let organ = &app_state.lock().unwrap().organ;
+                    (organ.list_stop_channels(stop_idx), organ.has_keyboards())
+                };
+                if !has_keyboards {
+                    ui.label(egui::RichText::new(t!("midi_learn.col_internal_channel")).strong());
+                }
                 ui.label(egui::RichText::new(t!("midi_learn.col_enable_event")).strong());
                 ui.label(egui::RichText::new(t!("midi_learn.col_disable_event")).strong());
                 ui.label(egui::RichText::new(t!("midi_learn.col_actions")).strong());
                 ui.end_row();
 
-                for channel in 0..16u8 {
-                    ui.label(t!("midi_learn.channel_fmt", num = channel + 1));
+                for channel in channels {
+                    if !has_keyboards {
+                        ui.label(t!("midi_learn.channel_fmt", num = channel + 1));
+                    }
 
                     let config = control_map.get(&channel);
                     let enable_evt = config.and_then(|c| c.enable_event.as_ref());

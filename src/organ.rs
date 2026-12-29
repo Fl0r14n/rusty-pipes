@@ -400,6 +400,37 @@ impl Organ {
             .map(|(channel, _)| channel)
     }
 
+    /// Whether the organ definition says which keyboards its stops belong to. Stops
+    /// are then on or off for their keyboard, and channels aren't shown.
+    pub fn has_keyboards(&self) -> bool {
+        self.stops.iter().any(|s| self.channel_of_stop(s).is_some())
+    }
+
+    /// The virtual MIDI channel of the keyboard to play if none was chosen.
+    pub fn channel_of_first_manual(&self) -> u8 {
+        let manual = (0..16).zip(&self.manuals).find(|(_, m)| !m.is_pedal);
+        manual.map_or(0, |(channel, _)| channel)
+    }
+
+    /// The channels a stop can be switched for: only its own if keyboards are known.
+    pub fn list_stop_channels(&self, index: usize) -> Vec<u8> {
+        if !self.has_keyboards() {
+            return (0..16).collect();
+        }
+        let own = self.stops.get(index).and_then(|s| self.channel_of_stop(s));
+        vec![own.unwrap_or_else(|| self.channel_of_first_manual())]
+    }
+
+    /// The channels that really play a stop. It can only be played on its own keyboard,
+    /// or on any channel if that isn't known.
+    pub fn resolve_stop_channels(&self, index: usize, channels: &BTreeSet<u8>) -> BTreeSet<u8> {
+        let own = self.stops.get(index).and_then(|s| self.channel_of_stop(s));
+        match own {
+            Some(own) if !channels.is_empty() => BTreeSet::from([own]),
+            _ => channels.clone(),
+        }
+    }
+
     /// Finds the swell pedals of each rank through its windchest group.
     pub fn link_enclosures(&mut self) {
         let without_zeros = |id: &str| id.trim_start_matches('0').to_string();
@@ -1224,6 +1255,8 @@ impl Organ {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::config::MidiEventSpec;
+    use crate::midi_control::MidiControlMap;
 
     #[test]
     fn a_stop_is_played_on_the_channel_of_its_keyboard() {
@@ -1293,5 +1326,48 @@ mod tests {
         // Without a known keyboard any channel counts
         assert!(organ.is_stop_on(&Stop::default(), &BTreeSet::from([0])));
         assert!(!organ.is_stop_on(&Stop::default(), &BTreeSet::new()));
+    }
+
+    #[test]
+    fn stops_are_only_played_on_their_own_keyboard() {
+        let manual = |id: &str, is_pedal| Manual {
+            id_str: id.to_string(),
+            is_pedal,
+            ..Default::default()
+        };
+        let stop = |id: Option<&str>| Stop {
+            manual_id: id.map(str::to_string),
+            ..Default::default()
+        };
+        let mut organ = Organ {
+            manuals: vec![manual("P", true), manual("I", false), manual("II", false)],
+            stops: vec![stop(Some("II")), stop(None)],
+            ..Default::default()
+        };
+        let pressed = BTreeSet::from([0, 5]);
+        assert!(organ.has_keyboards());
+        assert_eq!(organ.channel_of_first_manual(), 1);
+        assert_eq!(
+            organ.resolve_stop_channels(0, &pressed),
+            BTreeSet::from([2])
+        );
+        assert!(organ.resolve_stop_channels(0, &BTreeSet::new()).is_empty());
+        assert_eq!(organ.resolve_stop_channels(1, &pressed), pressed);
+        assert_eq!(organ.list_stop_channels(0), [2]);
+        assert_eq!(organ.list_stop_channels(1), [1]);
+
+        // Controls that were learned for other channels
+        let mut controls = MidiControlMap::new();
+        let event = MidiEventSpec::SysEx(vec![1]);
+        controls.learn_stop(0, 4, event.clone(), true);
+        controls.move_stops_to_keyboards(&organ);
+        assert_eq!(controls.stops[&0].keys().collect::<Vec<_>>(), [&2]);
+        assert_eq!(controls.check_event(&event).len(), 1);
+
+        organ.manuals.clear();
+        assert!(!organ.has_keyboards());
+        assert_eq!(organ.channel_of_first_manual(), 0);
+        assert_eq!(organ.resolve_stop_channels(0, &pressed), pressed);
+        assert_eq!(organ.list_stop_channels(0).len(), 16);
     }
 }

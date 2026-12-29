@@ -13,6 +13,7 @@ use std::time::{Duration, Instant};
 
 use crate::app::TuiMessage;
 use crate::config::{MidiDeviceConfig, MidiMappingMode, stable_midi_name};
+use crate::midi_file::{SharedFileRoutes, SoundingFileNotes};
 use crate::midi_keyboards::SharedKeyboardRouter;
 use crate::midi_recorder::MidiRecorder;
 
@@ -105,7 +106,9 @@ fn process_live_midi_message(
     let msg_type = status & 0xF0;
 
     // --- APPLY MAPPING ---
+    let mut default_channel = None;
     let assigned_channel = keyboard_router.lock().ok().and_then(|mut router| {
+        default_channel = router.get_default_channel();
         if msg_type == 0x90 && message[2] > 0 {
             router.key_pressed(device_name, raw_channel);
         }
@@ -117,7 +120,7 @@ fn process_live_midi_message(
         router.get_channel(device_name, raw_channel)
     });
     // Keyboards that aren't assigned use the mapping of their device
-    let target_channel = assigned_channel.unwrap_or_else(|| match config.mapping_mode {
+    let control_channel = assigned_channel.unwrap_or_else(|| match config.mapping_mode {
         MidiMappingMode::Simple => config.simple_target_channel,
         MidiMappingMode::Complex => {
             // Safety check for array bounds (0-15)
@@ -128,6 +131,13 @@ fn process_live_midi_message(
                 .unwrap_or(raw_channel)
         }
     });
+    // Channel 1 is the preset, not a choice. Learned controls keep the mapped channel.
+    let is_preset =
+        config.mapping_mode == MidiMappingMode::Simple && config.simple_target_channel == 0;
+    let target_channel = match default_channel {
+        Some(channel) if assigned_channel.is_none() && is_preset => channel,
+        _ => control_channel,
+    };
 
     let channels = track_held_notes(
         held_notes,
@@ -155,7 +165,18 @@ fn process_live_midi_message(
         mapped_message.extend_from_slice(&message[1..]);
 
         // Pass to the parser
-        parse_and_send(&mapped_message, tui_tx, channel);
+        let control_channel = if channel == target_channel {
+            control_channel
+        } else {
+            channel
+        };
+        parse_and_send(
+            &mapped_message,
+            tui_tx,
+            raw_channel,
+            channel,
+            control_channel,
+        );
     }
 }
 
@@ -195,8 +216,16 @@ fn track_held_notes(
     channels
 }
 
-/// Parses the (mapped) message and sends TUI/Audio events.
-fn parse_and_send(message: &[u8], tui_tx: &Sender<TuiMessage>, channel: u8) {
+/// Parses the (mapped) message and sends TUI/Audio events. The log shows the channel
+/// that the device sent.
+/// Notes are played on `channel`, and matched with learned controls on `control_channel`.
+fn parse_and_send(
+    message: &[u8],
+    tui_tx: &Sender<TuiMessage>,
+    raw_channel: u8,
+    channel: u8,
+    control_channel: u8,
+) {
     let now = Instant::now();
     let status = message[0];
 
@@ -210,18 +239,23 @@ fn parse_and_send(message: &[u8], tui_tx: &Sender<TuiMessage>, channel: u8) {
                 let log_msg = format!(
                     "Note On: {} (Ch {}, Vel {})",
                     note_name,
-                    channel + 1,
+                    raw_channel + 1,
                     velocity
                 );
                 let _ = tui_tx.send(TuiMessage::MidiLog(log_msg));
-                let _ = tui_tx.send(TuiMessage::MidiNoteOn(note, velocity, channel));
+                let _ = tui_tx.send(TuiMessage::MidiNoteOn(
+                    note,
+                    velocity,
+                    channel,
+                    control_channel,
+                ));
                 let _ = tui_tx.send(TuiMessage::TuiNoteOn(note, channel, now));
             } else {
                 // Velocity 0 = Note Off
                 let note_name = midi_note_to_name(note);
-                let log_msg = format!("Note Off: {} (Ch {})", note_name, channel + 1);
+                let log_msg = format!("Note Off: {} (Ch {})", note_name, raw_channel + 1);
                 let _ = tui_tx.send(TuiMessage::MidiLog(log_msg));
-                let _ = tui_tx.send(TuiMessage::MidiNoteOff(note, channel));
+                let _ = tui_tx.send(TuiMessage::MidiNoteOff(note, channel, control_channel));
                 let _ = tui_tx.send(TuiMessage::TuiNoteOff(note, channel, now));
             }
         }
@@ -229,9 +263,9 @@ fn parse_and_send(message: &[u8], tui_tx: &Sender<TuiMessage>, channel: u8) {
             // Note Off
             let note = message[1];
             let note_name = midi_note_to_name(note);
-            let log_msg = format!("Note Off: {} (Ch {})", note_name, channel + 1);
+            let log_msg = format!("Note Off: {} (Ch {})", note_name, raw_channel + 1);
             let _ = tui_tx.send(TuiMessage::MidiLog(log_msg));
-            let _ = tui_tx.send(TuiMessage::MidiNoteOff(note, channel));
+            let _ = tui_tx.send(TuiMessage::MidiNoteOff(note, channel, control_channel));
             let _ = tui_tx.send(TuiMessage::TuiNoteOff(note, channel, now));
         }
         0xB0 => {
@@ -239,7 +273,7 @@ fn parse_and_send(message: &[u8], tui_tx: &Sender<TuiMessage>, channel: u8) {
             let controller = message[1];
             if controller == 123 {
                 // All Notes Off
-                let log_msg = format!("All Off (Ch {})", channel + 1);
+                let log_msg = format!("All Off (Ch {})", raw_channel + 1);
                 let _ = tui_tx.send(TuiMessage::MidiLog(log_msg));
                 let _ = tui_tx.send(TuiMessage::MidiChannelNotesOff(channel));
                 let _ = tui_tx.send(TuiMessage::TuiAllNotesOff);
@@ -306,6 +340,7 @@ pub fn play_midi_file(
     path: PathBuf,
     tui_tx: Sender<TuiMessage>,
     stop_signal: Arc<AtomicBool>,
+    routes: SharedFileRoutes,
 ) -> Result<JoinHandle<()>> {
     // Create a channel for seek commands
     let (seek_tx, seek_rx) = mpsc::channel::<i32>();
@@ -345,6 +380,7 @@ pub fn play_midi_file(
 
         // For restarting playback (rewind/seek)
         let mut start_at_seconds = 0.0;
+        let mut sounding = SoundingFileNotes::default();
 
         loop {
             // Yield
@@ -398,10 +434,12 @@ pub fn play_midi_file(
                             // Do nothing, just continue playing
                         } else {
                             start_at_seconds = new_time;
-                            // Send "All Notes Off" to clear hanging notes
+                            // Clear hanging notes
+                            for (note, channel) in sounding.stop_all(None) {
+                                let _ =
+                                    tui_tx.send(TuiMessage::MidiNoteOff(note, channel, channel));
+                            }
                             let _ = tui_tx.send(TuiMessage::TuiAllNotesOff);
-                            // 0xB0 123 is All Notes Off standard CC, do for channel 0 (visual aid mostly)
-                            let _ = tui_tx.send(TuiMessage::MidiChannelNotesOff(0));
 
                             break; // BREAK inner loop -> Restarts Outer Loop with new `start_at_seconds`
                         }
@@ -489,45 +527,59 @@ pub fn play_midi_file(
                         if !is_fast_forwarding {
                             let channel_num = channel.as_int();
                             match message {
-                                MidlyMidiMessage::NoteOn { key, vel } => {
+                                MidlyMidiMessage::NoteOn { key, vel } if vel > 0 => {
                                     let key = key.as_int();
-                                    let vel = vel.as_int();
-                                    if vel > 0 {
+                                    let (ended, route) = sounding.start(&routes, channel_num, key);
+                                    if let Some(channel) = ended {
+                                        let _ = tui_tx
+                                            .send(TuiMessage::MidiNoteOff(key, channel, channel));
+                                        let _ = tui_tx.send(TuiMessage::TuiNoteOff(
+                                            key,
+                                            channel,
+                                            Instant::now(),
+                                        ));
+                                    }
+                                    if let Some(channel) = route {
                                         let _ = tui_tx.send(TuiMessage::MidiNoteOn(
                                             key,
-                                            vel,
-                                            channel_num,
+                                            vel.as_int(),
+                                            channel,
+                                            channel,
                                         ));
                                         let _ = tui_tx.send(TuiMessage::TuiNoteOn(
                                             key,
-                                            channel_num,
-                                            Instant::now(),
-                                        ));
-                                    } else {
-                                        let _ =
-                                            tui_tx.send(TuiMessage::MidiNoteOff(key, channel_num));
-                                        let _ = tui_tx.send(TuiMessage::TuiNoteOff(
-                                            key,
-                                            channel_num,
+                                            channel,
                                             Instant::now(),
                                         ));
                                     }
                                 }
-                                MidlyMidiMessage::NoteOff { key, .. } => {
+                                MidlyMidiMessage::NoteOn { key, .. }
+                                | MidlyMidiMessage::NoteOff { key, .. } => {
                                     let key = key.as_int();
-                                    let _ = tui_tx.send(TuiMessage::MidiNoteOff(key, channel_num));
-                                    let _ = tui_tx.send(TuiMessage::TuiNoteOff(
-                                        key,
-                                        channel_num,
-                                        Instant::now(),
-                                    ));
+                                    if let Some(channel) = sounding.stop(channel_num, key) {
+                                        let _ = tui_tx
+                                            .send(TuiMessage::MidiNoteOff(key, channel, channel));
+                                        let _ = tui_tx.send(TuiMessage::TuiNoteOff(
+                                            key,
+                                            channel,
+                                            Instant::now(),
+                                        ));
+                                    }
                                 }
                                 MidlyMidiMessage::Controller { controller, .. } => {
                                     // CC #123 is "All Notes Off"
                                     if controller.as_int() == 123 {
-                                        let _ = tui_tx
-                                            .send(TuiMessage::MidiChannelNotesOff(channel_num));
-                                        let _ = tui_tx.send(TuiMessage::TuiAllNotesOff);
+                                        let stopped = sounding.stop_all(Some(channel_num));
+                                        for (note, channel) in stopped {
+                                            let _ = tui_tx.send(TuiMessage::MidiNoteOff(
+                                                note, channel, channel,
+                                            ));
+                                            let _ = tui_tx.send(TuiMessage::TuiNoteOff(
+                                                note,
+                                                channel,
+                                                Instant::now(),
+                                            ));
+                                        }
                                     }
                                     // TODO: Handle Sustain command (CC #64)
                                 }
@@ -655,5 +707,37 @@ mod tests {
         assert_eq!(track_held_notes(&held, 0x90, 0, 2, 60, 100), [2]);
         assert_eq!(track_held_notes(&held, 0xB0, 0, 2, 123, 0), [2, 0]);
         assert!(held.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn devices_that_are_not_assigned_play_the_first_manual() {
+        let router = SharedKeyboardRouter::default();
+        router.lock().unwrap().set_default_channel(Some(1));
+        let play = |config: &MidiDeviceConfig| {
+            let (tui_tx, rx) = std::sync::mpsc::channel();
+            let held = HeldNotes::default();
+            let recorder = Arc::default();
+            process_live_midi_message(
+                &[0x90, 60, 100],
+                &tui_tx,
+                config,
+                "Piano",
+                &recorder,
+                &held,
+                &router,
+            );
+            let note = rx.try_iter().find_map(|message| match message {
+                TuiMessage::MidiNoteOn(_, _, channel, control_channel) => {
+                    Some((channel, control_channel))
+                }
+                _ => None,
+            });
+            note.unwrap()
+        };
+        let mut config = MidiDeviceConfig::default();
+        // Controls that were learned before still match
+        assert_eq!(play(&config), (1, 0));
+        config.simple_target_channel = 3;
+        assert_eq!(play(&config), (3, 3));
     }
 }

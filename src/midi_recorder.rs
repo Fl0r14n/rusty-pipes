@@ -1,11 +1,13 @@
 use anyhow::Result;
 use chrono::Local;
 use midly::{
-    Format, Header, MidiMessage as MidlyMidiMessage, Smf, Timing, TrackEvent, TrackEventKind,
-    num::*,
+    Format, Header, MetaMessage, MidiMessage as MidlyMidiMessage, Smf, Timing, TrackEvent,
+    TrackEventKind, num::*,
 };
 use std::fs;
 use std::time::Instant;
+
+use crate::midi_file::RECORDING_MARK;
 
 pub struct MidiRecorder {
     track: Vec<TrackEvent<'static>>,
@@ -70,6 +72,23 @@ impl MidiRecorder {
         }
     }
 
+    pub fn create_file(&self) -> Smf<'static> {
+        // Use Format::SingleTrack (Type 0 MIDI file)
+        // Wrap timing (480) in u15
+        let header = Header::new(Format::SingleTrack, Timing::Metrical(u15::from(480)));
+
+        let mut smf = Smf::new(header);
+
+        let mut track = vec![TrackEvent {
+            delta: u28::from(0),
+            kind: TrackEventKind::Meta(MetaMessage::Text(RECORDING_MARK)),
+        }];
+        track.extend_from_slice(&self.track);
+        // Smf expects a Vec of tracks. Since Format is SingleTrack, we push one track.
+        smf.tracks.push(track);
+        smf
+    }
+
     pub fn save(&self) -> Result<String> {
         let config_path = confy::get_configuration_file_path("rusty-pipes", "settings")?;
         let parent = config_path
@@ -84,16 +103,7 @@ impl MidiRecorder {
         let filename = format!("{}_{}_virtual.mid", self.organ_name, timestamp);
         let path = recording_dir.join(&filename);
 
-        // Use Format::SingleTrack (Type 0 MIDI file)
-        // Wrap timing (480) in u15
-        let header = Header::new(Format::SingleTrack, Timing::Metrical(u15::from(480)));
-
-        let mut smf = Smf::new(header);
-
-        // Smf expects a Vec of tracks. Since Format is SingleTrack, we push one track.
-        smf.tracks.push(self.track.clone());
-
-        smf.save(&path)?;
+        self.create_file().save(&path)?;
 
         log::info!("Saved MIDI file to {:?}", path);
         Ok(path.to_string_lossy().to_string())
