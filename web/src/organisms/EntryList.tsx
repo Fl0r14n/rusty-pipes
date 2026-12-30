@@ -1,10 +1,10 @@
-import { DragDropProvider, KeyboardSensor, PointerSensor } from '@dnd-kit/react'
-import { isSortable } from '@dnd-kit/react/sortable'
 import { cn } from 'cn'
 import type { ReactNode } from 'react'
 import { Empty } from '../atoms/Empty'
+import { moveItem } from '../lib/concerts'
 import { type Entry, EntryCard } from '../molecules/EntryCard'
 import { SortableCard } from '../molecules/SortableCard'
+import { SortableList } from '../molecules/SortableList'
 
 interface EntryListProps<Id extends string | number> {
   entries?: Entry<Id>[] | undefined
@@ -16,9 +16,6 @@ interface EntryListProps<Id extends string | number> {
   /** Entries get a handle to drag them */
   sorting?: { label: string; onOrder: (ids: Id[]) => void } | undefined
 }
-
-// Only the handles can be dragged, so that a finger doesn't have to rest on them first
-const SENSORS = [PointerSensor.configure({ activationConstraints: () => undefined }), KeyboardSensor]
 
 export const EntryList = <Id extends string | number>({ entries, empty, isRow, header, sorting }: EntryListProps<Id>) => {
   if (entries?.length === 0 && empty) return <Empty>{empty}</Empty>
@@ -43,16 +40,18 @@ export const EntryList = <Id extends string | number>({ entries, empty, isRow, h
     </ul>
   )
   const sortable = sorting ? (
-    <DragDropProvider
-      sensors={SENSORS}
-      onDragEnd={({ operation: { source }, canceled }) => {
-        if (canceled || !isSortable(source) || source.index === source.initialIndex) return
-        const ids = (entries ?? []).map(({ id }) => id)
-        const moved = ids[source.initialIndex]
-        if (moved !== undefined) sorting.onOrder(ids.toSpliced(source.initialIndex, 1).toSpliced(source.index, 0, moved))
-      }}>
+    <SortableList
+      onMove={(from, to) =>
+        sorting.onOrder(
+          moveItem(
+            (entries ?? []).map(({ id }) => id),
+            from,
+            to
+          )
+        )
+      }>
       {list}
-    </DragDropProvider>
+    </SortableList>
   ) : (
     list
   )
@@ -60,7 +59,7 @@ export const EntryList = <Id extends string | number>({ entries, empty, isRow, h
   return (
     <div className="divide-y rounded-lg border bg-card">
       {header}
-      {sortable}
+      {entries?.length ? sortable : null}
     </div>
   )
 }

@@ -1,4 +1,4 @@
-import type { Coupler, Keyboard, MidiDevice, Recording, Stop } from './api'
+import type { Coupler, Keyboard, MidiDevice, Piece, Recording, Stop } from './api'
 import { t } from './i18n'
 
 const DIVISION_NAMES: Record<string, string> = {
@@ -71,6 +71,9 @@ export const listDivisions = (stops: Stop[], couplers: Coupler[], keyboards: Key
 }
 
 export const formatNumber = (number: number) => String(number).padStart(3, '0')
+
+export const describeSections = ({ sections }: Piece) =>
+  sections.map(({ name, number }) => `${name} ${formatNumber(number)}`.trim()).join(' · ') || '—'
 
 /** A stop without a known keyboard is played by any that wasn't added */
 export const isStopOn = ({ active_channels, channel }: Stop, keyboards: Keyboard[]) => {

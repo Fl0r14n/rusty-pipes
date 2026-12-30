@@ -48,6 +48,7 @@ pub enum WsMessage {
     /// Combinations, their buttons or what is typed
     CombinationsChanged,
     TremulantsChanged,
+    ConcertsChanged,
     KeyboardsChanged,
     AudioChanged,
     /// A recording was saved or deleted

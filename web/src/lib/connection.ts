@@ -14,6 +14,7 @@ type ServerMessage =
   | { type: 'CommandFailed'; reason: string }
   | { type: 'CombinationsChanged' }
   | { type: 'TremulantsChanged' }
+  | { type: 'ConcertsChanged' }
   | { type: 'KeyboardsChanged' }
   | { type: 'AudioChanged' }
   | { type: 'RecordingsChanged' }
@@ -151,6 +152,9 @@ const handleMessage = (message: ServerMessage) => {
       break
     case 'CombinationsChanged':
       void refresh('combinations')
+      break
+    case 'ConcertsChanged':
+      void refresh('concerts')
       break
     case 'TremulantsChanged':
       void refresh('tremulants')
