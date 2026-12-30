@@ -303,7 +303,7 @@ organ_manager:
 
 web:
   topbar_config: "Konfigurasi"
-  topbar_panic: "PANIK"
+  topbar_panic: "Hentikan semua nada"
   status_connecting: "Menghubungkan…"
   status_connected: "Terhubung"
   status_reconnecting_fmt: "Menghubungkan ulang dalam %{secs}d…"
@@ -313,7 +313,7 @@ web:
   tab_stops_couplers: "Register & kopel"
   tab_tremulants: "Tremulan"
   tab_audio: "Audio"
-  tab_recording: "Rekaman"
+  tab_recording: "Pemutar & rekaman"
   tab_organs: "Organ"
 
   config_tab_organ: "Organ"
@@ -432,7 +432,7 @@ web:
 
   toast_loaded_fmt: "%{name} dimuat"
   toast_saved_fmt: "Disimpan sebagai %{name}"
-  toast_panic: "Panik — semua nada mati"
+  toast_panic: "Semua nada dihentikan"
   toast_loading_organ: "Memuat organ…"
   toast_reloading: "Memuat ulang…"
   toast_rec_midi_started: "Rekaman MIDI dimulai"
@@ -451,7 +451,7 @@ web:
   err_coupler_fmt: "Gagal mengubah kopel: %{err}"
   err_tremulant_fmt: "Pengalihan tremulan gagal: %{err}"
   err_recording_fmt: "Perekaman gagal: %{err}"
-  err_panic_fmt: "Panik gagal: %{err}"
+  err_panic_fmt: "Nada tidak dapat dihentikan: %{err}"
   err_learn_fmt: "Pembelajaran gagal: %{err}"
   err_gain_fmt: "Volume gagal: %{err}"
   err_polyphony_fmt: "Polifoni gagal: %{err}"
@@ -490,6 +490,7 @@ keyboards:
   none: "Organ ini tidak mencantumkan papan tutsnya."
   not_assigned: "Belum ditetapkan"
   file_title: "Berkas MIDI"
+  file_choose: "Pilih File MIDI"
   file_channel_fmt: "Kanal %{num}: %{count} not"
   file_hint: "Pilih papan kunci yang memainkan setiap kanal berkas."
   file_off: "Mati"

@@ -303,7 +303,7 @@ organ_manager:
 
 web:
   topbar_config: "配置"
-  topbar_panic: "紧急"
+  topbar_panic: "停止所有音符"
   status_connecting: "连接中…"
   status_connected: "已连接"
   status_reconnecting_fmt: "%{secs}秒后重连…"
@@ -313,7 +313,7 @@ web:
   tab_stops_couplers: "音栓与联键"
   tab_tremulants: "颤音"
   tab_audio: "音频"
-  tab_recording: "录制"
+  tab_recording: "播放与录制"
   tab_organs: "管风琴"
 
   config_tab_organ: "管风琴"
@@ -432,7 +432,7 @@ web:
 
   toast_loaded_fmt: "已加载 %{name}"
   toast_saved_fmt: "已保存为 %{name}"
-  toast_panic: "紧急 — 关闭所有音符"
+  toast_panic: "已停止所有音符"
   toast_loading_organ: "正在加载管风琴…"
   toast_reloading: "正在重新加载…"
   toast_rec_midi_started: "MIDI录制已开始"
@@ -451,7 +451,7 @@ web:
   err_coupler_fmt: "切换联键失败:%{err}"
   err_tremulant_fmt: "颤音切换失败: %{err}"
   err_recording_fmt: "录制失败: %{err}"
-  err_panic_fmt: "紧急失败: %{err}"
+  err_panic_fmt: "无法停止音符: %{err}"
   err_learn_fmt: "学习失败: %{err}"
   err_gain_fmt: "音量失败: %{err}"
   err_polyphony_fmt: "复音失败: %{err}"
@@ -490,6 +490,7 @@ keyboards:
   none: "此管风琴没有列出其键盘。"
   not_assigned: "未分配"
   file_title: "MIDI 文件"
+  file_choose: "选择 MIDI 文件"
   file_channel_fmt: "通道 %{num}:%{count} 个音符"
   file_hint: "选择由哪个键盘演奏文件的每个通道。"
   file_off: "关闭"

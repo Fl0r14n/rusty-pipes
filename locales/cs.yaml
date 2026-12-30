@@ -303,7 +303,7 @@ organ_manager:
 
 web:
   topbar_config: "Konfigurace"
-  topbar_panic: "PANIKA"
+  topbar_panic: "Zastavit všechny tóny"
   status_connecting: "Připojování…"
   status_connected: "Připojeno"
   status_reconnecting_fmt: "Opětovné připojení za %{secs}s…"
@@ -313,7 +313,7 @@ web:
   tab_stops_couplers: "Rejstříky a spojky"
   tab_tremulants: "Tremulanty"
   tab_audio: "Zvuk"
-  tab_recording: "Nahrávání"
+  tab_recording: "Přehrávač a nahrávání"
   tab_organs: "Varhany"
 
   config_tab_organ: "Varhany"
@@ -432,7 +432,7 @@ web:
 
   toast_loaded_fmt: "Načteno %{name}"
   toast_saved_fmt: "Uloženo jako %{name}"
-  toast_panic: "Panika — všechny noty vypnuty"
+  toast_panic: "Všechny tóny zastaveny"
   toast_loading_organ: "Načítání varhan…"
   toast_reloading: "Znovu načítání…"
   toast_rec_midi_started: "Nahrávání MIDI spuštěno"
@@ -451,7 +451,7 @@ web:
   err_coupler_fmt: "Spojku se nepodařilo přepnout: %{err}"
   err_tremulant_fmt: "Přepnutí tremulantu selhalo: %{err}"
   err_recording_fmt: "Nahrávání selhalo: %{err}"
-  err_panic_fmt: "Panika selhala: %{err}"
+  err_panic_fmt: "Tóny se nepodařilo zastavit: %{err}"
   err_learn_fmt: "Učení selhalo: %{err}"
   err_gain_fmt: "Hlasitost selhala: %{err}"
   err_polyphony_fmt: "Polyfonie selhala: %{err}"
@@ -490,6 +490,7 @@ keyboards:
   none: "Tyto varhany neuvádějí své klaviatury."
   not_assigned: "Nepřiřazeno"
   file_title: "Soubor MIDI"
+  file_choose: "Vybrat MIDI soubor"
   file_channel_fmt: "Kanál %{num}: %{count} not"
   file_hint: "Vyberte, který manuál hraje jednotlivé kanály souboru."
   file_off: "Vypnuto"

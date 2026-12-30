@@ -406,6 +406,16 @@ pub fn web_translations() -> Value {
     s.insert("swell_pedal".into(), t!("gui.swell_pedal").into());
     s.insert("pedal_hint".into(), t!("keyboards.pedal_hint").into());
     s.insert("file_title".into(), t!("keyboards.file_title").into());
+    s.insert("player_title".into(), t!("gui.midi_player_label").into());
+    s.insert("player_no_file".into(), t!("gui.midi_player_nofile").into());
+    s.insert("player_choose".into(), t!("keyboards.file_choose").into());
+    s.insert("player_back".into(), t!("gui.midi_player_rewind").into());
+    s.insert("player_play".into(), t!("gui.midi_player_play").into());
+    s.insert("player_stop".into(), t!("gui.midi_player_stop").into());
+    s.insert(
+        "player_forward".into(),
+        t!("gui.midi_player_fastforward").into(),
+    );
     s.insert("file_hint".into(), t!("keyboards.file_hint").into());
     s.insert("file_off".into(), t!("keyboards.file_off").into());
     s.insert("learn_done".into(), t!("web.learn_done").into());

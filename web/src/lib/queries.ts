@@ -1,5 +1,15 @@
 import { QueryClient, useQuery } from '@tanstack/react-query'
-import { api, type AudioConfig, type AudioSettings, type Config, type Coupler, type Enclosure, type Stop } from './api'
+import {
+  api,
+  type AudioConfig,
+  type AudioSettings,
+  type Config,
+  type Coupler,
+  type Enclosure,
+  type MidiFile,
+  type PlayerProgress,
+  type Stop
+} from './api'
 
 export const queryClient = new QueryClient({
   defaultOptions: {
@@ -42,6 +52,11 @@ export const setActiveCouplers = async (active: string[]) => {
 export const setEnclosurePosition = async (id: string, position: number) => {
   await finishRequest('enclosures', api.enclosures)
   patch<Enclosure[]>('enclosures', enclosures => enclosures.map(other => (other.id === id ? { ...other, position } : other)))
+}
+
+export const setPlayerProgress = async ({ is_playing, position, duration }: PlayerProgress) => {
+  await finishRequest('midi-file', api.midiFile)
+  patch<MidiFile>('midi-file', file => ({ ...file, is_playing, position, duration }))
 }
 
 export const setActiveChannels = async (active: Record<string, number[]>) => {

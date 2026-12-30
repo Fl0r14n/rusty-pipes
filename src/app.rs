@@ -24,6 +24,17 @@ pub enum WsMessage {
     },
     /// Another MIDI file or other keyboards for its channels
     MidiFileChanged,
+    /// The keys that are held, by the channel of their keyboard. Keyboards that aren't
+    /// listed have none.
+    NotesChanged {
+        notes: BTreeMap<u8, BTreeSet<u8>>,
+    },
+    /// Whether the MIDI file is played, and where, in seconds
+    MidiFileProgress {
+        is_playing: bool,
+        position: u32,
+        duration: u32,
+    },
     /// Answers a client whose command was executed, so that it can tell a dead connection
     CommandDone,
     /// Answers a client whose command failed
@@ -129,7 +140,8 @@ pub enum TuiMessage {
     MidiChannelNotesOff(u8),
     MidiPlaybackFinished,
     MidiProgress(f32, u32, u32),
-    MidiSeekChannel(Sender<i32>),
+    /// Takes the positions to jump to, in seconds
+    MidiSeekChannel(Sender<u32>),
     MidiSysEx(Vec<u8>),
     /// An assigned swell pedal was moved. (index of the enclosure, position)
     MidiEnclosure(usize, u8),

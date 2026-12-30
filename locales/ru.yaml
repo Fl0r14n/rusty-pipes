@@ -303,7 +303,7 @@ organ_manager:
 
 web:
   topbar_config: "Настройки"
-  topbar_panic: "ПАНИКА"
+  topbar_panic: "Остановить все звуки"
   status_connecting: "Подключение…"
   status_connected: "Подключено"
   status_reconnecting_fmt: "Повторное подключение через %{secs}с…"
@@ -313,7 +313,7 @@ web:
   tab_stops_couplers: "Регистры и копулы"
   tab_tremulants: "Тремулянты"
   tab_audio: "Звук"
-  tab_recording: "Запись"
+  tab_recording: "Проигрыватель и запись"
   tab_organs: "Органы"
 
   config_tab_organ: "Орган"
@@ -432,7 +432,7 @@ web:
 
   toast_loaded_fmt: "%{name} загружен"
   toast_saved_fmt: "Сохранено как %{name}"
-  toast_panic: "Паника — все ноты выключены"
+  toast_panic: "Все звуки остановлены"
   toast_loading_organ: "Загрузка органа…"
   toast_reloading: "Перезагрузка…"
   toast_rec_midi_started: "Запись MIDI запущена"
@@ -451,7 +451,7 @@ web:
   err_coupler_fmt: "Не удалось переключить копулу: %{err}"
   err_tremulant_fmt: "Не удалось переключить тремулянт: %{err}"
   err_recording_fmt: "Не удалось записать: %{err}"
-  err_panic_fmt: "Не удалось выполнить панику: %{err}"
+  err_panic_fmt: "Не удалось остановить звуки: %{err}"
   err_learn_fmt: "Не удалось обучить: %{err}"
   err_gain_fmt: "Не удалось установить громкость: %{err}"
   err_polyphony_fmt: "Не удалось установить полифонию: %{err}"
@@ -490,6 +490,7 @@ keyboards:
   none: "Этот орган не указывает свои клавиатуры."
   not_assigned: "Не назначена"
   file_title: "MIDI-файл"
+  file_choose: "Выберите MIDI-файл"
   file_channel_fmt: "Канал %{num}: нот %{count}"
   file_hint: "Выберите, какая клавиатура играет каждый канал файла."
   file_off: "Выкл."

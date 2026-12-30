@@ -303,7 +303,7 @@ organ_manager:
 
 web:
   topbar_config: "Configuration"
-  topbar_panic: "PANIQUE"
+  topbar_panic: "Arrêter toutes les notes"
   status_connecting: "Connexion…"
   status_connected: "Connecté"
   status_reconnecting_fmt: "Reconnexion dans %{secs} s…"
@@ -313,7 +313,7 @@ web:
   tab_stops_couplers: "Jeux et accouplements"
   tab_tremulants: "Tremblants"
   tab_audio: "Audio"
-  tab_recording: "Enregistrement"
+  tab_recording: "Lecteur et enregistrement"
   tab_organs: "Orgues"
 
   config_tab_organ: "Orgue"
@@ -432,7 +432,7 @@ web:
 
   toast_loaded_fmt: "%{name} chargé"
   toast_saved_fmt: "Enregistré sous %{name}"
-  toast_panic: "Panique — toutes notes coupées"
+  toast_panic: "Toutes les notes sont arrêtées"
   toast_loading_organ: "Chargement de l'orgue…"
   toast_reloading: "Rechargement…"
   toast_rec_midi_started: "Enregistrement MIDI démarré"
@@ -451,7 +451,7 @@ web:
   err_coupler_fmt: "Échec du changement de l'accouplement : %{err}"
   err_tremulant_fmt: "Échec du tremblant : %{err}"
   err_recording_fmt: "Échec de l'enregistrement : %{err}"
-  err_panic_fmt: "Échec de la panique : %{err}"
+  err_panic_fmt: "Impossible d'arrêter les notes : %{err}"
   err_learn_fmt: "Échec de l'apprentissage : %{err}"
   err_gain_fmt: "Échec du volume : %{err}"
   err_polyphony_fmt: "Échec de la polyphonie : %{err}"
@@ -490,6 +490,7 @@ keyboards:
   none: "Cet orgue n'indique pas ses claviers."
   not_assigned: "Non attribué"
   file_title: "Fichier MIDI"
+  file_choose: "Sélectionner Fichier MIDI"
   file_channel_fmt: "Canal %{num} : %{count} notes"
   file_hint: "Choisissez quel clavier joue chaque canal du fichier."
   file_off: "Désactivé"

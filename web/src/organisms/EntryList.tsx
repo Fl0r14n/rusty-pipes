@@ -9,6 +9,10 @@ export interface Entry {
   name: string
   detail: string
   badge?: string | undefined
+  /** In front of the name */
+  icon?: ReactNode
+  /** Below the name */
+  picture?: ReactNode
   onSelect: () => void
   removal?: { label: string; onRemove: () => void } | undefined
 }
@@ -17,7 +21,7 @@ export const EntryList = ({ entries, empty }: { entries?: Entry[] | undefined; e
   if (entries?.length === 0) return <Empty>{empty}</Empty>
   return (
     <ul className="flex flex-col gap-2">
-      {entries?.map(({ id, name, detail, badge, onSelect, removal }) => (
+      {entries?.map(({ id, name, detail, badge, icon, picture, onSelect, removal }) => (
         <li
           key={id}
           className={cn(
@@ -25,9 +29,11 @@ export const EntryList = ({ entries, empty }: { entries?: Entry[] | undefined; e
             badge && 'border-primary bg-secondary'
           )}>
           <button type="button" onClick={onSelect} className="flex min-w-0 flex-1 items-center gap-3 px-4 py-3 text-left outline-none">
+            {icon}
             <span className="min-w-0 flex-1">
               <span className="block truncate font-semibold">{name}</span>
               <span className="block truncate text-sm text-muted-foreground">{detail}</span>
+              {picture}
             </span>
             {badge && <span className="text-xs font-bold tracking-wider text-primary uppercase">{badge}</span>}
           </button>

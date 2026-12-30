@@ -303,7 +303,7 @@ organ_manager:
 
 web:
   topbar_config: "Configuração"
-  topbar_panic: "PÂNICO"
+  topbar_panic: "Parar todas as notas"
   status_connecting: "Conectando…"
   status_connected: "Conectado"
   status_reconnecting_fmt: "Reconectando em %{secs}s…"
@@ -313,7 +313,7 @@ web:
   tab_stops_couplers: "Registros e acoplamentos"
   tab_tremulants: "Trêmulos"
   tab_audio: "Áudio"
-  tab_recording: "Gravação"
+  tab_recording: "Leitor e gravação"
   tab_organs: "Órgãos"
 
   config_tab_organ: "Órgão"
@@ -432,7 +432,7 @@ web:
 
   toast_loaded_fmt: "%{name} carregado"
   toast_saved_fmt: "Salvo como %{name}"
-  toast_panic: "Pânico — todas as notas desligadas"
+  toast_panic: "Todas as notas paradas"
   toast_loading_organ: "Carregando órgão…"
   toast_reloading: "Recarregando…"
   toast_rec_midi_started: "Gravação MIDI iniciada"
@@ -451,7 +451,7 @@ web:
   err_coupler_fmt: "Falha ao alternar o acoplamento: %{err}"
   err_tremulant_fmt: "Falha ao alternar trêmulo: %{err}"
   err_recording_fmt: "Falha na gravação: %{err}"
-  err_panic_fmt: "Falha no pânico: %{err}"
+  err_panic_fmt: "Não foi possível parar as notas: %{err}"
   err_learn_fmt: "Falha no aprendizado: %{err}"
   err_gain_fmt: "Falha no volume: %{err}"
   err_polyphony_fmt: "Falha na polifonia: %{err}"
@@ -490,6 +490,7 @@ keyboards:
   none: "Este órgão não informa os seus teclados."
   not_assigned: "Não atribuído"
   file_title: "Arquivo MIDI"
+  file_choose: "Selecionar Arquivo MIDI"
   file_channel_fmt: "Canal %{num}: %{count} notas"
   file_hint: "Escolha qual teclado toca cada canal do arquivo."
   file_off: "Desligado"

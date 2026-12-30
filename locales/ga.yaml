@@ -303,7 +303,7 @@ organ_manager:
 
 web:
   topbar_config: "Cumraíocht"
-  topbar_panic: "SCAOLL"
+  topbar_panic: "Stop gach nóta"
   status_connecting: "Ag nascadh…"
   status_connected: "Nasctha"
   status_reconnecting_fmt: "Ag athnascadh i %{secs}s…"
@@ -313,7 +313,7 @@ web:
   tab_stops_couplers: "Stopanna agus cúplálaithe"
   tab_tremulants: "Tremulants"
   tab_audio: "Fuaim"
-  tab_recording: "Taifead"
+  tab_recording: "Seinnteoir agus taifeadadh"
   tab_organs: "Orgáin"
 
   config_tab_organ: "Orgán"
@@ -432,7 +432,7 @@ web:
 
   toast_loaded_fmt: "%{name} lódáilte"
   toast_saved_fmt: "Sábháilte mar %{name}"
-  toast_panic: "Scaoll — gach nóta as"
+  toast_panic: "Stopadh gach nóta"
   toast_loading_organ: "Ag lódáil orgán…"
   toast_reloading: "Ag athlódáil…"
   toast_rec_midi_started: "Tosaíodh taifead MIDI"
@@ -451,7 +451,7 @@ web:
   err_coupler_fmt: "Theip ar athrú an chúplálaí: %{err}"
   err_tremulant_fmt: "Theip ar scoránú tremulant: %{err}"
   err_recording_fmt: "Theip ar thaifead: %{err}"
-  err_panic_fmt: "Theip ar scaoll: %{err}"
+  err_panic_fmt: "Níorbh fhéidir na nótaí a stopadh: %{err}"
   err_learn_fmt: "Theip ar fhoghlaim: %{err}"
   err_gain_fmt: "Theip ar airde: %{err}"
   err_polyphony_fmt: "Theip ar ilfhuamacht: %{err}"
@@ -490,6 +490,7 @@ keyboards:
   none: "Ní liostaíonn an t-orgán seo a mhéarchláir."
   not_assigned: "Gan sannadh"
   file_title: "Comhad MIDI"
+  file_choose: "Roghnaigh Comhad MIDI"
   file_channel_fmt: "Cainéal %{num}: %{count} nóta"
   file_hint: "Roghnaigh cén méarchlár a sheinneann gach cainéal den chomhad."
   file_off: "As"

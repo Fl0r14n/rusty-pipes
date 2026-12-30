@@ -303,7 +303,7 @@ organ_manager:
 
 web:
   topbar_config: "Cherlu'meH"
-  topbar_panic: "QIHchu'!"
+  topbar_panic: "Hoch QoQ yImev"
   status_connecting: "rar…"
   status_connected: "rarlu'pu'"
   status_reconnecting_fmt: "%{secs}p tlhej rarchu'…"
@@ -313,7 +313,7 @@ web:
   tab_stops_couplers: "wab rarwI' je"
   tab_tremulants: "tremulants"
   tab_audio: "wab"
-  tab_recording: "ghItlh"
+  tab_recording: "QoQ chu'wI' ghItlh je"
   tab_organs: "'o'rghanmey"
 
   config_tab_organ: "'o'rghan"
@@ -432,7 +432,7 @@ web:
 
   toast_loaded_fmt: "%{name} lI'lu'pu'"
   toast_saved_fmt: "%{name} mIw pollu'"
-  toast_panic: "QIHchu' — Hoch wabmey choH"
+  toast_panic: "mevpu' Hoch QoQ"
   toast_loading_organ: "'o'rghan lI'lu'…"
   toast_reloading: "lI'qa'lu'…"
   toast_rec_midi_started: "MIDI ghItlh taghlu'pu'"
@@ -451,7 +451,7 @@ web:
   err_coupler_fmt: "rarwI' choHlu'be': %{err}"
   err_tremulant_fmt: "tremulant choHmoH Qapbe': %{err}"
   err_recording_fmt: "ghItlh Qapbe': %{err}"
-  err_panic_fmt: "QIHchu' Qapbe': %{err}"
+  err_panic_fmt: "QoQ mevlaHbe': %{err}"
   err_learn_fmt: "ghoj Qapbe': %{err}"
   err_gain_fmt: "wabHom Qapbe': %{err}"
   err_polyphony_fmt: "polyphony Qapbe': %{err}"
@@ -490,6 +490,7 @@ keyboards:
   none: "SeHlawmeyDaj 'agh'be' 'o'rghanvam."
   not_assigned: "ngaQHa'"
   file_title: "MIDI teywI'"
+  file_choose: "MIDI teywI' yIwIv"
   file_channel_fmt: "mub %{num}: %{count} QoQ mI'"
   file_hint: "teywI' mub Hoch chu'meH SeHlaw yIwIv."
   file_off: "chu'Ha'"

@@ -303,7 +303,7 @@ organ_manager:
 
 web:
   topbar_config: "Konfiguration"
-  topbar_panic: "PANIK"
+  topbar_panic: "Stop alle toner"
   status_connecting: "Forbinder…"
   status_connected: "Forbundet"
   status_reconnecting_fmt: "Genforbinder om %{secs}s…"
@@ -313,7 +313,7 @@ web:
   tab_stops_couplers: "Stemmer og kopler"
   tab_tremulants: "Tremulanter"
   tab_audio: "Lyd"
-  tab_recording: "Optagelse"
+  tab_recording: "Afspiller og optagelse"
   tab_organs: "Orgler"
 
   config_tab_organ: "Orgel"
@@ -432,7 +432,7 @@ web:
 
   toast_loaded_fmt: "%{name} indlæst"
   toast_saved_fmt: "Gemt som %{name}"
-  toast_panic: "Panik — alle toner slukket"
+  toast_panic: "Alle toner er stoppet"
   toast_loading_organ: "Indlæser orgel…"
   toast_reloading: "Genindlæser…"
   toast_rec_midi_started: "MIDI-optagelse startet"
@@ -451,7 +451,7 @@ web:
   err_coupler_fmt: "Koplen kunne ikke skiftes: %{err}"
   err_tremulant_fmt: "Tremulantskift mislykkedes: %{err}"
   err_recording_fmt: "Optagelse mislykkedes: %{err}"
-  err_panic_fmt: "Panik mislykkedes: %{err}"
+  err_panic_fmt: "Tonerne kunne ikke stoppes: %{err}"
   err_learn_fmt: "Lær mislykkedes: %{err}"
   err_gain_fmt: "Lydstyrke mislykkedes: %{err}"
   err_polyphony_fmt: "Polyfoni mislykkedes: %{err}"
@@ -490,6 +490,7 @@ keyboards:
   none: "Dette orgel angiver ikke sine klaviaturer."
   not_assigned: "Ikke tildelt"
   file_title: "MIDI-fil"
+  file_choose: "Vælg MIDI-fil"
   file_channel_fmt: "Kanal %{num}: %{count} toner"
   file_hint: "Vælg, hvilket klaviatur der spiller hver kanal i filen."
   file_off: "Fra"

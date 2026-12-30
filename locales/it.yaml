@@ -303,7 +303,7 @@ organ_manager:
 
 web:
   topbar_config: "Configurazione"
-  topbar_panic: "PANICO"
+  topbar_panic: "Ferma tutte le note"
   status_connecting: "Connessione…"
   status_connected: "Connesso"
   status_reconnecting_fmt: "Riconnessione tra %{secs}s…"
@@ -313,7 +313,7 @@ web:
   tab_stops_couplers: "Registri e accoppiamenti"
   tab_tremulants: "Tremoli"
   tab_audio: "Audio"
-  tab_recording: "Registrazione"
+  tab_recording: "Lettore e registrazione"
   tab_organs: "Organi"
 
   config_tab_organ: "Organo"
@@ -432,7 +432,7 @@ web:
 
   toast_loaded_fmt: "%{name} caricato"
   toast_saved_fmt: "Salvato come %{name}"
-  toast_panic: "Panico — tutte le note disattivate"
+  toast_panic: "Tutte le note fermate"
   toast_loading_organ: "Caricamento organo…"
   toast_reloading: "Ricaricamento…"
   toast_rec_midi_started: "Registrazione MIDI avviata"
@@ -451,7 +451,7 @@ web:
   err_coupler_fmt: "Impossibile cambiare l'accoppiamento: %{err}"
   err_tremulant_fmt: "Cambio tremolo fallito: %{err}"
   err_recording_fmt: "Registrazione fallita: %{err}"
-  err_panic_fmt: "Panico fallito: %{err}"
+  err_panic_fmt: "Impossibile fermare le note: %{err}"
   err_learn_fmt: "Apprendimento fallito: %{err}"
   err_gain_fmt: "Volume fallito: %{err}"
   err_polyphony_fmt: "Polifonia fallita: %{err}"
@@ -490,6 +490,7 @@ keyboards:
   none: "Questo organo non elenca le sue tastiere."
   not_assigned: "Non assegnata"
   file_title: "File MIDI"
+  file_choose: "Seleziona File MIDI"
   file_channel_fmt: "Canale %{num}: %{count} note"
   file_hint: "Scegli quale tastiera suona ogni canale del file."
   file_off: "Disattivato"

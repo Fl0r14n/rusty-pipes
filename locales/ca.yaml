@@ -303,7 +303,7 @@ organ_manager:
 
 web:
   topbar_config: "Configuració"
-  topbar_panic: "PÀNIC"
+  topbar_panic: "Atura totes les notes"
   status_connecting: "Connectant…"
   status_connected: "Connectat"
   status_reconnecting_fmt: "Reconnectant en %{secs}s…"
@@ -313,7 +313,7 @@ web:
   tab_stops_couplers: "Registres i acoblaments"
   tab_tremulants: "Trèmols"
   tab_audio: "Àudio"
-  tab_recording: "Gravació"
+  tab_recording: "Reproductor i gravació"
   tab_organs: "Orgues"
 
   config_tab_organ: "Orgue"
@@ -432,7 +432,7 @@ web:
 
   toast_loaded_fmt: "%{name} carregat"
   toast_saved_fmt: "Desat com a %{name}"
-  toast_panic: "Pànic — totes les notes apagades"
+  toast_panic: "S'han aturat totes les notes"
   toast_loading_organ: "Carregant orgue…"
   toast_reloading: "Recarregant…"
   toast_rec_midi_started: "Gravació MIDI iniciada"
@@ -451,7 +451,7 @@ web:
   err_coupler_fmt: "No s'ha pogut canviar l'acoblament: %{err}"
   err_tremulant_fmt: "Error en alternar trèmol: %{err}"
   err_recording_fmt: "Error de gravació: %{err}"
-  err_panic_fmt: "Error de pànic: %{err}"
+  err_panic_fmt: "No s'han pogut aturar les notes: %{err}"
   err_learn_fmt: "Error d'aprenentatge: %{err}"
   err_gain_fmt: "Error de volum: %{err}"
   err_polyphony_fmt: "Error de polifonia: %{err}"
@@ -490,6 +490,7 @@ keyboards:
   none: "Aquest orgue no indica els seus teclats."
   not_assigned: "No assignat"
   file_title: "Fitxer MIDI"
+  file_choose: "Seleccionar Fitxer MIDI"
   file_channel_fmt: "Canal %{num}: %{count} notes"
   file_hint: "Trieu quin teclat toca cada canal del fitxer."
   file_off: "Desactivat"

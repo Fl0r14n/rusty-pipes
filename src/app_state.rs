@@ -5,8 +5,8 @@ use crate::{
     midi,
     midi_control::{ControlAction, MidiControlMap},
     midi_file::{
-        FileChannel, SharedFileRoutes, get_recording_routes, get_unchanged_routes,
-        read_file_channels, suggest_file_routes,
+        FileChannel, MidiFileInfo, SharedFileRoutes, get_recording_routes, get_unchanged_routes,
+        suggest_file_routes,
     },
     midi_keyboards::{KeyboardInput, PedalInput, SharedKeyboardRouter},
     midi_recorder::MidiRecorder,
@@ -15,14 +15,14 @@ use crate::{
     organ_state::{OrganState, OrganStateWriter, SavedStop},
 };
 
-use tokio::sync::broadcast;
+use tokio::sync::{broadcast, watch};
 
 use anyhow::{Result, anyhow};
 use midir::{MidiInput, MidiInputConnection, MidiInputPort, MidiOutputConnection};
 use rust_i18n::t;
 use serde::{Deserialize, Serialize};
 use std::{
-    collections::{BTreeSet, HashMap, VecDeque},
+    collections::{BTreeMap, BTreeSet, HashMap, VecDeque},
     fs::File,
     io::{BufReader, BufWriter},
     path::{Path, PathBuf},
@@ -142,7 +142,7 @@ pub struct AppState {
     pub last_recalled_preset_slot: Option<usize>,
     pub last_stop_change_name: String,
 
-    pub midi_seek_tx: Option<Sender<i32>>, // Sends seconds to skip (+15 or -15)
+    pub midi_seek_tx: Option<Sender<u32>>, // Sends the position to jump to in seconds
     pub last_sysex: Option<Vec<u8>>, // Kept for legacy compatibility if needed, but MidiEventSpec::SysEx covers this
 
     // LCD / MIDI Out
@@ -157,6 +157,8 @@ pub struct AppState {
     /// Broadcast channel used to push state-change hints to connected web
     /// clients. None when no API server is running.
     pub ws_broadcaster: Option<broadcast::Sender<WsMessage>>,
+    /// Shows web clients the held keys
+    pub notes_tx: Option<HeldNotesSender>,
 
     /// ID of the organ in the library
     pub organ_id: String,
@@ -246,6 +248,9 @@ pub fn describe_file_channel(channel: &FileChannel) -> String {
     }
 }
 
+/// The held keys by the channel of their keyboard, for web clients.
+pub type HeldNotesSender = Arc<watch::Sender<BTreeMap<u8, BTreeSet<u8>>>>;
+
 fn get_file_key(path: &Path) -> String {
     let path = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
     path.to_string_lossy().into_owned()
@@ -317,6 +322,7 @@ impl AppState {
             lcd_displays: Vec::new(),
             web_learn_session: None,
             ws_broadcaster: None,
+            notes_tx: None,
             organ_id: organ_id.to_string(),
             organ_state_writer,
         };
@@ -703,6 +709,7 @@ impl AppState {
             TuiMessage::MidiChannelNotesOff(channel) => {
                 // Handle channel-specific all notes off
                 self.channel_active_notes.remove(&channel);
+                self.publish_held_notes();
                 self.update_sound(audio_tx)?;
             }
 
@@ -720,9 +727,17 @@ impl AppState {
             }
             TuiMessage::TuiAllNotesOff => self.handle_tui_all_notes_off(),
             TuiMessage::MidiProgress(progress_0_to_1, current_time_secs, total_time_secs) => {
+                // The last message of a playback can arrive after it was stopped
+                if !self.is_midi_file_playing {
+                    return Ok(());
+                }
                 self.midi_playback_progress = progress_0_to_1;
+                let is_new_second = self.midi_current_time_secs != current_time_secs;
                 self.midi_current_time_secs = current_time_secs;
                 self.midi_total_time_secs = total_time_secs;
+                if is_new_second {
+                    self.broadcast_midi_file_progress();
+                }
                 // TODO: Throttle LCD updates?
                 self.refresh_lcds();
             }
@@ -731,8 +746,8 @@ impl AppState {
             }
             TuiMessage::MidiPlaybackFinished => {
                 self.is_midi_file_playing = false;
-                self.midi_file_stop_signal.store(false, Ordering::Relaxed);
-                self.midi_playback_progress = 0.0;
+                self.midi_seek_tx = None;
+                self.set_midi_file_position(0);
                 self.handle_tui_all_notes_off();
             }
         }
@@ -873,12 +888,14 @@ impl AppState {
             .entry(channel)
             .or_default()
             .insert(note, velocity);
+        self.publish_held_notes();
         self.update_sound(audio_tx)
     }
 
     fn release_key(&mut self, channel: u8, note: u8, audio_tx: &Sender<AppMessage>) -> Result<()> {
         let held = self.channel_active_notes.get_mut(&channel);
         if held.is_some_and(|notes| notes.remove(&note).is_some()) {
+            self.publish_held_notes();
             self.update_sound(audio_tx)?;
         }
         Ok(())
@@ -907,6 +924,7 @@ impl AppState {
     /// Silences the organ. Keys that are still held have to be pressed again.
     pub fn stop_all_notes(&mut self, audio_tx: &Sender<AppMessage>) -> Result<()> {
         self.channel_active_notes.clear();
+        self.publish_held_notes();
         self.sounding_pipes.clear();
         audio_tx.send(AppMessage::AllNotesOff)?;
         Ok(())
@@ -1177,12 +1195,22 @@ impl AppState {
 
     /// Chooses the MIDI file to play and the keyboards for its channels: those of the
     /// last time, or else a suggestion.
-    pub fn open_midi_file(&mut self, path: PathBuf) {
-        let (channels, is_recording) = read_file_channels(&path).unwrap_or_else(|e| {
-            log::warn!("Could not read the channels of {:?}: {:#}", path, e);
-            (Vec::new(), false)
-        });
+    pub fn open_midi_file(
+        &mut self,
+        path: PathBuf,
+        info: MidiFileInfo,
+        audio_tx: &Sender<AppMessage>,
+    ) -> Result<()> {
+        let MidiFileInfo {
+            channels,
+            is_recording,
+            duration_secs,
+        } = info;
+        if self.is_midi_file_playing {
+            self.stop_midi_file(audio_tx)?;
+        }
         self.midi_file_channels = channels;
+        self.midi_total_time_secs = duration_secs;
         let mut routes = get_unchanged_routes();
         if self.organ.has_keyboards() {
             let mut chosen = if is_recording {
@@ -1201,6 +1229,83 @@ impl AppState {
         *self.midi_file_routes.lock().unwrap() = routes;
         self.midi_file_path = Some(path);
         self.ws_broadcast(WsMessage::MidiFileChanged);
+        Ok(())
+    }
+
+    /// Plays the open MIDI file from its beginning.
+    pub fn play_midi_file(&mut self, tui_tx: &Sender<TuiMessage>) -> Result<()> {
+        if self.is_midi_file_playing {
+            return Ok(());
+        }
+        let path = self.midi_file_path.clone();
+        let path = path.ok_or_else(|| anyhow!("No MIDI file is open"))?;
+        // The thread of the last playback may only notice later that it has to stop
+        self.midi_file_stop_signal = Arc::default();
+        crate::midi::play_midi_file(
+            path,
+            tui_tx.clone(),
+            self.midi_file_stop_signal.clone(),
+            self.midi_file_routes.clone(),
+        )?;
+        self.is_midi_file_playing = true;
+        self.set_midi_file_position(0);
+        Ok(())
+    }
+
+    pub fn stop_midi_file(&mut self, audio_tx: &Sender<AppMessage>) -> Result<()> {
+        self.midi_file_stop_signal.store(true, Ordering::Relaxed);
+        self.midi_seek_tx = None;
+        self.is_midi_file_playing = false;
+        self.set_midi_file_position(0);
+        self.handle_tui_all_notes_off();
+        self.stop_all_notes(audio_tx)
+    }
+
+    /// Jumps to a position in the file that is played.
+    pub fn seek_midi_file(&mut self, seconds: u32, audio_tx: &Sender<AppMessage>) -> Result<()> {
+        let seek_tx = self.midi_seek_tx.clone();
+        let seek_tx = seek_tx.filter(|_| self.is_midi_file_playing);
+        let seek_tx = seek_tx.ok_or_else(|| anyhow!("No MIDI file is played"))?;
+        let seconds = seconds.min(self.midi_total_time_secs);
+        seek_tx.send(seconds)?;
+        self.set_midi_file_position(seconds);
+        // Silence notes before jumping
+        self.stop_all_notes(audio_tx)
+    }
+
+    /// Jumps back or forward from the current position.
+    pub fn skip_midi_file(&mut self, seconds: i32, audio_tx: &Sender<AppMessage>) -> Result<()> {
+        let position = self.midi_current_time_secs.saturating_add_signed(seconds);
+        self.seek_midi_file(position, audio_tx)
+    }
+
+    fn set_midi_file_position(&mut self, seconds: u32) {
+        self.midi_current_time_secs = seconds;
+        self.midi_playback_progress = seconds as f32 / self.midi_total_time_secs.max(1) as f32;
+        self.broadcast_midi_file_progress();
+    }
+
+    fn broadcast_midi_file_progress(&self) {
+        self.ws_broadcast(WsMessage::MidiFileProgress {
+            is_playing: self.is_midi_file_playing,
+            position: self.midi_current_time_secs,
+            duration: self.midi_total_time_secs,
+        });
+    }
+
+    /// The held keys by the channel of their keyboard.
+    pub fn list_held_notes(&self) -> BTreeMap<u8, BTreeSet<u8>> {
+        let held = self.channel_active_notes.iter();
+        held.filter(|(_, notes)| !notes.is_empty())
+            .map(|(&channel, notes)| (channel, notes.keys().copied().collect()))
+            .collect()
+    }
+
+    /// Clients that can't keep up skip to the latest keys, so this needs no throttling.
+    fn publish_held_notes(&self) {
+        if let Some(notes_tx) = &self.notes_tx {
+            notes_tx.send_replace(self.list_held_notes());
+        }
     }
 
     /// The channels of the MIDI file with the keyboards that play them. Empty if the organ

@@ -1,8 +1,9 @@
 import { useSyncExternalStore } from 'react'
 import { attempt, notify, notifyError } from './actions'
-import { api, type LearnTarget, type Mode } from './api'
+import { api, type LearnTarget, type Mode, type PlayerProgress } from './api'
 import { setTranslations, t } from './i18n'
-import { queryClient, setActiveChannels, setActiveCouplers, setEnclosurePosition } from './queries'
+import { setHeldNotes } from './notes'
+import { queryClient, setActiveChannels, setActiveCouplers, setEnclosurePosition, setPlayerProgress } from './queries'
 
 type ServerMessage =
   | { type: 'Refetch' }
@@ -16,6 +17,8 @@ type ServerMessage =
   | { type: 'KeyboardsChanged' }
   | { type: 'AudioChanged' }
   | { type: 'MidiFileChanged' }
+  | ({ type: 'MidiFileProgress' } & PlayerProgress)
+  | { type: 'NotesChanged'; notes: Record<string, number[]> }
   | { type: 'LoadingProgress'; percent: number; message: string }
   | { type: 'LoadingComplete' }
   | { type: 'MidiLearn'; state: string; event_description: string | null }
@@ -154,6 +157,12 @@ const handleMessage = (message: ServerMessage) => {
     case 'MidiFileChanged':
       void refresh('midi-file')
       break
+    case 'MidiFileProgress':
+      void setPlayerProgress(message)
+      break
+    case 'NotesChanged':
+      setHeldNotes(message.notes)
+      break
     case 'AudioChanged':
       void refresh('audio')
       break
@@ -200,6 +209,7 @@ export const connect = () => {
     answerTimer = undefined
     socket = undefined
     update({ status: 'reconnecting' })
+    setHeldNotes({})
     // A proxy may let only the REST requests through
     void refetchAll()
     retryTimer = setTimeout(connect, retryDelay)

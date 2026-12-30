@@ -303,7 +303,7 @@ organ_manager:
 
 web:
   topbar_config: "Asetukset"
-  topbar_panic: "PANIIKKI"
+  topbar_panic: "Pysäytä kaikki nuotit"
   status_connecting: "Yhdistetään…"
   status_connected: "Yhdistetty"
   status_reconnecting_fmt: "Yhdistetään uudelleen %{secs}s kuluttua…"
@@ -313,7 +313,7 @@ web:
   tab_stops_couplers: "Äänikerrat ja yhdistimet"
   tab_tremulants: "Tremulantit"
   tab_audio: "Ääni"
-  tab_recording: "Tallennus"
+  tab_recording: "Soitin ja tallennus"
   tab_organs: "Urut"
 
   config_tab_organ: "Urut"
@@ -432,7 +432,7 @@ web:
 
   toast_loaded_fmt: "%{name} ladattu"
   toast_saved_fmt: "Tallennettu nimellä %{name}"
-  toast_panic: "Paniikki — kaikki nuotit pois"
+  toast_panic: "Kaikki nuotit pysäytetty"
   toast_loading_organ: "Ladataan urkuja…"
   toast_reloading: "Ladataan uudelleen…"
   toast_rec_midi_started: "MIDI-tallennus aloitettu"
@@ -451,7 +451,7 @@ web:
   err_coupler_fmt: "Yhdistimen vaihto epäonnistui: %{err}"
   err_tremulant_fmt: "Tremulantin vaihto epäonnistui: %{err}"
   err_recording_fmt: "Tallennus epäonnistui: %{err}"
-  err_panic_fmt: "Paniikki epäonnistui: %{err}"
+  err_panic_fmt: "Nuotteja ei voitu pysäyttää: %{err}"
   err_learn_fmt: "Oppiminen epäonnistui: %{err}"
   err_gain_fmt: "Voimakkuus epäonnistui: %{err}"
   err_polyphony_fmt: "Polyfonia epäonnistui: %{err}"
@@ -490,6 +490,7 @@ keyboards:
   none: "Nämä urut eivät ilmoita koskettimistojaan."
   not_assigned: "Ei määritetty"
   file_title: "MIDI-tiedosto"
+  file_choose: "Valitse MIDI-tiedosto"
   file_channel_fmt: "Kanava %{num}: %{count} nuottia"
   file_hint: "Valitse, mikä koskettimisto soittaa tiedoston kunkin kanavan."
   file_off: "Pois"

@@ -303,7 +303,7 @@ organ_manager:
 
 web:
   topbar_config: "Agordo"
-  topbar_panic: "PANIKO"
+  topbar_panic: "Haltigi ĉiujn notojn"
   status_connecting: "Konektanta…"
   status_connected: "Konektita"
   status_reconnecting_fmt: "Rekonekto post %{secs}s…"
@@ -313,7 +313,7 @@ web:
   tab_stops_couplers: "Registroj kaj kupliloj"
   tab_tremulants: "Tremoluloj"
   tab_audio: "Aŭdio"
-  tab_recording: "Registrado"
+  tab_recording: "Ludilo kaj registrado"
   tab_organs: "Orgenoj"
 
   config_tab_organ: "Orgeno"
@@ -432,7 +432,7 @@ web:
 
   toast_loaded_fmt: "%{name} ŝarĝita"
   toast_saved_fmt: "Konservita kiel %{name}"
-  toast_panic: "Paniko — ĉiuj notoj malŝaltitaj"
+  toast_panic: "Ĉiuj notoj haltigitaj"
   toast_loading_organ: "Ŝarĝas orgenon…"
   toast_reloading: "Reŝargas…"
   toast_rec_midi_started: "MIDI-registrado komencita"
@@ -451,7 +451,7 @@ web:
   err_coupler_fmt: "Ne eblis ŝalti la kuplilon: %{err}"
   err_tremulant_fmt: "Tremolula baskulo malsukcesis: %{err}"
   err_recording_fmt: "Registrado malsukcesis: %{err}"
-  err_panic_fmt: "Paniko malsukcesis: %{err}"
+  err_panic_fmt: "Ne eblis haltigi la notojn: %{err}"
   err_learn_fmt: "Lerno malsukcesis: %{err}"
   err_gain_fmt: "Voĉlaŭto malsukcesis: %{err}"
   err_polyphony_fmt: "Polifonio malsukcesis: %{err}"
@@ -490,6 +490,7 @@ keyboards:
   none: "Ĉi tiu orgeno ne listigas siajn klavarojn."
   not_assigned: "Ne asignita"
   file_title: "MIDI-dosiero"
+  file_choose: "Elekti MIDI-Dosieron"
   file_channel_fmt: "Kanalo %{num}: %{count} notoj"
   file_hint: "Elektu, kiu klavaro ludas ĉiun kanalon de la dosiero."
   file_off: "Malŝaltita"

@@ -284,13 +284,14 @@ fn parse_and_send(
 }
 
 // Helper to scan file for total duration in seconds
-fn get_midi_duration_seconds(smf: &Smf) -> f64 {
+pub fn get_midi_duration_seconds(smf: &Smf) -> f64 {
     let mut duration = 0.0;
     let mut micros_per_quarter = 500_000.0;
 
     let tpqn = match smf.header.timing {
         midly::Timing::Metrical(t) => t.as_int() as f64,
-        _ => return 0.0,
+        // As the player does
+        _ => 480.0,
     };
 
     // Estimate duration by dry-running all MIDI events
@@ -343,7 +344,7 @@ pub fn play_midi_file(
     routes: SharedFileRoutes,
 ) -> Result<JoinHandle<()>> {
     // Create a channel for seek commands
-    let (seek_tx, seek_rx) = mpsc::channel::<i32>();
+    let (seek_tx, seek_rx) = mpsc::channel::<u32>();
 
     // Send the seek channel back to the main thread so the GUI can use it
     let _ = tui_tx.send(TuiMessage::MidiSeekChannel(seek_tx));
@@ -413,6 +414,23 @@ pub fn play_midi_file(
             }
 
             let mut last_progress_update = Instant::now();
+            let mut send_progress = |seconds: f64| {
+                if last_progress_update.elapsed().as_millis() <= 250 {
+                    return;
+                }
+                let progress = if total_seconds > 0.0 {
+                    seconds / total_seconds
+                } else {
+                    0.0
+                };
+                let _ = tui_tx.send(TuiMessage::MidiProgress(
+                    progress as f32,
+                    seconds as u32,
+                    total_seconds as u32,
+                ));
+                last_progress_update = Instant::now();
+            };
+            let mut pending_seek = None;
 
             // Event processing loop
             loop {
@@ -425,9 +443,15 @@ pub fn play_midi_file(
                 }
 
                 // Check Seek Command
-                match seek_rx.try_recv() {
-                    Ok(skip_sec) => {
-                        let new_time = (current_time_seconds + skip_sec as f64).max(0.0);
+                let seek = match pending_seek.take() {
+                    Some(position) => Ok(position),
+                    None => seek_rx.try_recv(),
+                };
+                match seek {
+                    Ok(position) => {
+                        // Only the last of several quick jumps counts
+                        let position = seek_rx.try_iter().last().unwrap_or(position);
+                        let new_time = position as f64;
 
                         // Prevent endless restart loop if rewinding past 0 while already at 0
                         if new_time == 0.0 && current_time_seconds < 0.5 {
@@ -483,41 +507,47 @@ pub fn play_midi_file(
                 let micros_per_tick = micros_per_quarter / tpqn;
                 let delta_seconds = (ticks_to_wait as f64 * micros_per_tick) / 1_000_000.0;
 
+                let event_time = current_time_seconds + delta_seconds;
                 // If we were fast forwarding, check if we reached the target
-                if is_fast_forwarding && (current_time_seconds + delta_seconds) >= start_at_seconds
-                {
+                if is_fast_forwarding && event_time >= start_at_seconds {
                     is_fast_forwarding = false;
-                    // Adjust current time exactly
                     current_time_seconds = start_at_seconds;
-                } else {
-                    current_time_seconds += delta_seconds;
                 }
 
                 // Sleep logic
-                if !is_fast_forwarding && ticks_to_wait > 0 {
-                    let wait_micros = (ticks_to_wait as f64 * micros_per_tick) as u64;
-                    thread::sleep(Duration::from_micros(wait_micros));
+                if !is_fast_forwarding {
+                    let wait =
+                        Duration::from_secs_f64((event_time - current_time_seconds).max(0.0));
+                    let end = Instant::now() + wait;
+                    // In short steps, so that long notes don't delay a stop or a jump
+                    while !stop_signal.load(Ordering::Relaxed) {
+                        let remaining = end.saturating_duration_since(Instant::now());
+                        if remaining.is_zero() {
+                            break;
+                        }
+                        thread::sleep(remaining.min(Duration::from_millis(20)));
+                        let remaining = end.saturating_duration_since(Instant::now());
+                        current_time_seconds = event_time - remaining.as_secs_f64();
+                        pending_seek = seek_rx.try_iter().last();
+                        pending_seek =
+                            pending_seek.filter(|&p| p > 0 || current_time_seconds >= 0.5);
+                        if pending_seek.is_some() {
+                            break;
+                        }
+                        send_progress(current_time_seconds);
+                    }
+                    if pending_seek.is_some() {
+                        continue;
+                    }
                 }
+                current_time_seconds = event_time;
 
                 // Check stop signal again after sleep
                 if stop_signal.load(Ordering::Relaxed) {
                     return;
                 }
 
-                // Send progress (throttled)
-                if last_progress_update.elapsed().as_millis() > 250 {
-                    let progress = if total_seconds > 0.0 {
-                        current_time_seconds / total_seconds
-                    } else {
-                        0.0
-                    };
-                    let _ = tui_tx.send(TuiMessage::MidiProgress(
-                        progress as f32,
-                        current_time_seconds as u32,
-                        total_seconds as u32,
-                    ));
-                    last_progress_update = Instant::now();
-                }
+                send_progress(current_time_seconds);
 
                 // Process the MIDI event
                 match event.kind {

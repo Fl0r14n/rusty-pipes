@@ -4,13 +4,14 @@ import { attempt } from '../lib/actions'
 import { api } from '../lib/api'
 import { channelChoices } from '../lib/format'
 import { t } from '../lib/i18n'
-import { useCouplers, useEnclosures, useOrgan, useStops } from '../lib/queries'
+import { useCouplers, useEnclosures, useMidiFile, useOrgan, useStops } from '../lib/queries'
 import { SelectSetting } from '../molecules/SelectSetting'
 import { AddOrganButton } from '../organisms/AddOrganButton'
 import { AudioSection } from '../organisms/AudioSection'
 import { KeyboardsSection } from '../organisms/KeyboardsSection'
 import { MidiFileSection } from '../organisms/MidiFileSection'
 import { OrgansSection } from '../organisms/OrgansSection'
+import { PlayerBar } from '../organisms/PlayerBar'
 import { PresetsSection } from '../organisms/PresetsSection'
 import { RecordingSection } from '../organisms/RecordingSection'
 import { StopsSection } from '../organisms/StopsSection'
@@ -27,6 +28,7 @@ export const PlayPage = ({ tab, onTabChange }: PlayPageProps) => {
   const { data: stops = [] } = useStops()
   const { data: couplers = [] } = useCouplers()
   const { data: enclosures = [] } = useEnclosures()
+  const { data: file } = useMidiFile()
   const [chosenChannel, setChannel] = useState(0)
   const hasOwnKeyboards = stops.some(stop => stop.channel !== null)
   const channel = hasOwnKeyboards ? null : chosenChannel
@@ -57,15 +59,19 @@ export const PlayPage = ({ tab, onTabChange }: PlayPageProps) => {
       id: 'keyboards',
       label: t('keyboards_title'),
       hint: enclosures.length > 0 ? `${t('keyboards_hint')} ${t('pedal_hint')}` : t('keyboards_hint'),
+      content: <KeyboardsSection />
+    },
+    { id: 'audio', label: t('tab_audio'), content: <AudioSection /> },
+    {
+      id: 'recording',
+      label: t('tab_recording'),
       content: (
         <>
-          <KeyboardsSection />
           <MidiFileSection />
+          <RecordingSection />
         </>
       )
     },
-    { id: 'audio', label: t('tab_audio'), content: <AudioSection /> },
-    { id: 'recording', label: t('tab_recording'), content: <RecordingSection /> },
     {
       id: 'organs',
       label: t('tab_organs'),
@@ -83,12 +89,13 @@ export const PlayPage = ({ tab, onTabChange }: PlayPageProps) => {
       sections={sections}
       actions={
         <Button
-          variant="destructive"
-          className="bg-destructive! font-bold tracking-wider"
+          variant="outline"
+          className="hover:bg-destructive! hover:text-white focus-visible:bg-destructive! active:bg-destructive!"
           onClick={() => void attempt(api.panic, 'err_panic_fmt', t('toast_panic'))}>
           {t('topbar_panic')}
         </Button>
       }
+      footer={file && <PlayerBar file={file} />}
     />
   )
 }

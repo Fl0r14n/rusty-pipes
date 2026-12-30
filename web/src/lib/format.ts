@@ -75,3 +75,8 @@ export const channelChoices = () =>
     value: channel,
     label: t('channel_fmt', { num: channel + 1 })
   }))
+
+/** The position of a swell pedal that is pressed down */
+export const OPEN = 127
+
+export const formatTime = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`

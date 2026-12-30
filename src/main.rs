@@ -336,6 +336,7 @@ fn main() -> Result<()> {
     let loading_state: Arc<Mutex<app::LoadingState>> =
         Arc::new(Mutex::new(app::LoadingState::default()));
     let (ws_broadcaster, _) = tokio::sync::broadcast::channel::<app::WsMessage>(256);
+    let notes_tx = app_state::HeldNotesSender::default();
 
     // Start the unified web server up-front, regardless of auto-start, so
     // any web client connected before the first organ load can see the
@@ -348,6 +349,7 @@ fn main() -> Result<()> {
             Arc::clone(&web_mode),
             Arc::clone(&loading_state),
             ws_broadcaster.clone(),
+            notes_tx.clone(),
             args.api_server_port,
         ));
 
@@ -725,6 +727,9 @@ fn main() -> Result<()> {
         // hand a clone to AppState so it can push state-change hints (stops,
         // presets, tremulants, audio) to connected web clients.
         app_state.lock().unwrap().ws_broadcaster = Some(ws_broadcaster.clone());
+        // No key of the previous organ is held any more
+        notes_tx.send_replace(Default::default());
+        app_state.lock().unwrap().notes_tx = Some(notes_tx.clone());
 
         app_state.lock().unwrap().restore_organ_state(&audio_tx)?;
 
@@ -747,6 +752,7 @@ fn main() -> Result<()> {
         *web_mode.lock().unwrap() = api_rest::Mode::Play(api_rest::PlayContext {
             app_state: app_state.clone(),
             audio_tx: audio_tx.clone(),
+            tui_tx: tui_tx.clone(),
             exit_action: exit_action.clone(),
             reverb_files: reverb_files_for_play,
         });
@@ -833,30 +839,20 @@ fn main() -> Result<()> {
         };
 
         // --- Start MIDI ---
-        let _midi_file_thread: Option<JoinHandle<()>>;
-
         if let Some(path) = config.midi_file.clone() {
             if tui_mode {
                 println!("{}", t!("main.starting_midi_file", path = path.display()));
             }
 
-            // Update state
-            {
-                let mut state = app_state.lock().unwrap();
-                state.open_midi_file(path.clone());
-                state.is_midi_file_playing = true;
+            let mut state = app_state.lock().unwrap();
+            // A missing file is no reason to stop the organ
+            let opened = midi_file::read_midi_file(&path)
+                .and_then(|info| state.open_midi_file(path, info, &audio_tx))
+                .and_then(|_| state.play_midi_file(&tui_tx));
+            if let Err(e) = opened {
+                log::error!("Could not play the MIDI file: {:#}", e);
+                state.add_midi_log(format!("Error playing MIDI: {:#}", e));
             }
-
-            // We need access to the stop signal from state
-            let (stop_signal, routes) = {
-                let state = app_state.lock().unwrap();
-                (
-                    state.midi_file_stop_signal.clone(),
-                    state.midi_file_routes.clone(),
-                )
-            };
-
-            midi::play_midi_file(path, tui_tx.clone(), stop_signal, routes)?;
         }
 
         // Connects the enabled devices now or as soon as they are switched on

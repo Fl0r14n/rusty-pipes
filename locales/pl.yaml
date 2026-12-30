@@ -303,7 +303,7 @@ organ_manager:
 
 web:
   topbar_config: "Konfiguracja"
-  topbar_panic: "PANIKA"
+  topbar_panic: "Zatrzymaj wszystkie dźwięki"
   status_connecting: "Łączenie…"
   status_connected: "Połączono"
   status_reconnecting_fmt: "Ponowne łączenie za %{secs}s…"
@@ -313,7 +313,7 @@ web:
   tab_stops_couplers: "Głosy i połączenia"
   tab_tremulants: "Tremulanty"
   tab_audio: "Audio"
-  tab_recording: "Nagrywanie"
+  tab_recording: "Odtwarzacz i nagrywanie"
   tab_organs: "Organy"
 
   config_tab_organ: "Organy"
@@ -432,7 +432,7 @@ web:
 
   toast_loaded_fmt: "Załadowano %{name}"
   toast_saved_fmt: "Zapisano jako %{name}"
-  toast_panic: "Panika — wszystkie nuty wyłączone"
+  toast_panic: "Wszystkie dźwięki zatrzymane"
   toast_loading_organ: "Ładowanie organów…"
   toast_reloading: "Przeładowywanie…"
   toast_rec_midi_started: "Nagrywanie MIDI rozpoczęte"
@@ -451,7 +451,7 @@ web:
   err_coupler_fmt: "Nie udało się przełączyć połączenia: %{err}"
   err_tremulant_fmt: "Przełączenie tremulanta nie powiodło się: %{err}"
   err_recording_fmt: "Nagrywanie nie powiodło się: %{err}"
-  err_panic_fmt: "Panika nie powiodła się: %{err}"
+  err_panic_fmt: "Nie udało się zatrzymać dźwięków: %{err}"
   err_learn_fmt: "Nauka nie powiodła się: %{err}"
   err_gain_fmt: "Głośność nie powiodła się: %{err}"
   err_polyphony_fmt: "Polifonia nie powiodła się: %{err}"
@@ -490,6 +490,7 @@ keyboards:
   none: "Te organy nie podają swoich klawiatur."
   not_assigned: "Nieprzypisana"
   file_title: "Plik MIDI"
+  file_choose: "Wybierz Plik MIDI"
   file_channel_fmt: "Kanał %{num}: %{count} nut"
   file_hint: "Wybierz, która klawiatura gra każdy kanał pliku."
   file_off: "Wyłączone"

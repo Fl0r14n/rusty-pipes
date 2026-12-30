@@ -3,9 +3,9 @@ import { Slider } from '../atoms/slider'
 import { attempt } from '../lib/actions'
 import { api, type Enclosure } from '../lib/api'
 import { sendCommand } from '../lib/connection'
+import { OPEN } from '../lib/format'
 import { setEnclosurePosition } from '../lib/queries'
 
-const OPEN = 127
 const REST_MS = 300
 
 interface SwellPedalProps {
