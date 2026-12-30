@@ -17,6 +17,8 @@ use crate::console_settings::ConsoleSettings;
 use crate::organ_flac::{self, FlacSample};
 use crate::organ_grandorgue;
 use crate::organ_hauptwerk;
+use crate::combinations::Combination;
+use crate::crescendo::AddedPedal;
 use crate::organ_knobs::{Knob, find_columns};
 
 /// Top-level structure for the entire organ definition.
@@ -32,6 +34,10 @@ pub struct Organ {
     pub enclosures: Vec<Enclosure>,
     /// The generals on the console, as they are labelled there
     pub general_labels: Vec<String>,
+    /// The crescendo pedals as the builder has set them, which the player can change
+    pub crescendos: Vec<AddedPedal>,
+    /// The registrations for the last generals until others are saved there
+    pub fixed_combinations: Vec<Combination>,
     pub switches: HashMap<String, Switch>, // Keyed by switch ID (e.g. "001")
     pub base_path: PathBuf,                // The directory containing the .organ file
     pub cache_path: PathBuf,               // The directory for cached converted samples
@@ -460,6 +466,8 @@ impl Organ {
             couplers: self.couplers.clone(),
             enclosures: own_enclosures.chain(settings.to_enclosures()).collect(),
             general_labels: self.general_labels.clone(),
+            crescendos: self.crescendos.clone(),
+            fixed_combinations: self.fixed_combinations.clone(),
             switches: self.switches.clone(),
             base_path: self.base_path.clone(),
             cache_path: self.cache_path.clone(),

@@ -314,7 +314,8 @@ impl AppState {
         keyboard_layout: KeyboardLayout,
     ) -> Result<Self> {
         let console_path = get_organ_file_path(organ_id, "console");
-        let console_settings: ConsoleSettings = load_json(&console_path).unwrap_or_default();
+        let mut console_settings: ConsoleSettings = load_json(&console_path).unwrap_or_default();
+        console_settings.add_crescendos(&organ);
         let organ = match console_settings.added.is_empty() && console_settings.pedals.is_empty() {
             true => organ,
             false => Arc::new(organ.with_console_settings(&console_settings)),
@@ -322,6 +323,7 @@ impl AppState {
         let combinations_path = get_organ_file_path(organ_id, "combinations");
         let mut combinations =
             load_json(&combinations_path).unwrap_or_else(|| Self::load_presets(organ_id, &organ));
+        combinations.add_fixed(&organ);
         combinations.move_stops_to_keyboards(&organ);
         let mut midi_control_map = MidiControlMap::load(organ_id, &organ.name);
         midi_control_map.move_stops_to_keyboards(&organ);

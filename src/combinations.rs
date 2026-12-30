@@ -7,6 +7,8 @@ use crate::{organ::Organ, organ_state::OrganState};
 
 /// The highest number that three digits can call.
 pub const MAX_NUMBER: u16 = 999;
+/// The most generals, and divisionals of a keyboard.
+pub const MAX_BUTTONS: u8 = 20;
 
 /// A saved registration.
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
@@ -31,6 +33,9 @@ pub struct Combinations {
     /// Number of buttons if the player has changed it. Otherwise the organ's console decides.
     pub general_count: Option<u8>,
     pub divisional_counts: BTreeMap<String, u8>, // By the ID of the keyboard
+    /// The fixed ones of the organ were added, so that changed ones stay as they are
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub has_fixed: bool,
 }
 
 /// A button of the console that has to do with combinations.
@@ -79,6 +84,30 @@ impl std::fmt::Display for ConsoleButton {
 }
 
 impl Combinations {
+    /// Puts the fixed combinations of the organ on the last of its generals once, or behind
+    /// them where the player has saved something.
+    pub fn add_fixed(&mut self, organ: &Organ) {
+        let fixed = &organ.fixed_combinations;
+        if self.has_fixed || fixed.is_empty() {
+            return;
+        }
+        let label_count = organ.general_labels.len();
+        let mut count = self.general_count.map_or(label_count, usize::from);
+        let numbers = (label_count - fixed.len() + 1) as u16..=MAX_NUMBER;
+        let free: Vec<u16> = numbers
+            .filter(|number| !self.numbered.contains_key(number))
+            .take(fixed.len())
+            .collect();
+        for (number, combination) in free.into_iter().zip(fixed) {
+            self.numbered.insert(number, combination.clone());
+            count = count.max(number.into());
+        }
+        if count > label_count || self.general_count.is_some() {
+            self.general_count = Some(count.min(MAX_BUTTONS.into()) as u8);
+        }
+        self.has_fixed = true;
+    }
+
     /// The next saved number, or the first one if there is none before.
     pub fn find_next(&self, current: Option<u16>) -> Option<u16> {
         let is_after = |number: &u16| current.is_none_or(|current| *number > current);
@@ -167,6 +196,35 @@ mod tests {
         organ::{Manual, Stop},
         organ_state::SavedStop,
     };
+
+    #[test]
+    fn puts_fixed_combinations_where_the_player_has_nothing() {
+        let named = |name: &str| Combination {
+            name: name.into(),
+            ..Default::default()
+        };
+        let organ = Organ {
+            general_labels: vec!["1".into(), "2".into(), "3".into()],
+            fixed_combinations: vec![named("Forte"), named("Tutti")],
+            ..Default::default()
+        };
+        let mut fresh = Combinations::default();
+        fresh.add_fixed(&organ);
+        assert_eq!(fresh.numbered.keys().copied().collect::<Vec<_>>(), [2, 3]);
+        assert_eq!(fresh.general_count, None);
+
+        let mut used = Combinations::default();
+        used.numbered.insert(3, named("Mine"));
+        used.add_fixed(&organ);
+        let names: Vec<_> = used.numbered.values().map(|c| &*c.name).collect();
+        assert_eq!(names, ["Forte", "Mine", "Tutti"]);
+        assert_eq!(used.general_count, Some(4));
+
+        // Deleted ones don't come back
+        used.numbered.remove(&2);
+        used.add_fixed(&organ);
+        assert!(!used.numbered.contains_key(&2));
+    }
 
     #[test]
     fn new_combinations_never_replace_others() {

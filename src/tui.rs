@@ -240,7 +240,7 @@ impl TuiState {
         organ.list_couplers().len() + organ.enclosures.len()
     }
 
-    fn move_swell_pedal(&mut self, change: i16, audio_tx: &Sender<AppMessage>) -> Result<()> {
+    fn move_swell_pedal(&mut self, is_up: bool, audio_tx: &Sender<AppMessage>) -> Result<()> {
         let mut app_state = self.app_state.lock().unwrap();
         let first = app_state.organ.list_couplers().len();
         let selected = self.coupler_list_state.selected();
@@ -248,7 +248,17 @@ impl TuiState {
             return Ok(());
         };
         if let Some(&position) = app_state.enclosure_positions.get(index) {
-            let position = (i16::from(position) + change).clamp(0, 127) as u8;
+            let id = &app_state.organ.enclosures[index].id_str;
+            let pedals = &app_state.console_settings.pedals;
+            let position = match pedals.iter().find(|pedal| pedal.id == *id) {
+                Some(pedal) => {
+                    let step = pedal.find_step(position).unwrap_or(0);
+                    let step = if is_up { step + 1 } else { step.saturating_sub(1) };
+                    pedal.position_of(step)
+                }
+                None if is_up => position.saturating_add(8).min(127),
+                None => position.saturating_sub(8),
+            };
             app_state.set_enclosure_position(index, position, audio_tx)?;
         }
         Ok(())
@@ -628,9 +638,8 @@ pub fn run_tui_loop(
                                                         == MainViewMode::Couplers =>
                                                 {
                                                     let is_right = key.code == KeyCode::Right;
-                                                    let change = if is_right { 8 } else { -8 };
                                                     tui_state
-                                                        .move_swell_pedal(change, &audio_tx)?;
+                                                        .move_swell_pedal(is_right, &audio_tx)?;
                                                 }
                                                 KeyCode::Right => tui_state.next_col(),
                                                 KeyCode::Left => tui_state.prev_col(),

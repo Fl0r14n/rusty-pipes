@@ -24,7 +24,7 @@ interface Row {
   target: { stop: number; channel?: number } | { coupler: string }
 }
 
-const COUNTS = Array.from({ length: 32 }, (_, i) => ({ value: i + 1, label: String(i + 1) }))
+const COUNTS = Array.from({ length: 60 }, (_, i) => ({ value: i + 1, label: String(i + 1) }))
 const NAME = 'sticky left-0 z-10 max-w-28 min-w-28 truncate sm:max-w-44 bg-card pr-3 text-left font-normal'
 
 /** The steps are the columns, the stops and couplers the rows */
