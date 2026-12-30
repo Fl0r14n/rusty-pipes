@@ -118,6 +118,8 @@ pub struct AppState {
     /// Set of currently active tremulant IDs
     pub active_tremulants: BTreeSet<String>,
     pub is_recording_midi: bool,
+    /// Start of the recording that runs, the first one if there are two
+    pub recording_since: Option<Instant>,
     pub is_recording_audio: bool,
     pub midi_control_map: MidiControlMap,
     /// Tells the MIDI inputs which keyboard they play. Always contains the
@@ -301,6 +303,7 @@ impl AppState {
             enclosure_positions,
             active_tremulants: BTreeSet::new(),
             is_recording_midi: false,
+            recording_since: None,
             is_recording_audio: false,
             midi_control_map,
             keyboard_router,
@@ -606,6 +609,22 @@ impl AppState {
     ) -> Result<()> {
         match msg {
             TuiMessage::ForceClose => {}
+            TuiMessage::RecordingSaved(path) => {
+                self.add_midi_log(format!("Saved: {}", path.display()));
+                let name = path.file_name().map(|n| n.to_string_lossy().into_owned());
+                self.ws_broadcast(WsMessage::RecordingsChanged);
+                self.ws_broadcast(WsMessage::RecordingDone { name });
+            }
+            TuiMessage::NothingRecorded => {
+                self.add_midi_log("Nothing was played, no recording saved".into());
+                self.ws_broadcast(WsMessage::RecordingDone { name: None });
+            }
+            TuiMessage::AudioRecordingFailed(e) => {
+                self.is_recording_audio = false;
+                self.update_recording_start();
+                self.report_failed_recording(e);
+            }
+            TuiMessage::RecordingFailed(e) => self.report_failed_recording(e),
             // --- Raw MIDI events ---
             TuiMessage::MidiNoteOn(note, vel, channel, control_channel) => {
                 // Create Spec
@@ -1252,6 +1271,17 @@ impl AppState {
         Ok(())
     }
 
+    pub fn close_midi_file(&mut self, audio_tx: &Sender<AppMessage>) -> Result<()> {
+        if self.is_midi_file_playing {
+            self.stop_midi_file(audio_tx)?;
+        }
+        self.midi_file_path = None;
+        self.midi_file_channels.clear();
+        self.midi_total_time_secs = 0;
+        self.ws_broadcast(WsMessage::MidiFileChanged);
+        Ok(())
+    }
+
     pub fn stop_midi_file(&mut self, audio_tx: &Sender<AppMessage>) -> Result<()> {
         self.midi_file_stop_signal.store(true, Ordering::Relaxed);
         self.midi_seek_tx = None;
@@ -1283,6 +1313,46 @@ impl AppState {
         self.midi_current_time_secs = seconds;
         self.midi_playback_progress = seconds as f32 / self.midi_total_time_secs.max(1) as f32;
         self.broadcast_midi_file_progress();
+    }
+
+    pub fn set_midi_recording(&mut self, active: bool, audio_tx: &Sender<AppMessage>) {
+        self.is_recording_midi = active;
+        let _ = audio_tx.send(if active {
+            AppMessage::StartMidiRecording
+        } else {
+            AppMessage::StopMidiRecording
+        });
+        self.update_recording_start();
+    }
+
+    pub fn set_audio_recording(&mut self, active: bool, audio_tx: &Sender<AppMessage>) {
+        // A second start would cut the recording that runs
+        if active && self.is_recording_audio {
+            return;
+        }
+        self.is_recording_audio = active;
+        let _ = audio_tx.send(if active {
+            AppMessage::StartAudioRecording
+        } else {
+            AppMessage::StopAudioRecording
+        });
+        self.update_recording_start();
+    }
+
+    fn report_failed_recording(&mut self, reason: String) {
+        log::error!("Recording failed: {}", reason);
+        self.add_midi_log(format!("Recording failed: {}", reason));
+        self.error_msg = Some(format!("Rec Error: {}", reason));
+        self.ws_broadcast(WsMessage::RecordingFailed { reason });
+    }
+
+    fn update_recording_start(&mut self) {
+        self.recording_since = if self.is_recording_midi || self.is_recording_audio {
+            self.recording_since.or_else(|| Some(Instant::now()))
+        } else {
+            None
+        };
+        self.ws_broadcast(WsMessage::AudioChanged);
     }
 
     fn broadcast_midi_file_progress(&self) {

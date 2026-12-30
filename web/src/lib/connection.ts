@@ -16,6 +16,9 @@ type ServerMessage =
   | { type: 'TremulantsChanged' }
   | { type: 'KeyboardsChanged' }
   | { type: 'AudioChanged' }
+  | { type: 'RecordingsChanged' }
+  | { type: 'RecordingDone'; name: string | null }
+  | { type: 'RecordingFailed'; reason: string }
   | { type: 'MidiFileChanged' }
   | ({ type: 'MidiFileProgress' } & PlayerProgress)
   | { type: 'NotesChanged'; notes: Record<string, number[]> }
@@ -165,6 +168,17 @@ const handleMessage = (message: ServerMessage) => {
       break
     case 'AudioChanged':
       void refresh('audio')
+      break
+    case 'RecordingsChanged':
+      void refresh('recordings')
+      break
+    case 'RecordingFailed':
+      notifyError('err_recording_fmt', message.reason)
+      break
+    case 'RecordingDone':
+      notify(
+        t(message.name === null ? 'recording_nothing' : message.name.endsWith('.wav') ? 'toast_rec_audio_saved' : 'toast_rec_midi_saved')
+      )
       break
     case 'MidiLearn':
       handleLearning(message.state, message.event_description ?? '')

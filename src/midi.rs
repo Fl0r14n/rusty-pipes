@@ -355,6 +355,7 @@ pub fn play_midi_file(
             Ok(d) => d,
             Err(e) => {
                 let _ = tui_tx.send(TuiMessage::Error(format!("Read fail: {}", e)));
+                let _ = tui_tx.send(TuiMessage::MidiPlaybackFinished);
                 return;
             }
         };
@@ -362,6 +363,7 @@ pub fn play_midi_file(
             Ok(s) => s,
             Err(e) => {
                 let _ = tui_tx.send(TuiMessage::Error(format!("Parse fail: {}", e)));
+                let _ = tui_tx.send(TuiMessage::MidiPlaybackFinished);
                 return;
             }
         };

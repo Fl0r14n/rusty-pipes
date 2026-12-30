@@ -75,6 +75,17 @@ export interface AudioSettings {
   active_reverb_index: number | null
   is_recording_midi: boolean
   is_recording_audio: boolean
+  /** In milliseconds since 1970, by the clock of this device */
+  recording_since: number | null
+}
+
+export interface Recording {
+  name: string
+  path: string
+  kind: 'midi' | 'audio'
+  size: number
+  modified: number
+  duration: number | null
 }
 
 export interface Reverb {
@@ -193,7 +204,12 @@ export const api = {
   seekMidiFile: (position: number) => post('/midi-file/seek', { position }),
   skipMidiFile: (seconds: number) => post('/midi-file/skip', { seconds }),
   setMidiFileChannel: (channel: number, keyboard: number | null) => post(`/midi-file/channels/${channel}`, { keyboard }),
-  audio: () => get<AudioSettings>('/audio/settings'),
+  audio: async (): Promise<AudioSettings> => {
+    const { recording_secs, ...audio } = await get<Omit<AudioSettings, 'recording_since'> & { recording_secs: number | null }>(
+      '/audio/settings'
+    )
+    return { ...audio, recording_since: recording_secs === null ? null : Date.now() - recording_secs * 1000 }
+  },
   setGain: (value: number) => post('/audio/gain', { value }),
   setPolyphony: (value: number) => post('/audio/polyphony', { value }),
   reverbs: () => get<Reverb[]>('/audio/reverbs'),
@@ -201,6 +217,9 @@ export const api = {
   setReverbMix: (mix: number) => post('/audio/reverbs/mix', { mix }),
   recordMidi: (active: boolean) => post('/record/midi', { active }),
   recordAudio: (active: boolean) => post('/record/audio', { active }),
+  recordings: () => get<Recording[]>('/recordings'),
+  recordingUrl: (name: string) => `/recordings/${encodeURIComponent(name)}`,
+  deleteRecording: (name: string) => remove(`/recordings/${encodeURIComponent(name)}`),
   startLearning: (target: LearnTarget) => request<{ target_name: string | null }>('POST', '/midi-learn/start', target),
   cancelLearning: () => post('/midi-learn/cancel'),
   clearStopBinding: (index: number, channel: number) => remove(`/midi-bindings/stop/${index}/${channel}`),

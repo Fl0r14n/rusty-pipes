@@ -558,13 +558,8 @@ impl EguiApp {
                     });
 
                     if ui.add(audio_btn).clicked() {
-                        let new_state = !is_rec_audio;
-                        self.app_state.lock().unwrap().is_recording_audio = new_state;
-                        let _ = self.audio_tx.send(if new_state {
-                            AppMessage::StartAudioRecording
-                        } else {
-                            AppMessage::StopAudioRecording
-                        });
+                        let mut state = self.app_state.lock().unwrap();
+                        state.set_audio_recording(!is_rec_audio, &self.audio_tx);
                     }
 
                     ui.add_space(5.0);
@@ -582,13 +577,8 @@ impl EguiApp {
                     });
 
                     if ui.add(midi_btn).clicked() {
-                        let new_state = !is_rec_midi;
-                        self.app_state.lock().unwrap().is_recording_midi = new_state;
-                        let _ = self.audio_tx.send(if new_state {
-                            AppMessage::StartMidiRecording
-                        } else {
-                            AppMessage::StopMidiRecording
-                        });
+                        let mut state = self.app_state.lock().unwrap();
+                        state.set_midi_recording(!is_rec_midi, &self.audio_tx);
                     }
 
                     if is_rec_midi || is_rec_audio {

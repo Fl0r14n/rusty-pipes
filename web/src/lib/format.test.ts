@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'bun:test'
 import type { Coupler, MidiDevice } from './api'
-import { describeMapping, formatFileSize, isStopOn, listDivisions, stopName } from './format'
+import { describeMapping, formatFileSize, isStopOn, listDivisions, organOf, stopName } from './format'
 import { findLanguage, setTranslations, t } from './i18n'
 
 const languages = ['en', 'de', 'pt-BR'].map(code => ({ code, native_name: code, flag: '' }))
@@ -97,4 +97,12 @@ describe('translations', () => {
     expect(find('pt-br')).toBe('pt-BR')
     expect(find('xx')).toBeUndefined()
   })
+})
+
+describe('organOf', () => {
+  it('reads the organ off the names that both recorders make', () => {
+    expect(organOf('Friesach (GrandOrgue)_2026-12-30_10-55-50_virtual.mid')).toBe('Friesach (GrandOrgue)')
+    expect(organOf('St_Anna_2026-12-30_10-55-50.wav')).toBe('St_Anna')
+  })
+  it('keeps the name of other files', () => expect(organOf('My evening.wav')).toBe('My evening'))
 })

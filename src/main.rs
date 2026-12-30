@@ -46,6 +46,7 @@ mod organ_grandorgue;
 mod organ_hauptwerk;
 mod organ_library;
 mod organ_state;
+mod recordings;
 mod tui;
 mod tui_config;
 mod tui_filepicker;

@@ -282,14 +282,16 @@ pub fn process_message(
                     let _ = tui_tx.send(TuiMessage::MidiLog("Audio Recording Started".into()));
                 }
                 Err(e) => {
-                    let _ = tui_tx.send(TuiMessage::Error(format!("Rec Error: {}", e)));
+                    let _ = tui_tx.send(TuiMessage::AudioRecordingFailed(e.to_string()));
                 }
             }
         }
         AppMessage::StopAudioRecording => {
             if let Some(rec) = audio_recorder.take() {
-                rec.stop();
-                let _ = tui_tx.send(TuiMessage::MidiLog("Audio Recording Stopped/Saved".into()));
+                let _ = tui_tx.send(match rec.stop() {
+                    Ok(path) => TuiMessage::RecordingSaved(path),
+                    Err(e) => TuiMessage::RecordingFailed(e.to_string()),
+                });
             }
         }
         AppMessage::StartMidiRecording => {
@@ -303,15 +305,17 @@ pub fn process_message(
             // Take the recorder under a short-held lock, then drop the lock before
             // doing any file I/O — otherwise we'd block the audio thread on disk.
             let recorder_opt = shared_midi_recorder.lock().unwrap().take();
-            if let Some(recorder) = recorder_opt {
+            if recorder_opt.as_ref().is_some_and(|r| r.is_empty()) {
+                let _ = tui_tx.send(TuiMessage::NothingRecorded);
+            } else if let Some(recorder) = recorder_opt {
                 let tui_tx_bg = tui_tx.clone();
                 thread::spawn(move || match recorder.save() {
                     Ok(path) => {
-                        let _ = tui_tx_bg.send(TuiMessage::MidiLog(format!("Saved: {}", path)));
+                        let _ = tui_tx_bg.send(TuiMessage::RecordingSaved(path));
                     }
                     Err(e) => {
                         let _ =
-                            tui_tx_bg.send(TuiMessage::Error(format!("MIDI Save Error: {}", e)));
+                            tui_tx_bg.send(TuiMessage::RecordingFailed(e.to_string()));
                     }
                 });
             }

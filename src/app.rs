@@ -41,10 +41,20 @@ pub enum WsMessage {
     CommandFailed {
         reason: String,
     },
+    /// A recording couldn't start or couldn't be saved
+    RecordingFailed {
+        reason: String,
+    },
     PresetsChanged,
     TremulantsChanged,
     KeyboardsChanged,
     AudioChanged,
+    /// A recording was saved or deleted
+    RecordingsChanged,
+    /// A recording has ended. No name if nothing was played.
+    RecordingDone {
+        name: Option<String>,
+    },
     /// Instructs the web client to reload all state. Pushed by the server
     /// to every newly-connected WebSocket and on every mode change.
     Refetch,
@@ -123,6 +133,14 @@ pub enum TuiMessage {
     MidiLog(String),
     /// An error message to display.
     Error(String),
+    /// A recording is complete. (path)
+    RecordingSaved(PathBuf),
+    /// No key was pressed during a MIDI recording, so there is no file
+    NothingRecorded,
+    /// An audio recording couldn't start
+    AudioRecordingFailed(String),
+    /// A recording couldn't be saved
+    RecordingFailed(String),
     /// Triggered whenever a buffer underrun occurs.
     AudioUnderrun,
     ActiveVoicesUpdate(usize),
