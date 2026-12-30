@@ -50,6 +50,7 @@ mod organ_grandorgue;
 mod organ_hauptwerk;
 mod organ_knobs;
 mod organ_library;
+mod organ_pallets;
 mod organ_state;
 mod recordings;
 mod tui;
