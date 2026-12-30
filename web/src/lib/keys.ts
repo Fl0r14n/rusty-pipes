@@ -12,7 +12,7 @@ export interface Key {
 const COLORS = ['#ff0000', '#ffa500', '#ffff00', '#00ff00', '#00ffff', '#0000ff', '#800080', '#ff00ff', '#ffc0cb', '#8b4513']
 
 /** For what belongs to all keyboards */
-export const SHARED_COLOR = '#a78bfa'
+export const SHARED_COLOR = 'var(--shared)'
 
 export const colorOf = (channel: number | undefined) => COLORS[channel ?? -1] ?? '#b4b4b4'
 

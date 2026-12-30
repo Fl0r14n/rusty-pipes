@@ -9,7 +9,8 @@ const stop = (active_channels: number[]): Stop => ({
   division: 'HW',
   channel: 1,
   keyboard: null,
-  is_key_noise: false
+  is_key_noise: false,
+  column: null
 })
 
 const activeChannels = () => queryClient.getQueryData<Stop[]>(['stops'])?.[0]?.active_channels
@@ -47,8 +48,7 @@ describe('a move of a swell pedal', () => {
       position: 127,
       channels: [2],
       input: null,
-      is_added: false,
-      steps: [],
+      crescendo: null,
       place: 0
     }
     queryClient.setQueryData(['enclosures'], [pedal])

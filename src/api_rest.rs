@@ -26,6 +26,7 @@ use crate::config::{
     self, ConfigShared, MidiDeviceConfig, MidiEventSpec, MidiMappingMode, OrganProfile,
     load_organ_library,
 };
+use crate::crescendo::MAX_STEPS;
 use crate::gui_config::build_runtime_config;
 use crate::midi_file::read_midi_file;
 use crate::organ_library::update_organ_library;
@@ -87,6 +88,10 @@ pub struct StopStatusResponse {
     keyboard: Option<String>,
     /// True for the mechanical noise of the keys, which isn't a speaking stop.
     is_key_noise: bool,
+    /// Column of knobs in which the console shows this stop, among those of its
+    /// keyboard. It counts from the player outwards if the console shows both sides.
+    /// None if the organ definition doesn't say so.
+    column: Option<u16>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -369,6 +374,29 @@ pub struct MidiFileChannelRequest {
     keyboard: Option<u8>,
 }
 
+/// What a crescendo pedal adds to the stops that are on. The steps count from 1 and divide the
+/// way of the pedal evenly.
+#[derive(Serialize, ToSchema)]
+pub struct CrescendoResponse {
+    step_count: u8,
+    stops: Vec<CrescendoStopResponse>,
+    couplers: Vec<CrescendoCouplerResponse>,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct CrescendoStopResponse {
+    index: usize,
+    /// The added manual that plays it. Unset for its own keyboard.
+    channel: Option<u8>,
+    steps: BTreeSet<u8>,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct CrescendoCouplerResponse {
+    id: String,
+    steps: BTreeSet<u8>,
+}
+
 #[derive(Serialize, ToSchema)]
 pub struct EnclosureResponse {
     id: String,
@@ -382,10 +410,8 @@ pub struct EnclosureResponse {
     channels: BTreeSet<u8>,
     /// MIDI device, channel and controller that move it. Unset if none is assigned.
     input: Option<String>,
-    /// Whether it is a crescendo pedal of the player
-    is_added: bool,
-    /// Numbers of the combinations that a crescendo pedal goes through
-    steps: Vec<u16>,
+    /// Only for the crescendo pedals that the player has added
+    crescendo: Option<CrescendoResponse>,
     /// Place among the pedals from left to right
     place: usize,
 }
@@ -399,9 +425,23 @@ pub struct AddPedalRequest {
 pub struct PedalChangeRequest {
     #[serde(default)]
     name: Option<String>,
-    /// Numbers of combinations in the order in which the pedal plays them
+    /// 1 to 32. New steps sound like the last one.
     #[serde(default)]
-    steps: Option<Vec<u16>>,
+    step_count: Option<u8>,
+}
+
+/// Names either a stop or a coupler.
+#[derive(Deserialize, ToSchema)]
+pub struct StepChangeRequest {
+    /// Index of the stop
+    #[serde(default)]
+    stop: Option<usize>,
+    /// The added manual that plays the stop. Leave it out for its own keyboard.
+    #[serde(default)]
+    channel: Option<u8>,
+    #[serde(default)]
+    coupler: Option<String>,
+    active: bool,
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -608,6 +648,8 @@ macro_rules! require_config {
         set_enclosure,
         add_pedal,
         change_pedal,
+        change_step,
+        take_step,
         remove_pedal,
         set_pedal_order,
         clear_enclosure_binding,
@@ -829,6 +871,7 @@ async fn get_stops(data: web::Data<ApiData>) -> impl Responder {
             channel,
             keyboard: manual_id.map(|id| state.organ.keyboard_name(id).to_string()),
             is_key_noise: stop.is_key_noise,
+            column: stop.column,
         });
     }
     HttpResponse::Ok().json(response_list)
@@ -1047,11 +1090,14 @@ async fn rename_combination(
 async fn delete_combination(path: web::Path<u16>, data: web::Data<ApiData>) -> impl Responder {
     let play = require_play!(data);
     let mut state = play.app_state.lock().unwrap();
-    match state.delete_combination(*path, &play.audio_tx) {
-        Ok(true) => HttpResponse::Ok().json(serde_json::json!({ "status": "success" })),
-        Ok(false) => HttpResponse::NotFound().body("Combination not found"),
-        Err(e) => HttpResponse::InternalServerError().body(e.to_string()),
+    if state.combinations.numbered.remove(&path).is_none() {
+        return HttpResponse::NotFound().body("Combination not found");
     }
+    if state.current_combination == Some(*path) {
+        state.current_combination = None;
+    }
+    state.combinations_changed();
+    HttpResponse::Ok().json(serde_json::json!({ "status": "success" }))
 }
 
 /// Lists the combinations 1 to 12, which older versions called presets.
@@ -1108,10 +1154,8 @@ async fn save_preset(
         return HttpResponse::BadRequest().body("Invalid slot");
     }
     let mut state = play.app_state.lock().unwrap();
-    match state.save_combination(*path, Some(body.into_inner().name), &play.audio_tx) {
-        Ok(_) => HttpResponse::Ok().json(serde_json::json!({ "status": "success" })),
-        Err(e) => HttpResponse::InternalServerError().body(e.to_string()),
-    }
+    state.save_combination(*path, Some(body.into_inner().name));
+    HttpResponse::Ok().json(serde_json::json!({ "status": "success" }))
 }
 
 // --- Audio & Config Handlers ---
@@ -1464,11 +1508,27 @@ async fn get_enclosures(data: web::Data<ApiData>) -> impl Responder {
     let organ = &state.organ;
     let pedals = &state.midi_control_map.swell_pedals;
     let order = state.console_settings.list_pedals(organ);
-    let steps_of = |id: &str| {
+    let crescendo_of = |id: &str| {
         let mut added = state.console_settings.pedals.iter();
-        added
-            .find(|pedal| pedal.id == id)
-            .map(|pedal| pedal.steps.clone())
+        let pedal = added.find(|pedal| pedal.id == id)?;
+        let stops = pedal.list_stops(organ).into_iter();
+        let couplers = pedal.couplers.iter();
+        Some(CrescendoResponse {
+            step_count: pedal.step_count,
+            stops: stops
+                .map(|((index, channel), steps)| CrescendoStopResponse {
+                    index,
+                    channel,
+                    steps: steps.clone(),
+                })
+                .collect(),
+            couplers: couplers
+                .map(|(id, steps)| CrescendoCouplerResponse {
+                    id: id.clone(),
+                    steps: steps.clone(),
+                })
+                .collect(),
+        })
     };
     let enclosures: Vec<EnclosureResponse> = organ
         .enclosures
@@ -1481,8 +1541,7 @@ async fn get_enclosures(data: web::Data<ApiData>) -> impl Responder {
             position: state.enclosure_positions[index],
             channels: organ.list_enclosure_channels(index),
             input: pedals.get(&enclosure.id_str).map(describe_pedal_input),
-            is_added: enclosure.is_added,
-            steps: steps_of(&enclosure.id_str).unwrap_or_default(),
+            crescendo: crescendo_of(&enclosure.id_str),
             place: order.iter().position(|&i| i == index).unwrap_or(index),
         })
         .collect();
@@ -1512,7 +1571,7 @@ async fn set_enclosure(
     }
 }
 
-/// Adds a crescendo pedal, which goes through combinations.
+/// Adds a crescendo pedal, which adds stops step by step.
 #[utoipa::path(
     post, path = "/pedals", tag = "Stops",
     request_body = AddPedalRequest,
@@ -1541,13 +1600,69 @@ async fn change_pedal(
     data: web::Data<ApiData>,
 ) -> impl Responder {
     let play = require_play!(data);
-    let PedalChangeRequest { name, steps } = body.into_inner();
+    let PedalChangeRequest { name, step_count } = body.into_inner();
     let name = name.map(|name| name.trim().to_string());
     if name.as_ref().is_some_and(String::is_empty) {
         return HttpResponse::BadRequest().body("The pedal needs a name");
     }
+    if step_count.is_some_and(|count| !(1..=MAX_STEPS).contains(&count)) {
+        return HttpResponse::BadRequest().body(format!("A pedal has 1 to {} steps", MAX_STEPS));
+    }
     let mut state = play.app_state.lock().unwrap();
-    match state.change_pedal(&path, name, steps, &play.audio_tx) {
+    match state.change_pedal(&path, name, step_count, &play.audio_tx) {
+        Ok(()) => HttpResponse::Ok().json(serde_json::json!({"status": "success"})),
+        Err(e) => HttpResponse::BadRequest().body(e.to_string()),
+    }
+}
+
+/// Switches a stop or coupler of a crescendo pedal on or off from a step on: until the end, or
+/// until the step from which it already is.
+#[utoipa::path(
+    post, path = "/pedals/{pedal_id}/steps/{step}", tag = "Stops",
+    request_body = StepChangeRequest,
+    params(
+        ("pedal_id" = String, Path, description = "Enclosure ID of the pedal"),
+        ("step" = u8, Path, description = "From 1")
+    ),
+    responses((status = 200), (status = 400))
+)]
+async fn change_step(
+    path: web::Path<(String, u8)>,
+    body: web::Json<StepChangeRequest>,
+    data: web::Data<ApiData>,
+) -> impl Responder {
+    let play = require_play!(data);
+    let (id, step) = path.into_inner();
+    let change = body.into_inner();
+    let tx = &play.audio_tx;
+    let mut state = play.app_state.lock().unwrap();
+    let result = match (change.stop, change.coupler) {
+        (Some(index), None) => {
+            state.set_step_stop(&id, step, (index, change.channel), change.active, tx)
+        }
+        (None, Some(coupler)) => state.set_step_coupler(&id, step, &coupler, change.active, tx),
+        _ => return HttpResponse::BadRequest().body("Either stop or coupler is required"),
+    };
+    match result {
+        Ok(()) => HttpResponse::Ok().json(serde_json::json!({"status": "success"})),
+        Err(e) => HttpResponse::BadRequest().body(e.to_string()),
+    }
+}
+
+/// Takes the stops and couplers that are on into a step of a crescendo pedal.
+#[utoipa::path(
+    post, path = "/pedals/{pedal_id}/steps/{step}/take", tag = "Stops",
+    params(
+        ("pedal_id" = String, Path, description = "Enclosure ID of the pedal"),
+        ("step" = u8, Path, description = "From 1")
+    ),
+    responses((status = 200), (status = 400))
+)]
+async fn take_step(path: web::Path<(String, u8)>, data: web::Data<ApiData>) -> impl Responder {
+    let play = require_play!(data);
+    let (id, step) = path.into_inner();
+    let mut state = play.app_state.lock().unwrap();
+    match state.take_step(&id, step, &play.audio_tx) {
         Ok(()) => HttpResponse::Ok().json(serde_json::json!({"status": "success"})),
         Err(e) => HttpResponse::BadRequest().body(e.to_string()),
     }
@@ -3384,6 +3499,14 @@ pub fn start_api_server(
                 .route("/pedals/order", web::post().to(set_pedal_order))
                 .route("/pedals/{pedal_id}", web::post().to(change_pedal))
                 .route("/pedals/{pedal_id}", web::delete().to(remove_pedal))
+                .route(
+                    "/pedals/{pedal_id}/steps/{step}",
+                    web::post().to(change_step),
+                )
+                .route(
+                    "/pedals/{pedal_id}/steps/{step}/take",
+                    web::post().to(take_step),
+                )
                 .route(
                     "/midi-bindings/enclosure/{enclosure_id}",
                     web::delete().to(clear_enclosure_binding),

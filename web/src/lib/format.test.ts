@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'bun:test'
 import type { Coupler, Keyboard, MidiDevice } from './api'
-import { describeMapping, describePosition, describeRecording, formatFileSize, isStopOn, listDivisions, stopName, titleOf } from './format'
+import { describeMapping, describeRecording, formatFileSize, isStopOn, listColumns, listDivisions, stopName, titleOf } from './format'
 import { findLanguage, setTranslations, t } from './i18n'
 
 const languages = ['en', 'de', 'pt-BR'].map(code => ({ code, native_name: code, flag: '' }))
@@ -26,6 +26,7 @@ const stop = (name: string, division = '', is_key_noise = false) => ({
   channel: 1,
   keyboard: null as string | null,
   is_key_noise,
+  column: null,
   active_channels: [] as number[]
 })
 
@@ -135,23 +136,17 @@ describe('recordings', () => {
   })
 })
 
-describe('describePosition', () => {
-  it('says how far a swell pedal is open', () => {
-    expect(describePosition({ is_added: false, steps: [] }, 64)).toBe('50%')
-  })
+describe('listColumns', () => {
+  const at = (name: string, column: number | null) => ({ ...stop(name), column })
+  const names = (stops: ReturnType<typeof at>[]) => listColumns(stops).map(column => column.map(({ name }) => name))
 
-  it('says the step of a crescendo as the server counts it', () => {
-    const steps = [5, 7, 9]
-    const positions = [0, 1, 42, 43, 84, 85, 127]
-    expect(positions.map(position => describePosition({ is_added: true, steps }, position))).toEqual([
-      '0 / 3',
-      '1 / 3 · 005',
-      '1 / 3 · 005',
-      '2 / 3 · 007',
-      '2 / 3 · 007',
-      '3 / 3 · 009',
-      '3 / 3 · 009'
-    ])
-    expect(describePosition({ is_added: true, steps: [] }, 127)).toBe('0 / 0')
-  })
+  it('puts the column next to the player first and keeps the order inside', () =>
+    expect(names([at('Praestant', 1), at('Trompete', 2), at('Holzflöte', 0), at('Noise', null), at('Octave', 1)])).toEqual([
+      ['Holzflöte'],
+      ['Praestant', 'Octave'],
+      ['Trompete'],
+      ['Noise']
+    ]))
+
+  it('leaves the stops as they are without positions', () => expect(names([at('B', null), at('A', null)])).toEqual([['B', 'A']]))
 })

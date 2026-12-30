@@ -41,7 +41,8 @@ export const PlayPage = ({ tab, onTabChange }: PlayPageProps) => {
     {
       id: 'stops',
       label: t(couplers.length > 0 ? 'tab_stops_couplers' : 'tab_stops'),
-      hint: t(channel === null ? 'stops_own_keyboard_hint' : 'stops_channel_hint'),
+      hint: t('stops_channel_hint'),
+      hasOwnTitle: channel === null,
       extra: channel !== null && (
         <SelectSetting label={t('stops_channel_label')} value={channel} choices={channelChoices()} onSelect={setChannel} />
       ),

@@ -3,7 +3,8 @@ use crate::{
     combinations::{Combination, Combinations, ConsoleButton, MAX_NUMBER, TypedNumber},
     config::{LcdDisplayConfig, MidiDeviceConfig, MidiEventSpec, load_settings, save_settings},
     input::KeyboardLayout,
-    console_settings::{AddedManual, AddedPedal, ConsoleSettings},
+    console_settings::{AddedManual, ConsoleSettings},
+    crescendo::{AddedPedal, CrescendoKey},
     midi,
     midi_control::{ControlAction, MidiControlMap},
     midi_file::{
@@ -290,6 +291,13 @@ fn only_of(channels: &BTreeSet<u8>, keyboard: Option<u8>) -> Option<BTreeSet<u8>
     let is_of = |channel: &u8| keyboard.is_none_or(|keyboard| keyboard == *channel);
     let channels: BTreeSet<u8> = channels.iter().copied().filter(is_of).collect();
     (!channels.is_empty()).then_some(channels)
+}
+
+/// Whether the stops on a channel have their own steps in a crescendo, because it isn't the own
+/// keyboard of the stops.
+fn has_own_steps(organ: &Organ, channel: u8) -> bool {
+    let manual = organ.manuals.get(usize::from(channel));
+    !organ.has_keyboards() || manual.is_some_and(|manual| manual.is_added)
 }
 
 fn has_same_knob(coupler: &Coupler, other: &Coupler) -> bool {
@@ -1030,6 +1038,9 @@ impl AppState {
                     controls.remove(&channel);
                 }
             }
+            for pedal in &mut self.console_settings.pedals {
+                pedal.retain_stops_of(&organ, channel, stops);
+            }
         }
         self.manuals_changed();
         self.update_sound(audio_tx)?;
@@ -1041,11 +1052,15 @@ impl AppState {
     /// Removes an added manual with everything that was saved for it.
     pub fn remove_manual(&mut self, channel: u8, audio_tx: &Sender<AppMessage>) -> Result<()> {
         *self.find_added_manual(channel)? = None;
-        let id = self.organ.manuals[channel as usize].id_str.clone();
+        let organ = Arc::clone(&self.organ);
+        let id = organ.manuals[channel as usize].id_str.clone();
         for channels in self.stop_channels.values_mut() {
             channels.remove(&channel);
         }
         self.console_settings.order.retain(|other| *other != id);
+        for pedal in &mut self.console_settings.pedals {
+            pedal.retain_stops_of(&organ, channel, &BTreeSet::new());
+        }
         self.combinations.remove_keyboard(channel, &id);
         self.midi_control_map.remove_keyboard(channel, &id);
         self.current_divisionals.remove(&id);
@@ -1083,25 +1098,100 @@ impl AppState {
         id
     }
 
-    /// Changes the name of an added pedal, or the combinations that it goes through.
+    /// Changes the name of an added pedal, or the number of its steps.
     pub fn change_pedal(
         &mut self,
         id: &str,
         name: Option<String>,
-        steps: Option<Vec<u16>>,
+        step_count: Option<u8>,
         audio_tx: &Sender<AppMessage>,
     ) -> Result<()> {
-        let mut pedals = self.console_settings.pedals.iter_mut();
-        let Some(pedal) = pedals.find(|pedal| pedal.id == id) else {
-            return Err(anyhow!("Only pedals that were added can be changed"));
-        };
+        let pedal = self.find_added_pedal(id)?;
         if let Some(name) = name {
             pedal.name = name;
         }
-        if let Some(steps) = steps {
-            pedal.steps = steps;
+        if let Some(count) = step_count {
+            pedal.set_step_count(count);
         }
         self.console_changed();
+        self.update_sound(audio_tx)
+    }
+
+    fn find_added_pedal(&mut self, id: &str) -> Result<&mut AddedPedal> {
+        let mut pedals = self.console_settings.pedals.iter_mut();
+        pedals
+            .find(|pedal| pedal.id == id)
+            .ok_or_else(|| anyhow!("Only pedals that were added can be changed"))
+    }
+
+    fn check_step(pedal: &AddedPedal, step: u8) -> Result<()> {
+        match (1..=pedal.step_count).contains(&step) {
+            true => Ok(()),
+            false => Err(anyhow!("The pedal has no step {}", step)),
+        }
+    }
+
+    /// Switches a stop of a crescendo pedal from a step on, see `AddedPedal`.
+    pub fn set_step_stop(
+        &mut self,
+        id: &str,
+        step: u8,
+        key: CrescendoKey,
+        active: bool,
+        audio_tx: &Sender<AppMessage>,
+    ) -> Result<()> {
+        let organ = Arc::clone(&self.organ);
+        let (index, channel) = key;
+        let is_playable =
+            |c| has_own_steps(&organ, c) && organ.list_stop_channels(index).contains(&c);
+        if index >= organ.stops.len() || channel.is_some_and(|c| !is_playable(c)) {
+            return Err(anyhow!("Stop not found"));
+        }
+        let pedal = self.find_added_pedal(id)?;
+        Self::check_step(pedal, step)?;
+        pedal.set_stop(&organ, key, step, active);
+        self.steps_changed(audio_tx)
+    }
+
+    /// The same for a coupler, together with those that the organ puts on the same knob.
+    pub fn set_step_coupler(
+        &mut self,
+        id: &str,
+        step: u8,
+        coupler_id: &str,
+        active: bool,
+        audio_tx: &Sender<AppMessage>,
+    ) -> Result<()> {
+        let organ = Arc::clone(&self.organ);
+        let coupler = organ.couplers.iter().find(|c| c.id_str == coupler_id);
+        let coupler = coupler.ok_or_else(|| anyhow!("Coupler not found"))?;
+        let pedal = self.find_added_pedal(id)?;
+        Self::check_step(pedal, step)?;
+        for other in organ.couplers.iter().filter(|c| has_same_knob(coupler, c)) {
+            pedal.set_coupler(&other.id_str, step, active);
+        }
+        self.steps_changed(audio_tx)
+    }
+
+    /// Takes the stops and couplers that are on into a step of a crescendo pedal.
+    pub fn take_step(&mut self, id: &str, step: u8, audio_tx: &Sender<AppMessage>) -> Result<()> {
+        let organ = Arc::clone(&self.organ);
+        let couplers = self.active_couplers.clone();
+        let to_key = |index: usize, c: u8| (index, has_own_steps(&organ, c).then_some(c));
+        // The noise of the keys isn't a part of the registration
+        let stops = self.stop_channels.iter();
+        let stops = stops.filter(|(index, _)| !organ.stops[**index].is_key_noise);
+        let stops = stops.flat_map(|(&index, channels)| channels.iter().map(move |&c| (index, c)));
+        let stops = stops.map(|(index, c)| to_key(index, c)).collect();
+        let pedal = self.find_added_pedal(id)?;
+        Self::check_step(pedal, step)?;
+        pedal.take(&organ, step, &stops, &couplers);
+        self.steps_changed(audio_tx)
+    }
+
+    fn steps_changed(&mut self, audio_tx: &Sender<AppMessage>) -> Result<()> {
+        self.console_writer.save(self.console_settings.clone());
+        self.ws_broadcast(WsMessage::KeyboardsChanged);
         self.update_sound(audio_tx)
     }
 
@@ -1337,32 +1427,41 @@ impl AppState {
         Ok(())
     }
 
-    /// The combinations that the crescendo pedals play in their positions.
-    fn list_crescendo_steps(&self) -> Vec<&Combination> {
+    /// The crescendo pedals that are open, with their steps.
+    fn list_open_pedals(&self) -> Vec<(&AddedPedal, u8)> {
         let find_step = |pedal: &AddedPedal| {
             let index = self.organ.find_enclosure(&pedal.id)?;
-            let number = pedal.find_step(self.enclosure_positions[index])?;
-            self.combinations.numbered.get(&number)
+            pedal.find_step(self.enclosure_positions[index])
         };
         let pedals = self.console_settings.pedals.iter();
-        pedals.filter_map(find_step).collect()
+        pedals
+            .filter_map(|pedal| Some((pedal, find_step(pedal)?)))
+            .collect()
     }
 
-    /// The stops and couplers that are on, together with those of the steps.
+    /// The stops and couplers that are on, together with those of the pedals.
     fn add_steps(
         &self,
-        steps: &[&Combination],
+        pedals: &[(&AddedPedal, u8)],
     ) -> (HashMap<usize, BTreeSet<u8>>, BTreeSet<String>) {
         let mut stop_channels = self.stop_channels.clone();
         let mut couplers = self.active_couplers.clone();
-        for step in steps {
-            for stop in &step.state.stops {
-                if let Some(index) = stop.find_in(&self.organ, step.state.stop_count) {
-                    let channels = self.organ.resolve_stop_channels(index, &stop.channels);
-                    stop_channels.entry(index).or_default().extend(channels);
+        for (pedal, step) in pedals {
+            for ((index, channel), steps) in pedal.list_stops(&self.organ) {
+                if !steps.contains(step) {
+                    continue;
+                }
+                let playable = self.organ.list_stop_channels(index);
+                let channels = stop_channels.entry(index).or_default();
+                match channel {
+                    Some(channel) => channels.extend(playable.iter().filter(|c| **c == channel)),
+                    None if self.organ.has_keyboards() => channels.extend(playable.first()),
+                    None => channels.extend(playable),
                 }
             }
-            couplers.extend(step.state.couplers.iter().cloned());
+            let is_playing = |(_, steps): &(&String, &BTreeSet<u8>)| steps.contains(step);
+            let playing = pedal.couplers.iter().filter(is_playing);
+            couplers.extend(playing.map(|(id, _)| id.clone()));
         }
         (stop_channels, couplers)
     }
@@ -1370,13 +1469,13 @@ impl AppState {
     /// Starts and ends pipes until exactly those sound that the held keys play.
     /// Has to be called after every change of the keys, stops or couplers.
     fn update_sound(&mut self, audio_tx: &Sender<AppMessage>) -> Result<()> {
-        let (stop_channels, couplers) = match self.list_crescendo_steps().as_slice() {
+        let (stop_channels, couplers) = match self.list_open_pedals().as_slice() {
             [] => (
                 Cow::Borrowed(&self.stop_channels),
                 Cow::Borrowed(&self.active_couplers),
             ),
-            steps => {
-                let (stop_channels, couplers) = self.add_steps(steps);
+            pedals => {
+                let (stop_channels, couplers) = self.add_steps(pedals);
                 (Cow::Owned(stop_channels), Cow::Owned(couplers))
             }
         };
@@ -1899,12 +1998,7 @@ impl AppState {
     }
 
     /// Saves the registration as it is now. Without a name, an existing one is kept.
-    pub fn save_combination(
-        &mut self,
-        number: u16,
-        name: Option<String>,
-        audio_tx: &Sender<AppMessage>,
-    ) -> Result<()> {
+    pub fn save_combination(&mut self, number: u16, name: Option<String>) {
         let state = self.capture_state(None);
         let combination = self.combinations.numbered.entry(number).or_default();
         combination.state = state;
@@ -1916,29 +2010,6 @@ impl AppState {
         self.add_midi_log(format!("Combination {:03} saved", number));
         self.combinations_changed();
         self.refresh_lcds();
-        // A crescendo pedal may be playing it
-        self.update_sound(audio_tx)
-    }
-
-    /// Also takes it out of the crescendo pedals. Returns false if nothing is saved under
-    /// this number.
-    pub fn delete_combination(&mut self, number: u16, tx: &Sender<AppMessage>) -> Result<bool> {
-        if self.combinations.numbered.remove(&number).is_none() {
-            return Ok(false);
-        }
-        if self.current_combination == Some(number) {
-            self.current_combination = None;
-        }
-        let pedals = &mut self.console_settings.pedals;
-        if pedals.iter().any(|pedal| pedal.steps.contains(&number)) {
-            for pedal in pedals {
-                pedal.steps.retain(|&step| step != number);
-            }
-            self.console_changed();
-        }
-        self.combinations_changed();
-        self.update_sound(tx)?;
-        Ok(true)
     }
 
     /// Returns false if nothing is saved under this number.
@@ -1995,7 +2066,7 @@ impl AppState {
             return Err(anyhow!("Combinations end at {}", MAX_NUMBER));
         }
         if is_setting {
-            self.save_combination(number, None, audio_tx)?;
+            self.save_combination(number, None);
         } else {
             self.call_combination(number, audio_tx)?;
         }
@@ -2053,7 +2124,7 @@ impl AppState {
             Next if was_setting => {
                 let free = self.combinations.find_free(self.current_combination);
                 let free = free.ok_or_else(|| anyhow!("No free number is left"))?;
-                self.save_combination(free, None, audio_tx)?;
+                self.save_combination(free, None);
             }
             Next => {
                 if let Some(number) = self.combinations.find_next(self.current_combination) {

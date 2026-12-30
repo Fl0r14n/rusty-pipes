@@ -770,8 +770,7 @@ pub fn run_tui_loop(
                                                     .save_combination(
                                                         *slot as u16 + 1,
                                                         Some(name_buffer.clone()),
-                                                        &audio_tx,
-                                                    )?;
+                                                    );
                                             }
                                             tui_state.mode = AppMode::MainApp;
                                         }

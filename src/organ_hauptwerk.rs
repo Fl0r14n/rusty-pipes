@@ -5,7 +5,7 @@ use quick_xml::events::{BytesStart, Event};
 use quick_xml::reader::Reader;
 use rust_i18n::t;
 use serde::Deserialize;
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 use std::fs::{self, canonicalize};
 use std::io::BufRead;
 use std::path::{Path, PathBuf};
@@ -15,6 +15,7 @@ use crate::organ::{
     ConversionTask, CoupleThrough, Coupler, Enclosure, Manual, Organ, Pipe, Rank, ReleaseSample,
     Stop, SwitchFunction, SwitchLogic,
 };
+use crate::organ_knobs::Knob;
 use crate::wav_converter;
 
 // XML Helper Definitions
@@ -128,6 +129,8 @@ struct XmlStop {
     name: String,
     #[serde(rename = "DivisionID", default = "default_string")]
     division_id: String,
+    #[serde(rename = "ControllingSwitchID", default)]
+    switch_id: String,
 }
 
 #[derive(Debug, Deserialize, PartialEq)]
@@ -168,12 +171,54 @@ struct XmlEnclosure {
 
 #[derive(Debug, Deserialize)]
 struct XmlSwitch {
+    #[serde(rename = "SwitchID", default)]
+    id: String,
+    #[serde(rename = "Disp_ImageSetInstanceID", default)]
+    image_id: String,
     #[serde(rename = "Name", default)]
     name: String,
     #[serde(rename = "Latching", default)]
     latching: String,
     #[serde(rename = "Clickable", default)]
     clickable: String,
+}
+
+/// Where the console shows a picture, such as the knob of a switch.
+#[derive(Debug, Deserialize)]
+struct XmlImage {
+    #[serde(rename = "ImageSetInstanceID", default)]
+    id: String,
+    #[serde(rename = "DisplayPageID", default)]
+    page: String,
+    #[serde(rename = "LeftXPosPixels", default)]
+    x: String,
+    #[serde(rename = "TopYPosPixels", default)]
+    y: String,
+}
+
+#[derive(Debug, Deserialize)]
+struct XmlSwitchLinkage {
+    #[serde(rename = "SourceSwitchID", default)]
+    source_id: String,
+    #[serde(rename = "DestSwitchID", default)]
+    destination_id: String,
+}
+
+/// A switch that follows a control, for example to start a stop with a delay.
+#[derive(Debug, Deserialize)]
+struct XmlStageSwitch {
+    #[serde(rename = "ContinuousControlID", default)]
+    control_id: String,
+    #[serde(rename = "ControlledSwitchID", default)]
+    switch_id: String,
+}
+
+#[derive(Debug, Deserialize)]
+struct XmlControlLinkage {
+    #[serde(rename = "DestControlID", default)]
+    destination_id: String,
+    #[serde(rename = "ConditionSwitchID", default)]
+    condition_id: String,
 }
 
 #[derive(Debug, Deserialize, PartialEq)]
@@ -468,6 +513,10 @@ pub fn load_hauptwerk(
     let mut xml_enclosures: Vec<XmlEnclosure> = Vec::new();
     let mut xml_enclosure_pipes: Vec<XmlEnclosurePipe> = Vec::new();
     let mut xml_switches: Vec<XmlSwitch> = Vec::new();
+    let mut xml_images: Vec<XmlImage> = Vec::new();
+    let mut xml_switch_linkages: Vec<XmlSwitchLinkage> = Vec::new();
+    let mut xml_stage_switches: Vec<XmlStageSwitch> = Vec::new();
+    let mut xml_control_linkages: Vec<XmlControlLinkage> = Vec::new();
     let mut organ_defined_name = String::new();
 
     let mut buf = Vec::new();
@@ -606,6 +655,38 @@ pub fn load_hauptwerk(
                             }
                         }
                     }
+                    "ImageSetInstance" if current_object_type == "ImageSetInstance" => {
+                        if let Ok(raw) = read_element_raw(&mut reader, e, tag_name) {
+                            if let Ok(parsed) = parse_snippet(&raw) {
+                                xml_images.push(parsed);
+                            }
+                        }
+                    }
+                    "SwitchLinkage" if current_object_type == "SwitchLinkage" => {
+                        if let Ok(raw) = read_element_raw(&mut reader, e, tag_name) {
+                            if let Ok(parsed) = parse_snippet(&raw) {
+                                xml_switch_linkages.push(parsed);
+                            }
+                        }
+                    }
+                    "ContinuousControlStageSwitch"
+                        if current_object_type == "ContinuousControlStageSwitch" =>
+                    {
+                        if let Ok(raw) = read_element_raw(&mut reader, e, tag_name) {
+                            if let Ok(parsed) = parse_snippet(&raw) {
+                                xml_stage_switches.push(parsed);
+                            }
+                        }
+                    }
+                    "ContinuousControlLinkage"
+                        if current_object_type == "ContinuousControlLinkage" =>
+                    {
+                        if let Ok(raw) = read_element_raw(&mut reader, e, tag_name) {
+                            if let Ok(parsed) = parse_snippet(&raw) {
+                                xml_control_linkages.push(parsed);
+                            }
+                        }
+                    }
                     "General" | "_General" => {
                         if let Ok(raw) = read_element_raw(&mut reader, e, tag_name) {
                             if let Ok(g) = parse_snippet::<XmlGeneral>(&raw) {
@@ -623,6 +704,7 @@ pub fn load_hauptwerk(
                                         id: obj.a.unwrap_or_default(),
                                         name: obj.b.unwrap_or_default(),
                                         division_id: obj.c.unwrap_or_default(),
+                                        switch_id: String::new(),
                                     }),
                                     "Rank" => xml_ranks.push(XmlRank {
                                         id: obj.a.unwrap_or_default(),
@@ -742,6 +824,7 @@ pub fn load_hauptwerk(
                                     id: obj.a.unwrap_or_default(),
                                     name: obj.b.unwrap_or_default(),
                                     division_id: obj.c.unwrap_or_default(),
+                                    switch_id: String::new(),
                                 }),
                                 "Rank" => xml_ranks.push(XmlRank {
                                     id: obj.a.unwrap_or_default(),
@@ -870,6 +953,13 @@ pub fn load_hauptwerk(
     organ.couplers = read_couplers(&xml_key_actions, &manual_of_division);
     organ.general_labels = read_general_labels(&xml_switches);
     organ.manuals = manuals;
+    let knobs = KnobFinder::new(
+        &xml_switches,
+        &xml_images,
+        &xml_switch_linkages,
+        &xml_stage_switches,
+        &xml_control_linkages,
+    );
 
     let mut stop_to_ranks_map: HashMap<String, Vec<String>> = HashMap::new();
     for sr in xml_stop_ranks {
@@ -1404,6 +1494,7 @@ pub fn load_hauptwerk(
                 rank_ids,
                 division_id: prefix,
                 manual_id: manual_of_division.get(&xs.division_id).cloned(),
+                knob: knobs.find(&xs.switch_id),
                 ..Default::default()
             },
         );
@@ -1522,6 +1613,86 @@ fn read_couplers(
         });
     }
     couplers
+}
+
+/// Follows the switch of a stop back to the knob that the player pulls.
+struct KnobFinder<'a> {
+    knobs: HashMap<&'a str, Knob>,
+    /// What a switch or control depends on. Both have their own numbers.
+    sources: HashMap<Source<'a>, Vec<Source<'a>>>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+enum Source<'a> {
+    Switch(&'a str),
+    Control(&'a str),
+}
+
+impl<'a> KnobFinder<'a> {
+    fn new(
+        switches: &'a [XmlSwitch],
+        images: &'a [XmlImage],
+        linkages: &'a [XmlSwitchLinkage],
+        stage_switches: &'a [XmlStageSwitch],
+        control_linkages: &'a [XmlControlLinkage],
+    ) -> Self {
+        let knob_of_image: HashMap<&str, Knob> = images
+            .iter()
+            .filter_map(|image| {
+                let knob = Knob {
+                    page: image.page.parse().ok()?,
+                    x: image.x.parse().ok()?,
+                    y: image.y.parse().ok()?,
+                };
+                Some((image.id.as_str(), knob))
+            })
+            .collect();
+        let knobs = switches
+            .iter()
+            .filter(|switch| switch.clickable == "Y")
+            .filter_map(|s| Some((s.id.as_str(), *knob_of_image.get(s.image_id.as_str())?)))
+            .collect();
+
+        let mut sources: HashMap<Source, Vec<Source>> = HashMap::new();
+        let mut add = |to, from| sources.entry(to).or_default().push(from);
+        for link in linkages {
+            add(
+                Source::Switch(&link.destination_id),
+                Source::Switch(&link.source_id),
+            );
+        }
+        for stage in stage_switches {
+            add(
+                Source::Switch(&stage.switch_id),
+                Source::Control(&stage.control_id),
+            );
+        }
+        for link in control_linkages {
+            add(
+                Source::Control(&link.destination_id),
+                Source::Switch(&link.condition_id),
+            );
+        }
+        Self { knobs, sources }
+    }
+
+    /// The nearest knob, as switches further away may act on many stops.
+    fn find(&self, switch_id: &str) -> Option<Knob> {
+        let mut seen = HashSet::new();
+        let mut waiting = VecDeque::from([Source::Switch(switch_id)]);
+        while let Some(source) = waiting.pop_front() {
+            if !seen.insert(source) {
+                continue;
+            }
+            if let Source::Switch(id) = source {
+                if let Some(knob) = self.knobs.get(id) {
+                    return Some(*knob);
+                }
+            }
+            waiting.extend(self.sources.get(&source).into_iter().flatten());
+        }
+        None
+    }
 }
 
 /// The format has no generals, only push buttons with names like "61. Piston A". The same
@@ -1845,5 +2016,38 @@ mod tests {
             parse_release_time("<ReleaseSelCriteria_LatestKeyReleaseTimeMs/>"),
             -1
         );
+    }
+    #[test]
+    fn finds_the_knob_of_a_stop_behind_a_delay() {
+        let switches = [
+            parse_element::<XmlSwitch>(
+                "<o><SwitchID>10</SwitchID><Clickable>Y</Clickable><Disp_ImageSetInstanceID>5</Disp_ImageSetInstanceID></o>",
+            ),
+            parse_element("<o><SwitchID>110</SwitchID><Clickable>N</Clickable></o>"),
+        ];
+        let images = [parse_element(
+            "<o><ImageSetInstanceID>5</ImageSetInstanceID><DisplayPageID>1</DisplayPageID><LeftXPosPixels>478</LeftXPosPixels><TopYPosPixels>99</TopYPosPixels></o>",
+        )];
+        let linkages = [parse_element(
+            "<o><SourceSwitchID>110</SourceSwitchID><DestSwitchID>200</DestSwitchID></o>",
+        )];
+        let stages = [parse_element(
+            "<o><ContinuousControlID>9064</ContinuousControlID><ControlledSwitchID>110</ControlledSwitchID></o>",
+        )];
+        let control_linkages = [parse_element(
+            "<o><DestControlID>9064</DestControlID><ConditionSwitchID>10</ConditionSwitchID></o>",
+        )];
+        let finder = KnobFinder::new(&switches, &images, &linkages, &stages, &control_linkages);
+
+        let knob = Some(Knob {
+            page: 1,
+            x: 478,
+            y: 99,
+        });
+        assert_eq!(finder.find("10"), knob);
+        assert_eq!(finder.find("110"), knob);
+        assert_eq!(finder.find("200"), knob);
+        assert_eq!(finder.find("7"), None);
+        assert_eq!(finder.find(""), None);
     }
 }

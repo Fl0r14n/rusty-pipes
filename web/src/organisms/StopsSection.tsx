@@ -1,3 +1,4 @@
+import { cn } from 'cn'
 import { PencilIcon, PlusIcon } from 'lucide-react'
 import { useState } from 'react'
 import { Button } from '../atoms/button'
@@ -5,11 +6,13 @@ import { Tile } from '../atoms/Tile'
 import { attempt } from '../lib/actions'
 import { api, type Coupler, type Keyboard, type Stop } from '../lib/api'
 import { sendCommand, startLearning } from '../lib/connection'
-import { isStopOn, listDivisions, stopName } from '../lib/format'
+import { listPlayed, stopKey } from '../lib/crescendo'
+import { isStopOn, listColumns, listDivisions, stopName } from '../lib/format'
 import { t } from '../lib/i18n'
 import { patch, refresh, useCouplers, useEnclosures, useKeyboards, useStops } from '../lib/queries'
 import { ActionDialog } from './ActionDialog'
 import { ChooseStopsDialog } from './ChooseStopsDialog'
+import { CrescendoCard } from './CrescendoCard'
 import { LearnableButton } from './LearnableButton'
 import { SwellPedal } from './SwellPedal'
 
@@ -31,6 +34,11 @@ const setCoupler = async (id: string, active: boolean) => {
   if (!(await attempt(() => api.setCoupler(id, active), 'err_coupler_fmt'))) await refresh('couplers')
 }
 
+const CARD = 'rounded-lg border border-l-4 border-l-primary bg-card p-3.5'
+/** By a crescendo pedal, whether it is on or not */
+const PLAYED = 'border-shared inset-ring-1 inset-ring-shared'
+const CARD_TITLE = 'mb-3 border-b pb-2 font-bold tracking-wide text-primary'
+
 interface StopsSectionProps {
   /** Only for organs that don't list their keyboards */
   channel: number | null
@@ -44,6 +52,7 @@ export const StopsSection = ({ channel }: StopsSectionProps) => {
   const [selected, setSelected] = useState<{ stop: Stop; keyboard: string; channel: number }>()
   const [choosing, setChoosing] = useState<Keyboard>()
   const isUnassigned = keyboards.length > 0 && keyboards.every(keyboard => keyboard.input_device === null)
+  const crescendo = listPlayed(enclosures)
   const learn = (is_enable: boolean) =>
     selected && void startLearning({ target: 'stop', stop_index: selected.stop.index, channel: selected.channel, is_enable })
 
@@ -55,26 +64,33 @@ export const StopsSection = ({ channel }: StopsSectionProps) => {
         </p>
       )}
       {listDivisions(stops, couplers, keyboards).map(({ name: division, stops: group, couplers: divisionCouplers, added }) => (
-        <section key={added ? `added ${added.channel}` : division} className="rounded-lg border border-l-4 border-l-primary bg-card p-3.5">
-          <h3 className="mb-3 border-b pb-2 font-bold tracking-wide text-primary">{division}</h3>
-          <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-[repeat(auto-fill,minmax(170px,1fr))]">
-            {group.map(stop => {
-              const played = added?.channel ?? channel
-              const active = played === null ? isStopOn(stop, keyboards) : stop.active_channels.includes(played)
-              return (
-                <Tile
-                  key={stop.index}
-                  active={active}
-                  title={stop.name}
-                  className="flex flex-wrap items-center gap-x-2 rounded-md px-3 py-2.5 text-sm aria-[pressed=false]:bg-secondary"
-                  onTap={() => void setStop(stop, played, !active)}
-                  onLongPress={() =>
-                    setSelected({ stop, keyboard: added?.name ?? stop.keyboard ?? '', channel: played ?? stop.channel ?? 0 })
-                  }>
-                  <span className="max-w-full flex-auto truncate">{added ? stop.name : stopName(stop)}</span>
-                </Tile>
-              )
-            })}
+        <section key={added ? `added ${added.channel}` : division} className={CARD}>
+          <h3 className={CARD_TITLE}>{division}</h3>
+          <div className="flex flex-col gap-4">
+            {(added ? [group] : listColumns(group)).map(column => (
+              <div key={column[0]?.index} className="grid grid-cols-2 gap-1.5 sm:grid-cols-[repeat(auto-fill,minmax(170px,1fr))]">
+                {column.map(stop => {
+                  const played = added?.channel ?? channel
+                  const active = played === null ? isStopOn(stop, keyboards) : stop.active_channels.includes(played)
+                  return (
+                    <Tile
+                      key={stop.index}
+                      active={active}
+                      title={stop.name}
+                      className={cn(
+                        'flex flex-wrap items-center gap-x-2 rounded-md px-3 py-2.5 text-sm aria-[pressed=false]:bg-secondary',
+                        [null, channel].some(own => crescendo.stops.has(stopKey(stop.index, added?.channel ?? own))) && PLAYED
+                      )}
+                      onTap={() => void setStop(stop, played, !active)}
+                      onLongPress={() =>
+                        setSelected({ stop, keyboard: added?.name ?? stop.keyboard ?? '', channel: played ?? stop.channel ?? 0 })
+                      }>
+                      <span className="max-w-full flex-auto truncate">{added ? stop.name : stopName(stop)}</span>
+                    </Tile>
+                  )
+                })}
+              </div>
+            ))}
           </div>
           {added && (
             <Button variant="ghost" size="sm" className="mt-1.5 text-muted-foreground" onClick={() => setChoosing(added)}>
@@ -90,7 +106,7 @@ export const StopsSection = ({ channel }: StopsSectionProps) => {
                   button={{ kind: 'coupler', id: coupler.id }}
                   title={coupler.name}
                   isActive={coupler.active}
-                  className="px-4 py-2 text-sm"
+                  className={cn('px-4 py-2 text-sm', crescendo.couplers.has(coupler.id) && PLAYED)}
                   onPress={() => void setCoupler(coupler.id, !coupler.active)}>
                   {coupler.label}
                 </LearnableButton>
@@ -109,7 +125,14 @@ export const StopsSection = ({ channel }: StopsSectionProps) => {
       {enclosures
         .filter(({ channels }) => channels.length === 0)
         .map(enclosure => (
-          <SwellPedal key={enclosure.id} enclosure={enclosure} />
+          <section key={enclosure.id} className={CARD}>
+            <h3 className={CARD_TITLE}>{enclosure.label}</h3>
+            {enclosure.crescendo ? (
+              <CrescendoCard enclosure={enclosure} crescendo={enclosure.crescendo} />
+            ) : (
+              <SwellPedal enclosure={enclosure} isLabeled={false} />
+            )}
+          </section>
         ))}
       {selected && (
         <ActionDialog
