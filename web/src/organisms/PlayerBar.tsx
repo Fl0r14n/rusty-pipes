@@ -1,4 +1,4 @@
-import { FastForwardIcon, PlayIcon, RewindIcon, SquareIcon } from 'lucide-react'
+import { FastForwardIcon, PlayIcon, RewindIcon, SquareIcon, XIcon } from 'lucide-react'
 import { useState } from 'react'
 import { Button } from '../atoms/button'
 import { Slider } from '../atoms/slider'
@@ -6,12 +6,13 @@ import { attempt } from '../lib/actions'
 import { api, type MidiFile } from '../lib/api'
 import { formatTime } from '../lib/format'
 import { t } from '../lib/i18n'
-import { setPlayerProgress } from '../lib/queries'
+import { setPlayerProgress, useFileTitle } from '../lib/queries'
 
 const SKIP_SECONDS = 15
 
 export const PlayerBar = ({ file }: { file: MidiFile }) => {
-  const { name, is_playing } = file
+  const { is_playing } = file
+  const title = useFileTitle(file)
 
   // The server adds up quick taps, even from several tablets
   const skip = (seconds: number) => attempt(() => api.skipMidiFile(seconds), 'err_update_fmt')
@@ -46,9 +47,17 @@ export const PlayerBar = ({ file }: { file: MidiFile }) => {
           <FastForwardIcon />
         </Button>
       </div>
-      <span className="min-w-0 flex-1 truncate text-sm sm:max-w-72 sm:flex-none">{name}</span>
+      <span className="min-w-0 flex-1 truncate text-sm sm:max-w-72 sm:flex-none">{title}</span>
       {/* A new key ends a drag when the playback ends */}
       <Position key={String(is_playing)} file={file} />
+      <Button
+        variant="ghost"
+        size="icon"
+        title={t('modal_btn_close')}
+        aria-label={t('modal_btn_close')}
+        onClick={() => void attempt(api.closeMidiFile, 'err_update_fmt')}>
+        <XIcon />
+      </Button>
     </div>
   )
 }
@@ -63,7 +72,7 @@ const Position = ({ file: { name, is_playing, position, duration } }: { file: Mi
   }
 
   return (
-    <div className="flex w-full items-center gap-3 sm:w-auto sm:flex-1">
+    <div className="order-last flex w-full items-center gap-3 sm:order-none sm:w-auto sm:flex-1">
       <Slider
         aria-label={name}
         className="py-2"

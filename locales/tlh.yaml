@@ -347,6 +347,8 @@ web:
   rec_audio_hint: "QoQ jan wab qon; WAV teywI' chenmoH."
   recordings_title: "QoQ qonta'ghach"
   recordings_none: "wej qonta'ghach tu'lu'."
+  recording_untitled: "pong Hutlhbogh qonta'ghach"
+  recording_rename: "pong choH"
   recording_delete: "Qaw'"
   recording_delete_confirm_fmt: "qonta'ghach \"%{name}\" Qaw''a'? choHlaHbe'lu'."
   recording_download: "lI'"

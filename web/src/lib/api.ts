@@ -59,6 +59,7 @@ export interface PlayerProgress {
 
 export interface MidiFile extends PlayerProgress {
   name: string
+  path: string
   channels: { channel: number; label: string; keyboard: number | null }[]
 }
 
@@ -81,6 +82,7 @@ export interface AudioSettings {
 
 export interface Recording {
   name: string
+  title: string | null
   path: string
   kind: 'midi' | 'audio'
   size: number
@@ -199,6 +201,7 @@ export const api = {
   keyboards: () => get<Keyboard[]>('/keyboards'),
   midiFile: () => get<MidiFile | null>('/midi-file'),
   openMidiFile: (path: string) => post('/midi-file', { path }),
+  closeMidiFile: () => post('/midi-file/close'),
   playMidiFile: () => post('/midi-file/play'),
   stopMidiFile: () => post('/midi-file/stop'),
   seekMidiFile: (position: number) => post('/midi-file/seek', { position }),
@@ -219,6 +222,7 @@ export const api = {
   recordAudio: (active: boolean) => post('/record/audio', { active }),
   recordings: () => get<Recording[]>('/recordings'),
   recordingUrl: (name: string) => `/recordings/${encodeURIComponent(name)}`,
+  renameRecording: (name: string, title: string) => post(`/recordings/${encodeURIComponent(name)}`, { title }),
   deleteRecording: (name: string) => remove(`/recordings/${encodeURIComponent(name)}`),
   startLearning: (target: LearnTarget) => request<{ target_name: string | null }>('POST', '/midi-learn/start', target),
   cancelLearning: () => post('/midi-learn/cancel'),

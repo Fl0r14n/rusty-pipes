@@ -10,6 +10,7 @@ import {
   type PlayerProgress,
   type Stop
 } from './api'
+import { titleOf } from './format'
 
 export const queryClient = new QueryClient({
   defaultOptions: {
@@ -29,6 +30,12 @@ export const useMidiFile = () => useQuery({ queryKey: ['midi-file'], queryFn: ap
 export const useAudio = () => useQuery({ queryKey: ['audio'], queryFn: api.audio })
 // Files can be added or removed without us
 export const useRecordings = () => useQuery({ queryKey: ['recordings'], queryFn: api.recordings, refetchOnMount: 'always' })
+/** The title of a file that is one of our recordings, or else its name */
+export const useFileTitle = (file: Pick<MidiFile, 'name' | 'path'> | null | undefined) => {
+  const { data: recordings } = useRecordings()
+  const recording = recordings?.find(({ path }) => path === file?.path)
+  return recording ? titleOf(recording) : file?.name
+}
 export const useReverbs = () => useQuery({ queryKey: ['reverbs'], queryFn: api.reverbs })
 export const useConfig = () => useQuery({ queryKey: ['config'], queryFn: api.config })
 // The desktop window can change the list without telling us

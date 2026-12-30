@@ -347,6 +347,8 @@ web:
   rec_audio_hint: "Taifeadann sé fuaim an orgáin mar chomhad WAV."
   recordings_title: "Taifeadtaí"
   recordings_none: "Níl aon taifeadadh ann fós."
+  recording_untitled: "Taifeadadh gan teideal"
+  recording_rename: "Athainmnigh"
   recording_delete: "Scrios"
   recording_delete_confirm_fmt: "Scrios an taifeadadh \"%{name}\"? Ní féidir é seo a chealú."
   recording_download: "Íoslódáil"

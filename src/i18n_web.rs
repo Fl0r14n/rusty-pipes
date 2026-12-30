@@ -150,6 +150,11 @@ pub fn web_translations() -> Value {
     s.insert("rec_audio_hint".into(), t!("web.rec_audio_hint").into());
     s.insert("recordings_title".into(), t!("web.recordings_title").into());
     s.insert("recordings_none".into(), t!("web.recordings_none").into());
+    s.insert(
+        "recording_untitled".into(),
+        t!("web.recording_untitled").into(),
+    );
+    s.insert("recording_rename".into(), t!("web.recording_rename").into());
     s.insert("recording_delete".into(), t!("web.recording_delete").into());
     s.insert(
         "recording_delete_confirm_fmt".into(),

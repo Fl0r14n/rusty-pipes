@@ -2,8 +2,11 @@
 
 use anyhow::{Result, anyhow, ensure};
 use chrono::Local;
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 use std::time::UNIX_EPOCH;
 
 use crate::midi_file::read_midi_file;
@@ -17,12 +20,26 @@ pub enum RecordingKind {
 #[derive(Debug, Clone)]
 pub struct Recording {
     pub name: String,
+    pub title: Option<String>, // Given by the user
     pub path: PathBuf,
     pub kind: RecordingKind,
     pub size: u64,
     pub modified_secs: u64,         // Since 1970
     pub duration_secs: Option<u32>, // None if the file can't be read
 }
+
+/// The titles of the recordings by file name. The files keep their names, which tell
+/// the organ and the time.
+#[derive(Debug, Default, Serialize, Deserialize)]
+struct RecordingTitles {
+    #[serde(default)]
+    titles: BTreeMap<String, String>,
+}
+
+const MAX_TITLE_CHARS: usize = 100;
+
+/// Prevents that two changes at the same time overwrite each other
+static TITLES_LOCK: Mutex<()> = Mutex::new(());
 
 pub fn get_recordings_dir() -> Result<PathBuf> {
     let config_path = confy::get_configuration_file_path("rusty-pipes", "settings")?;
@@ -50,6 +67,13 @@ pub fn list_recordings(dir: &Path) -> Result<Vec<Recording>> {
         .flatten()
         .filter_map(|entry| read_recording(&entry.path()))
         .collect();
+    let mut titles = load_titles(dir).unwrap_or_else(|e| {
+        log::error!("Could not read the titles of the recordings: {:#}", e);
+        RecordingTitles::default()
+    });
+    for recording in &mut recordings {
+        recording.title = titles.titles.remove(&recording.name);
+    }
     recordings.sort_by(|a, b| (b.modified_secs, &b.name).cmp(&(a.modified_secs, &a.name)));
     Ok(recordings)
 }
@@ -64,6 +88,55 @@ pub fn find_recording(dir: &Path, name: &str) -> Result<PathBuf> {
         "No such recording"
     );
     Ok(path)
+}
+
+/// Gives a recording a title, or none if it is empty.
+pub fn set_recording_title(dir: &Path, name: &str, title: &str) -> Result<()> {
+    find_recording(dir, name)?;
+    let title: String = title.trim().chars().take(MAX_TITLE_CHARS).collect();
+    change_titles(dir, |titles| {
+        if title.is_empty() {
+            titles.remove(name);
+        } else {
+            titles.insert(name.to_string(), title);
+        }
+    })
+}
+
+pub fn delete_recording(dir: &Path, name: &str) -> Result<()> {
+    fs::remove_file(find_recording(dir, name)?)?;
+    let cleaned = change_titles(dir, |titles| {
+        titles.remove(name);
+    });
+    // The recording is gone, whatever happens to its title
+    if let Err(e) = cleaned {
+        log::error!("Could not remove the title of {}: {:#}", name, e);
+    }
+    Ok(())
+}
+
+fn change_titles(dir: &Path, change: impl FnOnce(&mut BTreeMap<String, String>)) -> Result<()> {
+    let _guard = TITLES_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let mut titles = load_titles(dir)?;
+    let before = titles.titles.clone();
+    change(&mut titles.titles);
+    if titles.titles != before {
+        confy::store_path(get_titles_path(dir), &titles)?;
+    }
+    Ok(())
+}
+
+fn load_titles(dir: &Path) -> Result<RecordingTitles> {
+    let path = get_titles_path(dir);
+    // Reading must not create the file
+    if !path.exists() {
+        return Ok(RecordingTitles::default());
+    }
+    Ok(confy::load_path(path)?)
+}
+
+fn get_titles_path(dir: &Path) -> PathBuf {
+    dir.join("titles.toml")
 }
 
 fn get_kind(path: &Path) -> Option<RecordingKind> {
@@ -88,6 +161,7 @@ fn read_recording(path: &Path) -> Option<Recording> {
     };
     Some(Recording {
         name: path.file_name()?.to_string_lossy().into_owned(),
+        title: None,
         path: path.to_path_buf(),
         kind,
         size: metadata.len(),
@@ -138,6 +212,28 @@ mod tests {
             ]
         );
         assert!(find_recording(&dir, "sound.wav").is_ok());
+
+        let title_of = |name: &str| {
+            let mut recordings = list_recordings(&dir).unwrap().into_iter();
+            recordings.find(|r| r.name == name).unwrap().title
+        };
+        assert_eq!(title_of("sound.wav"), None);
+        set_recording_title(&dir, "sound.wav", " Präludium \"in Es\" ").unwrap();
+        set_recording_title(&dir, "broken.mid", "Other").unwrap();
+        assert_eq!(title_of("sound.wav").unwrap(), "Präludium \"in Es\"");
+        set_recording_title(&dir, "sound.wav", "  ").unwrap();
+        assert_eq!(title_of("sound.wav"), None);
+        assert!(set_recording_title(&dir, "gone.wav", "x").is_err());
+        // A later file with the same name must not get the old title
+        delete_recording(&dir, "broken.mid").unwrap();
+        fs::write(dir.join("broken.mid"), "x").unwrap();
+        assert_eq!(title_of("broken.mid"), None);
+        fs::write(dir.join("titles.toml"), "[[damaged").unwrap();
+        fs::write(dir.join("other.wav"), "x").unwrap();
+        assert!(delete_recording(&dir, "other.wav").is_ok());
+        assert!(!dir.join("other.wav").exists());
+        fs::remove_file(dir.join("titles.toml")).unwrap();
+
         let absolute = base.join("secret.mid").to_string_lossy().into_owned();
         for name in ["../secret.mid", "notes.txt", "gone.wav", "", "..", &absolute] {
             assert!(find_recording(&dir, name).is_err(), "{name}");

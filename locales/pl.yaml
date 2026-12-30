@@ -347,6 +347,8 @@ web:
   rec_audio_hint: "Nagrywa dźwięk organów do pliku WAV."
   recordings_title: "Nagrania"
   recordings_none: "Nie ma jeszcze nagrań."
+  recording_untitled: "Nagranie bez nazwy"
+  recording_rename: "Zmień nazwę"
   recording_delete: "Usuń"
   recording_delete_confirm_fmt: "Usunąć nagranie \"%{name}\"? Tego nie można cofnąć."
   recording_download: "Pobierz"

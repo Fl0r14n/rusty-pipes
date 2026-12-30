@@ -340,6 +340,8 @@ web:
   rec_audio_hint: "Graba el sonido del órgano en un archivo WAV."
   recordings_title: "Grabaciones"
   recordings_none: "Aún no hay grabaciones."
+  recording_untitled: "Grabación sin título"
+  recording_rename: "Cambiar nombre"
   recording_delete: "Eliminar"
   recording_delete_confirm_fmt: "¿Eliminar la grabación \"%{name}\"? No se puede deshacer."
   recording_download: "Descargar"

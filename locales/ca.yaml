@@ -347,6 +347,8 @@ web:
   rec_audio_hint: "Enregistra el so de l'orgue en un fitxer WAV."
   recordings_title: "Enregistraments"
   recordings_none: "Encara no hi ha enregistraments."
+  recording_untitled: "Enregistrament sense títol"
+  recording_rename: "Canvia el nom"
   recording_delete: "Elimina"
   recording_delete_confirm_fmt: "Voleu eliminar l'enregistrament \"%{name}\"? No es pot desfer."
   recording_download: "Baixa"

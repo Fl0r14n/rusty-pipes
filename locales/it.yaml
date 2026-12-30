@@ -347,6 +347,8 @@ web:
   rec_audio_hint: "Registra il suono dell'organo in un file WAV."
   recordings_title: "Registrazioni"
   recordings_none: "Ancora nessuna registrazione."
+  recording_untitled: "Registrazione senza titolo"
+  recording_rename: "Rinomina"
   recording_delete: "Elimina"
   recording_delete_confirm_fmt: "Eliminare la registrazione \"%{name}\"? L'operazione non può essere annullata."
   recording_download: "Scarica"

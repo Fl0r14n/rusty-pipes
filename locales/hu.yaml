@@ -347,6 +347,8 @@ web:
   rec_audio_hint: "Az orgona hangját veszi fel WAV-fájlba."
   recordings_title: "Felvételek"
   recordings_none: "Még nincsenek felvételek."
+  recording_untitled: "Névtelen felvétel"
+  recording_rename: "Átnevezés"
   recording_delete: "Törlés"
   recording_delete_confirm_fmt: "Törli a(z) \"%{name}\" felvételt? Ez nem vonható vissza."
   recording_download: "Letöltés"

@@ -347,6 +347,8 @@ web:
   rec_audio_hint: "Tar opp lyden av orgelet som en WAV-fil."
   recordings_title: "Opptak"
   recordings_none: "Ingen opptak ennå."
+  recording_untitled: "Opptak uten navn"
+  recording_rename: "Gi nytt navn"
   recording_delete: "Slett"
   recording_delete_confirm_fmt: "Slette opptaket \"%{name}\"? Dette kan ikke angres."
   recording_download: "Last ned"

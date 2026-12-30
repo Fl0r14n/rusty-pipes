@@ -84,10 +84,17 @@ export const formatTime = (seconds: number) => `${Math.floor(seconds / 60)}:${St
 export const formatDate = (seconds: number) =>
   new Date(seconds * 1000).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 
-/** The organ that was recorded, or the whole name of a file that we didn't make */
-export const organOf = (name: string) => name.replace(/(_\d{4}-\d\d-\d\d_\d\d-\d\d-\d\d(_virtual)?)?\.\w+$/, '')
+const OUR_NAME = /_\d{4}-\d\d-\d\d_\d\d-\d\d-\d\d(_virtual)?\.\w+$/
+
+/** The name of the user, or else the name of a file that we didn't make */
+export const titleOf = ({ name, title }: Pick<Recording, 'name' | 'title'>) =>
+  title || (OUR_NAME.test(name) ? t('recording_untitled') : name.replace(/\.\w+$/, ''))
 
 export const describeRecording = ({ name, kind, size, duration }: Recording) =>
-  [kind === 'midi' ? 'MIDI' : `WAV, ${formatFileSize(size)}`, duration !== null && formatTime(duration), organOf(name)]
+  [
+    kind === 'midi' ? 'MIDI' : `WAV, ${formatFileSize(size)}`,
+    duration !== null && formatTime(duration),
+    OUR_NAME.test(name) && name.replace(OUR_NAME, '')
+  ]
     .filter(Boolean)
     .join(' · ')

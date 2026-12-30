@@ -347,6 +347,8 @@ web:
   rec_audio_hint: "Nahrává zvuk varhan do souboru WAV."
   recordings_title: "Nahrávky"
   recordings_none: "Zatím žádné nahrávky."
+  recording_untitled: "Nahrávka bez názvu"
+  recording_rename: "Přejmenovat"
   recording_delete: "Smazat"
   recording_delete_confirm_fmt: "Smazat nahrávku \"%{name}\"? Tuto akci nelze vrátit."
   recording_download: "Stáhnout"

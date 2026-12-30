@@ -4,7 +4,7 @@ import { attempt } from '../lib/actions'
 import { api } from '../lib/api'
 import { channelChoices } from '../lib/format'
 import { t } from '../lib/i18n'
-import { useCouplers, useEnclosures, useMidiFile, useOrgan, useStops } from '../lib/queries'
+import { useAudio, useCouplers, useEnclosures, useMidiFile, useOrgan, useStops } from '../lib/queries'
 import { SelectSetting } from '../molecules/SelectSetting'
 import { AddOrganButton } from '../organisms/AddOrganButton'
 import { AudioSection } from '../organisms/AudioSection'
@@ -13,7 +13,7 @@ import { MidiFileSection } from '../organisms/MidiFileSection'
 import { OrgansSection } from '../organisms/OrgansSection'
 import { PlayerBar } from '../organisms/PlayerBar'
 import { PresetsSection } from '../organisms/PresetsSection'
-import { RecordingBadge } from '../organisms/RecordingBadge'
+import { RecordingBar } from '../organisms/RecordingBar'
 import { RecordingSection } from '../organisms/RecordingSection'
 import { StopsSection } from '../organisms/StopsSection'
 import { TremulantsSection } from '../organisms/TremulantsSection'
@@ -30,6 +30,8 @@ export const PlayPage = ({ tab, onTabChange }: PlayPageProps) => {
   const { data: couplers = [] } = useCouplers()
   const { data: enclosures = [] } = useEnclosures()
   const { data: file } = useMidiFile()
+  const { data: audio } = useAudio()
+  const recordingSince = audio?.recording_since ?? null
   const [chosenChannel, setChannel] = useState(0)
   const hasOwnKeyboards = stops.some(stop => stop.channel !== null)
   const channel = hasOwnKeyboards ? null : chosenChannel
@@ -85,21 +87,25 @@ export const PlayPage = ({ tab, onTabChange }: PlayPageProps) => {
   return (
     <Shell
       title={organ?.name || 'Rusty Pipes'}
-      tab={tab}
+      tab={sections.some(({ id }) => id === tab) ? tab : 'presets'}
       onTabChange={onTabChange}
       sections={sections}
       actions={
-        <div className="flex gap-2">
-          <RecordingBadge onSelect={() => onTabChange('recording')} />
-          <Button
-            variant="outline"
-            className="hover:bg-destructive! hover:text-white focus-visible:bg-destructive! active:bg-destructive!"
-            onClick={() => void attempt(api.panic, 'err_panic_fmt', t('toast_panic'))}>
-            {t('topbar_panic')}
-          </Button>
-        </div>
+        <Button
+          variant="outline"
+          className="hover:bg-destructive! hover:text-white focus-visible:bg-destructive! active:bg-destructive!"
+          onClick={() => void attempt(api.panic, 'err_panic_fmt', t('toast_panic'))}>
+          {t('topbar_panic')}
+        </Button>
       }
-      footer={file && <PlayerBar file={file} />}
+      footer={
+        (file || recordingSince !== null) && (
+          <div className="flex flex-col gap-2">
+            {audio && recordingSince !== null && <RecordingBar audio={audio} since={recordingSince} />}
+            {file && <PlayerBar file={file} />}
+          </div>
+        )
+      }
     />
   )
 }

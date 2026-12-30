@@ -347,6 +347,8 @@ web:
   rec_audio_hint: "Spelar in orgelns ljud som en WAV-fil."
   recordings_title: "Inspelningar"
   recordings_none: "Inga inspelningar ännu."
+  recording_untitled: "Inspelning utan namn"
+  recording_rename: "Byt namn"
   recording_delete: "Ta bort"
   recording_delete_confirm_fmt: "Ta bort inspelningen \"%{name}\"? Det går inte att ångra."
   recording_download: "Ladda ner"

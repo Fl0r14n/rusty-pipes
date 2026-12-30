@@ -347,6 +347,8 @@ web:
   rec_audio_hint: "将管风琴的声音录制为 WAV 文件。"
   recordings_title: "录音列表"
   recordings_none: "还没有录音。"
+  recording_untitled: "未命名录音"
+  recording_rename: "重命名"
   recording_delete: "删除"
   recording_delete_confirm_fmt: "要删除录音“%{name}”吗？此操作无法撤销。"
   recording_download: "下载"

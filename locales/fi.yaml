@@ -347,6 +347,8 @@ web:
   rec_audio_hint: "Tallentaa urkujen äänen WAV-tiedostona."
   recordings_title: "Tallenteet"
   recordings_none: "Ei vielä tallenteita."
+  recording_untitled: "Nimetön tallenne"
+  recording_rename: "Nimeä uudelleen"
   recording_delete: "Poista"
   recording_delete_confirm_fmt: "Poistetaanko tallenne \"%{name}\"? Tätä ei voi kumota."
   recording_download: "Lataa"

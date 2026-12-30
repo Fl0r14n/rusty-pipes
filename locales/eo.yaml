@@ -347,6 +347,8 @@ web:
   rec_audio_hint: "Registras la sonon de la orgeno kiel WAV-dosieron."
   recordings_title: "Registraĵoj"
   recordings_none: "Ankoraŭ neniuj registraĵoj."
+  recording_untitled: "Sennoma registraĵo"
+  recording_rename: "Renomi"
   recording_delete: "Forigi"
   recording_delete_confirm_fmt: "Ĉu forigi la registraĵon \"%{name}\"? Tio ne estas malfarebla."
   recording_download: "Elŝuti"

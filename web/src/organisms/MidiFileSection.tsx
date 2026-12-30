@@ -4,7 +4,7 @@ import { Button } from '../atoms/button'
 import { attempt } from '../lib/actions'
 import { api } from '../lib/api'
 import { t } from '../lib/i18n'
-import { refresh, useKeyboards, useMidiFile } from '../lib/queries'
+import { refresh, useFileTitle, useKeyboards, useMidiFile } from '../lib/queries'
 import { Card } from '../molecules/Card'
 import { SelectSetting } from '../molecules/SelectSetting'
 import { FileBrowser } from './FileBrowser'
@@ -22,6 +22,7 @@ const openFile = async (path: string) => {
 export const MidiFileSection = () => {
   const { data: file, isPending } = useMidiFile()
   const { data: keyboards = [] } = useKeyboards()
+  const title = useFileTitle(file)
   const [isBrowsing, setBrowsing] = useState(false)
   if (isPending) return null
 
@@ -34,7 +35,7 @@ export const MidiFileSection = () => {
           <FolderOpenIcon />
           {t('player_choose')}
         </Button>
-        <span className="min-w-0 truncate text-sm text-muted-foreground">{file?.name ?? t('player_no_file')}</span>
+        <span className="min-w-0 truncate text-sm text-muted-foreground">{title ?? t('player_no_file')}</span>
       </div>
       {channels.length > 0 && (
         <>
