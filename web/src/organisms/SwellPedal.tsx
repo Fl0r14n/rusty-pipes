@@ -1,35 +1,15 @@
-import { useRef, useState } from 'react'
 import { Slider } from '../atoms/slider'
-import { attempt } from '../lib/actions'
-import { api, type Enclosure } from '../lib/api'
-import { sendCommand } from '../lib/connection'
-import { OPEN } from '../lib/format'
-import { setEnclosurePosition } from '../lib/queries'
-
-const REST_MS = 300
+import type { Enclosure } from '../lib/api'
+import { describePosition, OPEN } from '../lib/format'
+import { usePedal } from '../lib/pedal'
 
 interface SwellPedalProps {
   enclosure: Enclosure
 }
 
-export const SwellPedal = ({ enclosure: { id, label, name, position } }: SwellPedalProps) => {
-  // The server repeats each position a little later, which would pull the slider back during a drag
-  const [moved, setMoved] = useState<number>()
-  const timer = useRef<Timer>(undefined)
-  const shown = moved ?? position
-
-  const move = (next: number) => {
-    setMoved(next)
-    const isSent = sendCommand({ type: 'SetEnclosure', id, position: next })
-    clearTimeout(timer.current)
-    timer.current = setTimeout(() => {
-      setMoved(undefined)
-      if (isSent) return
-      void setEnclosurePosition(id, next)
-      void attempt(() => api.setEnclosure(id, next), 'err_update_fmt')
-    }, REST_MS)
-  }
-
+export const SwellPedal = ({ enclosure }: SwellPedalProps) => {
+  const { label, name } = enclosure
+  const { shown, move } = usePedal(enclosure)
   return (
     <div className="mt-3 flex items-center gap-4" title={name}>
       <span className="text-sm text-muted-foreground">{label}</span>
@@ -40,7 +20,7 @@ export const SwellPedal = ({ enclosure: { id, label, name, position } }: SwellPe
         max={OPEN}
         onValueChange={([next]) => next !== undefined && move(next)}
       />
-      <output className="min-w-12 text-right text-sm text-muted-foreground tabular-nums">{Math.round((shown / OPEN) * 100)}%</output>
+      <output className="min-w-12 text-right text-sm text-muted-foreground tabular-nums">{describePosition(enclosure, shown)}</output>
     </div>
   )
 }

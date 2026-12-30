@@ -290,12 +290,19 @@ fn draw_stop_grid(
             .striped(true)
             .spacing([20.0, 8.0])
             .show(ui, |ui| {
-                let (channels, has_keyboards) = {
-                    let organ = &app_state.lock().unwrap().organ;
-                    (organ.list_stop_channels(stop_idx), organ.has_keyboards())
+                let (channels, keyboards) = {
+                    let state = app_state.lock().unwrap();
+                    let is_known = state.organ.has_keyboards();
+                    let keyboards = is_known.then(|| state.get_keyboards());
+                    (state.organ.list_stop_channels(stop_idx), keyboards)
                 };
-                if !has_keyboards {
-                    ui.label(egui::RichText::new(t!("midi_learn.col_internal_channel")).strong());
+                let is_shared = channels.len() > 1;
+                if is_shared {
+                    let heading = match &keyboards {
+                        Some(_) => t!("web.keyboards_title"),
+                        None => t!("midi_learn.col_internal_channel"),
+                    };
+                    ui.label(egui::RichText::new(heading).strong());
                 }
                 ui.label(egui::RichText::new(t!("midi_learn.col_enable_event")).strong());
                 ui.label(egui::RichText::new(t!("midi_learn.col_disable_event")).strong());
@@ -303,8 +310,13 @@ fn draw_stop_grid(
                 ui.end_row();
 
                 for channel in channels {
-                    if !has_keyboards {
-                        ui.label(t!("midi_learn.channel_fmt", num = channel + 1));
+                    if is_shared {
+                        let mut keyboards = keyboards.iter().flatten();
+                        let label = match keyboards.find(|(other, ..)| *other == channel) {
+                            Some((_, name, _)) => name.clone(),
+                            None => t!("midi_learn.channel_fmt", num = channel + 1).to_string(),
+                        };
+                        ui.label(label);
                     }
 
                     let config = control_map.get(&channel);

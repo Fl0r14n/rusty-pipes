@@ -125,10 +125,13 @@ impl MidiControlMap {
             if controls.is_empty() || index >= organ.stops.len() {
                 continue;
             }
-            let &[own] = organ.list_stop_channels(index).as_slice() else {
+            if !organ.has_keyboards() {
                 continue;
-            };
+            }
+            let playable = organ.list_stop_channels(index);
+            let own = playable[0];
             let mut channels: Vec<u8> = controls.keys().copied().collect();
+            channels.retain(|channel| *channel == own || !playable.contains(channel));
             channels.sort_by_key(|&channel| (channel != own, channel));
             let mut kept = StopChannelControl::default();
             for channel in channels {
@@ -149,6 +152,24 @@ impl MidiControlMap {
                 }
             }
             controls.insert(own, kept);
+        }
+    }
+
+    /// Forgets everything that belongs to a keyboard.
+    pub fn remove_keyboard(&mut self, internal_channel: u8, keyboard_id: &str) {
+        for controls in self.stops.values_mut() {
+            controls.remove(&internal_channel);
+        }
+        self.buttons.retain(|learned| {
+            !matches!(&learned.button, ConsoleButton::Divisional { keyboard, .. } if keyboard == keyboard_id)
+        });
+        self.keyboards.remove(&internal_channel);
+        for route in self
+            .files
+            .values_mut()
+            .flat_map(|routes| routes.values_mut())
+        {
+            *route = route.filter(|&channel| channel != internal_channel);
         }
     }
 

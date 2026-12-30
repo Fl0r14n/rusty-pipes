@@ -25,6 +25,7 @@ mod audio_loader;
 mod audio_recorder;
 mod combinations;
 mod config;
+mod console_settings;
 mod gui;
 mod gui_config;
 mod gui_filepicker;
@@ -729,6 +730,7 @@ fn main() -> Result<()> {
         // hand a clone to AppState so it can push state-change hints (stops,
         // presets, tremulants, audio) to connected web clients.
         app_state.lock().unwrap().ws_broadcaster = Some(ws_broadcaster.clone());
+        app_state.lock().unwrap().midi_recorder = Arc::clone(&shared_midi_recorder);
         // No key of the previous organ is held any more
         notes_tx.send_replace(Default::default());
         app_state.lock().unwrap().notes_tx = Some(notes_tx.clone());

@@ -13,6 +13,7 @@ use crate::wav::read_sample_info;
 use crate::wav_converter;
 use crate::wav_converter::SampleMetadata;
 
+use crate::console_settings::ConsoleSettings;
 use crate::organ_flac::{self, FlacSample};
 use crate::organ_grandorgue;
 use crate::organ_hauptwerk;
@@ -64,6 +65,12 @@ pub struct Manual {
     pub first_midi_note: u8,
     pub key_count: usize,
     pub divisional_count: u8, // On the console
+    /// Added by the player, after those of the organ.
+    pub is_added: bool,
+    /// Only keeps the channel of an added one free.
+    pub is_removed: bool,
+    /// Stops of other keyboards (by index) that an added one plays.
+    pub picked_stops: BTreeSet<usize>,
 }
 
 impl Manual {
@@ -138,6 +145,7 @@ pub struct Enclosure {
     pub name: String,
     pub id_str: String,
     pub min_level_percent: u8, // Volume left when the pedal is fully closed
+    pub is_added: bool,        // A crescendo of the player, which has no effect on the volume
 }
 
 impl Enclosure {
@@ -409,10 +417,50 @@ impl Organ {
 
     /// The virtual MIDI channel that plays a keyboard. More than 16 can't be played.
     pub fn channel_of_manual(&self, manual_id: &str) -> Option<u8> {
-        (0..16)
-            .zip(&self.manuals)
+        self.list_keyboards()
             .find(|(_, manual)| manual.id_str == manual_id)
             .map(|(channel, _)| channel)
+    }
+
+    /// The keyboards that can be played with their channels. More than 16 can't.
+    pub fn list_keyboards(&self) -> impl Iterator<Item = (u8, &Manual)> {
+        let keyboards = (0..16).zip(&self.manuals);
+        keyboards.filter(|(_, manual)| !manual.is_removed)
+    }
+
+    /// A copy for the console with the manuals and pedals that the player has added. It has no pipes,
+    /// only the sound engine needs them.
+    pub fn with_console_settings(&self, settings: &ConsoleSettings) -> Self {
+        let own_manuals = self.manuals.iter().filter(|m| !m.is_added).cloned();
+        let own_enclosures = self.enclosures.iter().filter(|e| !e.is_added).cloned();
+        let ranks = self.ranks.iter().map(|(id, rank)| {
+            let rank = Rank {
+                name: rank.name.clone(),
+                id_str: rank.id_str.clone(),
+                division_id: rank.division_id.clone(),
+                windchest_group_id: rank.windchest_group_id.clone(),
+                enclosures: Arc::clone(&rank.enclosures),
+                pipes: HashMap::new(),
+                ..*rank
+            };
+            (id.clone(), rank)
+        });
+        Self {
+            name: self.name.clone(),
+            stops: self.stops.clone(),
+            ranks: ranks.collect(),
+            windchest_groups: self.windchest_groups.clone(),
+            tremulants: self.tremulants.clone(),
+            manuals: own_manuals.chain(settings.to_manuals(self)).collect(),
+            couplers: self.couplers.clone(),
+            enclosures: own_enclosures.chain(settings.to_enclosures()).collect(),
+            general_labels: self.general_labels.clone(),
+            switches: self.switches.clone(),
+            base_path: self.base_path.clone(),
+            cache_path: self.cache_path.clone(),
+            sample_cache: None,
+            metadata_cache: None,
+        }
     }
 
     /// Whether the organ definition says which keyboards its stops belong to. Stops
@@ -423,27 +471,38 @@ impl Organ {
 
     /// The virtual MIDI channel of the keyboard to play if none was chosen.
     pub fn channel_of_first_manual(&self) -> u8 {
-        let manual = (0..16).zip(&self.manuals).find(|(_, m)| !m.is_pedal);
+        let manual = self.list_keyboards().find(|(_, m)| !m.is_pedal);
         manual.map_or(0, |(channel, _)| channel)
     }
 
-    /// The channels a stop can be switched for: only its own if keyboards are known.
+    /// The channels a stop can be switched for. If keyboards are known, that's its own one
+    /// first and then the added ones that play it.
     pub fn list_stop_channels(&self, index: usize) -> Vec<u8> {
         if !self.has_keyboards() {
             return (0..16).collect();
         }
         let own = self.stops.get(index).and_then(|s| self.channel_of_stop(s));
-        vec![own.unwrap_or_else(|| self.channel_of_first_manual())]
+        let own = own.unwrap_or_else(|| self.channel_of_first_manual());
+        let added = self.list_keyboards();
+        let added = added.filter(|(_, manual)| manual.picked_stops.contains(&index));
+        std::iter::once(own).chain(added.map(|(c, _)| c)).collect()
     }
 
-    /// The channels that really play a stop. It can only be played on its own keyboard,
-    /// or on any channel if that isn't known.
+    /// The channels that really play a stop. It can only be played on its own keyboard and
+    /// the added ones that it was picked for, or on any channel if no keyboards are known.
     pub fn resolve_stop_channels(&self, index: usize, channels: &BTreeSet<u8>) -> BTreeSet<u8> {
-        let own = self.stops.get(index).and_then(|s| self.channel_of_stop(s));
-        match own {
-            Some(own) if !channels.is_empty() => BTreeSet::from([own]),
-            _ => channels.clone(),
+        if !self.has_keyboards() {
+            return channels.clone();
         }
+        let is_added = |c: u8| self.manuals.get(c as usize).is_some_and(|m| m.is_added);
+        let playable = self.list_stop_channels(index);
+        let can_play = |c: &u8| playable.contains(c);
+        let resolved: BTreeSet<u8> = channels.iter().copied().filter(can_play).collect();
+        // Older versions could switch it for any channel
+        if resolved.is_empty() && channels.iter().any(|&c| !is_added(c)) {
+            return BTreeSet::from([playable[0]]);
+        }
+        resolved
     }
 
     /// Finds the swell pedals of each rank through its windchest group.
@@ -546,6 +605,9 @@ impl Organ {
     pub fn is_stop_on(&self, stop: &Stop, active_channels: &BTreeSet<u8>) -> bool {
         match self.channel_of_stop(stop) {
             Some(channel) => active_channels.contains(&channel),
+            None if self.has_keyboards() => {
+                active_channels.contains(&self.channel_of_first_manual())
+            }
             None => !active_channels.is_empty(),
         }
     }
@@ -1339,7 +1401,7 @@ mod tests {
         };
         assert!(organ.is_stop_on(&great, &BTreeSet::from([0, 1])));
         assert!(!organ.is_stop_on(&great, &BTreeSet::from([0])));
-        // Without a known keyboard any channel counts
+        // Without known keyboards any channel counts
         assert!(organ.is_stop_on(&Stop::default(), &BTreeSet::from([0])));
         assert!(!organ.is_stop_on(&Stop::default(), &BTreeSet::new()));
     }
@@ -1368,7 +1430,13 @@ mod tests {
             BTreeSet::from([2])
         );
         assert!(organ.resolve_stop_channels(0, &BTreeSet::new()).is_empty());
-        assert_eq!(organ.resolve_stop_channels(1, &pressed), pressed);
+        // Without a keyboard it belongs to the first manual
+        assert_eq!(
+            organ.resolve_stop_channels(1, &pressed),
+            BTreeSet::from([1])
+        );
+        assert!(organ.is_stop_on(&organ.stops[1], &BTreeSet::from([1])));
+        assert!(!organ.is_stop_on(&organ.stops[1], &BTreeSet::from([2])));
         assert_eq!(organ.list_stop_channels(0), [2]);
         assert_eq!(organ.list_stop_channels(1), [1]);
 

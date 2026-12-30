@@ -3,6 +3,7 @@ use crate::{
     combinations::{Combination, Combinations, ConsoleButton, MAX_NUMBER, TypedNumber},
     config::{LcdDisplayConfig, MidiDeviceConfig, MidiEventSpec, load_settings, save_settings},
     input::KeyboardLayout,
+    console_settings::{AddedManual, AddedPedal, ConsoleSettings},
     midi,
     midi_control::{ControlAction, MidiControlMap},
     midi_file::{
@@ -11,7 +12,7 @@ use crate::{
     },
     midi_keyboards::{KeyboardInput, PedalInput, SharedKeyboardRouter},
     midi_recorder::MidiRecorder,
-    organ::{Coupler, Organ, SwitchLogic},
+    organ::{Coupler, Enclosure, Organ, SwitchLogic},
     organ_couplers::{SoundingPipes, find_wanted_pipes},
     organ_state::{BackgroundWriter, OrganState, SavedStop, get_organ_file_path, load_json},
 };
@@ -23,6 +24,7 @@ use midir::{MidiInput, MidiInputConnection, MidiInputPort, MidiOutputConnection}
 use rust_i18n::t;
 use serde::Deserialize;
 use std::{
+    borrow::Cow,
     collections::{BTreeMap, BTreeSet, HashMap, VecDeque},
     path::{Path, PathBuf},
     sync::atomic::{AtomicBool, Ordering},
@@ -98,9 +100,15 @@ pub struct AppState {
     pub piano_roll_display_duration: Duration,
     /// Maps MIDI Channel (0-15) -> Map of active notes (0-127) -> velocity
     pub channel_active_notes: HashMap<u8, HashMap<u8, u8>>,
+    /// The keys (channel, note) that are held on web pages, with the number of pages
+    page_keys: BTreeMap<(u8, u8), usize>,
+    /// Real keyboards record themselves, before their notes get here
+    pub midi_recorder: Arc<Mutex<Option<MidiRecorder>>>,
     pub combinations: Combinations,
     /// The number that was called or saved last
     pub current_combination: Option<u16>,
+    pub console_settings: ConsoleSettings,
+    console_writer: BackgroundWriter<ConsoleSettings>,
     /// The last divisional of each keyboard, by the ID of the keyboard
     pub current_divisionals: BTreeMap<String, u8>,
     /// As the web page knows it
@@ -160,6 +168,7 @@ pub struct AppState {
     /// Active MIDI-learn session initiated from the web UI. The REST poll
     /// handler resolves it when a new MIDI event arrives.
     pub web_learn_session: Option<WebLearnSession>,
+    last_part_removal: Option<Instant>,
 
     /// Broadcast channel used to push state-change hints to connected web
     /// clients. None when no API server is running.
@@ -172,6 +181,9 @@ pub struct AppState {
     /// Saves the registration in the background
     organ_state_writer: BackgroundWriter<OrganState>,
 }
+
+/// Keys on a web page have no velocity.
+const PAGE_VELOCITY: u8 = 100;
 
 /// A learn session driven by the REST API (web UI).
 #[derive(Debug, Clone)]
@@ -268,6 +280,18 @@ pub struct ChangedButtons {
     pub divisionals: BTreeSet<String>, // IDs of the keyboards
 }
 
+/// A swell box is open and a crescendo closed until the pedal is moved.
+fn first_position_of(enclosure: &Enclosure) -> u8 {
+    if enclosure.is_added { 0 } else { 127 }
+}
+
+/// The channels that count for a keyboard, or all of them. None if there aren't any.
+fn only_of(channels: &BTreeSet<u8>, keyboard: Option<u8>) -> Option<BTreeSet<u8>> {
+    let is_of = |channel: &u8| keyboard.is_none_or(|keyboard| keyboard == *channel);
+    let channels: BTreeSet<u8> = channels.iter().copied().filter(is_of).collect();
+    (!channels.is_empty()).then_some(channels)
+}
+
 fn has_same_knob(coupler: &Coupler, other: &Coupler) -> bool {
     let is_shared = matches!(coupler.control, SwitchLogic::Follows { .. });
     other.id_str == coupler.id_str || (is_shared && other.control == coupler.control)
@@ -281,13 +305,20 @@ impl AppState {
         polyphony: usize,
         keyboard_layout: KeyboardLayout,
     ) -> Result<Self> {
+        let console_path = get_organ_file_path(organ_id, "console");
+        let console_settings: ConsoleSettings = load_json(&console_path).unwrap_or_default();
+        let organ = match console_settings.added.is_empty() && console_settings.pedals.is_empty() {
+            true => organ,
+            false => Arc::new(organ.with_console_settings(&console_settings)),
+        };
         let combinations_path = get_organ_file_path(organ_id, "combinations");
-        let combinations =
+        let mut combinations =
             load_json(&combinations_path).unwrap_or_else(|| Self::load_presets(organ_id, &organ));
+        combinations.move_stops_to_keyboards(&organ);
         let mut midi_control_map = MidiControlMap::load(organ_id, &organ.name);
         midi_control_map.move_stops_to_keyboards(&organ);
         let keyboard_router = SharedKeyboardRouter::default();
-        let enclosure_positions = vec![127; organ.enclosures.len()];
+        let enclosure_positions = organ.enclosures.iter().map(first_position_of).collect();
         let organ_state_writer = BackgroundWriter::start(OrganState::get_file_path(organ_id));
         let mut midi_log = VecDeque::with_capacity(MIDI_LOG_CAPACITY);
         // Initialize with empty lines
@@ -305,8 +336,12 @@ impl AppState {
             finished_notes_display: VecDeque::new(),
             piano_roll_display_duration: Duration::from_secs(1), // Show 1 second of history
             channel_active_notes: HashMap::new(),
+            page_keys: BTreeMap::new(),
+            midi_recorder: Arc::default(),
             combinations,
             current_combination: None,
+            console_settings,
+            console_writer: BackgroundWriter::start(console_path),
             current_divisionals: BTreeMap::new(),
             changed_buttons: ChangedButtons::default(),
             is_setting: false,
@@ -346,6 +381,7 @@ impl AppState {
             midi_out: Vec::new(),
             lcd_displays: Vec::new(),
             web_learn_session: None,
+            last_part_removal: None,
             ws_broadcaster: None,
             notes_tx: None,
             organ_id: organ_id.to_string(),
@@ -423,13 +459,12 @@ impl AppState {
             .stops
             .iter()
             .filter_map(|stop| Some((stop.find_in(organ, state.stop_count)?, &stop.channels)))
-            .filter(|(index, _)| self.is_stop_of(*index, keyboard))
             .map(|(index, channels)| (index, organ.resolve_stop_channels(index, channels)))
+            .filter_map(|(index, channels)| Some((index, only_of(&channels, keyboard)?)))
             .collect();
         let active_stops = self.stop_channels.iter();
         let active_stops: BTreeMap<usize, BTreeSet<u8>> = active_stops
-            .filter(|(index, channels)| !channels.is_empty() && self.is_stop_of(**index, keyboard))
-            .map(|(&index, channels)| (index, channels.clone()))
+            .filter_map(|(&index, channels)| Some((index, only_of(channels, keyboard)?)))
             .collect();
         if saved_stops != active_stops {
             return false;
@@ -450,11 +485,6 @@ impl AppState {
         has_same_couplers && (keyboard.is_some() || has_same_tremulants)
     }
 
-    /// Whether a stop belongs to the keyboard. Without one, all stops do.
-    fn is_stop_of(&self, stop_index: usize, keyboard: Option<u8>) -> bool {
-        keyboard.is_none_or(|channel| self.organ.list_stop_channels(stop_index).contains(&channel))
-    }
-
     /// Couplers with a common knob belong to the keyboard of the first one.
     fn is_coupler_of(&self, coupler_id: &str, keyboard: Option<u8>) -> bool {
         let couplers = &self.organ.couplers;
@@ -469,12 +499,11 @@ impl AppState {
         let mut stops: Vec<SavedStop> = self
             .stop_channels
             .iter()
-            .filter(|(index, channels)| !channels.is_empty() && self.is_stop_of(**index, keyboard))
             .filter_map(|(&index, channels)| {
                 Some(SavedStop {
                     index,
                     name: self.organ.stops.get(index)?.name.clone(),
-                    channels: channels.clone(),
+                    channels: only_of(channels, keyboard)?,
                 })
             })
             .collect();
@@ -493,6 +522,7 @@ impl AppState {
             let enclosures = self.organ.enclosures.iter();
             state.enclosures = enclosures
                 .zip(&self.enclosure_positions)
+                .filter(|(enclosure, _)| !enclosure.is_added)
                 .map(|(enclosure, &position)| (enclosure.id_str.clone(), position))
                 .collect();
             state.tremulants = self.active_tremulants.clone();
@@ -510,17 +540,19 @@ impl AppState {
     ) -> Result<()> {
         let organ = Arc::clone(&self.organ);
         let mut stop_channels = std::mem::take(&mut self.stop_channels);
-        stop_channels.retain(|&index, _| !self.is_stop_of(index, keyboard));
+        for channels in stop_channels.values_mut() {
+            channels.retain(|&channel| keyboard.is_some_and(|keyboard| keyboard != channel));
+        }
         for stop in &saved.stops {
             let Some(index) = stop.find_in(&organ, saved.stop_count) else {
                 log::warn!("Could not find the saved stop '{}'", stop.name);
                 continue;
             };
-            if self.is_stop_of(index, keyboard) {
-                let channels = organ.resolve_stop_channels(index, &stop.channels);
-                stop_channels.insert(index, channels);
-            }
+            let channels = organ.resolve_stop_channels(index, &stop.channels);
+            let channels = only_of(&channels, keyboard).unwrap_or_default();
+            stop_channels.entry(index).or_default().extend(channels);
         }
+        stop_channels.retain(|_, channels| !channels.is_empty());
         self.stop_channels = stop_channels;
 
         let is_known = |id: &&String| organ.couplers.iter().any(|c| c.id_str == **id);
@@ -560,6 +592,7 @@ impl AppState {
     pub fn flush_organ_state(&self) {
         self.organ_state_writer.flush();
         self.combinations_writer.flush();
+        self.console_writer.flush();
     }
 
     /// Push a hint to every connected web client. No-op if no broadcaster is
@@ -927,8 +960,8 @@ impl AppState {
     /// The keyboards of the organ with the channel they are played on, their name
     /// and the real keyboard assigned to them. More than 16 can't be played.
     pub fn get_keyboards(&self) -> Vec<(u8, String, Option<KeyboardInput>)> {
-        (0..16)
-            .zip(&self.organ.manuals)
+        self.organ
+            .list_keyboards()
             .map(|(channel, manual)| {
                 let input = self.midi_control_map.keyboards.get(&channel).cloned();
                 (
@@ -938,6 +971,185 @@ impl AppState {
                 )
             })
             .collect()
+    }
+
+    /// Adds a manual without stops and returns its channel.
+    pub fn add_manual(&mut self, name: String) -> Result<u8> {
+        if !self.organ.has_keyboards() {
+            return Err(anyhow!("The organ doesn't tell which keyboards it has"));
+        }
+        let own_count = self.organ.manuals.iter().filter(|m| !m.is_added).count();
+        let mut settings = self.console_settings.clone();
+        let manual = AddedManual {
+            name,
+            ..Default::default()
+        };
+        let channel = own_count + settings.add(manual);
+        if channel >= 16 {
+            return Err(anyhow!("An organ can't have more than 16 keyboards"));
+        }
+        self.console_settings = settings;
+        // The files may still use its channel for other keyboards, see `move_stops_to_keyboards`
+        self.combinations_writer.save(self.combinations.clone());
+        self.save_organ_state();
+        self.manuals_changed();
+        Ok(channel as u8)
+    }
+
+    fn find_added_manual(&mut self, channel: u8) -> Result<&mut Option<AddedManual>> {
+        let own_count = self.organ.manuals.iter().filter(|m| !m.is_added).count();
+        let slot = usize::from(channel).checked_sub(own_count);
+        slot.and_then(|slot| self.console_settings.added.get_mut(slot))
+            .filter(|manual| manual.is_some())
+            .ok_or_else(|| anyhow!("Only manuals that were added can be changed"))
+    }
+
+    /// Changes the name of an added manual, or the stops that it can play.
+    pub fn change_manual(
+        &mut self,
+        channel: u8,
+        name: Option<String>,
+        stops: Option<BTreeSet<usize>>,
+        audio_tx: &Sender<AppMessage>,
+    ) -> Result<()> {
+        let organ = Arc::clone(&self.organ);
+        let manual = self.find_added_manual(channel)?.as_mut();
+        let manual = manual.expect("the manual was just found");
+        if let Some(name) = name {
+            manual.name = name;
+        }
+        if let Some(stops) = &stops {
+            manual.set_stops(stops, &organ);
+            for (index, channels) in &mut self.stop_channels {
+                if !stops.contains(index) {
+                    channels.remove(&channel);
+                }
+            }
+            for (index, controls) in &mut self.midi_control_map.stops {
+                if !stops.contains(index) {
+                    controls.remove(&channel);
+                }
+            }
+        }
+        self.manuals_changed();
+        self.update_sound(audio_tx)?;
+        self.broadcast_stops();
+        self.save_organ_state();
+        Ok(())
+    }
+
+    /// Removes an added manual with everything that was saved for it.
+    pub fn remove_manual(&mut self, channel: u8, audio_tx: &Sender<AppMessage>) -> Result<()> {
+        *self.find_added_manual(channel)? = None;
+        let id = self.organ.manuals[channel as usize].id_str.clone();
+        for channels in self.stop_channels.values_mut() {
+            channels.remove(&channel);
+        }
+        self.console_settings.order.retain(|other| *other != id);
+        self.combinations.remove_keyboard(channel, &id);
+        self.midi_control_map.remove_keyboard(channel, &id);
+        self.current_divisionals.remove(&id);
+        for route in self.midi_file_routes.lock().unwrap().iter_mut() {
+            *route = route.filter(|&other| other != channel);
+        }
+        self.channel_active_notes.remove(&channel);
+        self.page_keys.retain(|&(other, _), _| other != channel);
+        self.last_part_removal = Some(Instant::now());
+        self.publish_held_notes();
+        self.manuals_changed();
+        self.update_sound(audio_tx)?;
+        self.broadcast_stops();
+        self.save_organ_state();
+        self.combinations_changed();
+        self.ws_broadcast(WsMessage::MidiFileChanged);
+        Ok(())
+    }
+
+    /// Places the manuals on the page. Takes their channels from the lowest to the highest one,
+    /// or none for the order of the organ.
+    pub fn set_manual_order(&mut self, channels: &[u8]) -> Result<()> {
+        if !self.console_settings.set_order(channels, &self.organ) {
+            return Err(anyhow!("Every manual has to be in the list once"));
+        }
+        self.console_writer.save(self.console_settings.clone());
+        self.ws_broadcast(WsMessage::KeyboardsChanged);
+        Ok(())
+    }
+
+    /// Adds a crescendo pedal without steps and returns its ID.
+    pub fn add_pedal(&mut self, name: String) -> String {
+        let id = self.console_settings.add_pedal(name);
+        self.console_changed();
+        id
+    }
+
+    /// Changes the name of an added pedal, or the combinations that it goes through.
+    pub fn change_pedal(
+        &mut self,
+        id: &str,
+        name: Option<String>,
+        steps: Option<Vec<u16>>,
+        audio_tx: &Sender<AppMessage>,
+    ) -> Result<()> {
+        let mut pedals = self.console_settings.pedals.iter_mut();
+        let Some(pedal) = pedals.find(|pedal| pedal.id == id) else {
+            return Err(anyhow!("Only pedals that were added can be changed"));
+        };
+        if let Some(name) = name {
+            pedal.name = name;
+        }
+        if let Some(steps) = steps {
+            pedal.steps = steps;
+        }
+        self.console_changed();
+        self.update_sound(audio_tx)
+    }
+
+    pub fn remove_pedal(&mut self, id: &str, audio_tx: &Sender<AppMessage>) -> Result<()> {
+        let pedals = &mut self.console_settings.pedals;
+        let count = pedals.len();
+        pedals.retain(|pedal| pedal.id != id);
+        if pedals.len() == count {
+            return Err(anyhow!("Only pedals that were added can be removed"));
+        }
+        self.console_settings
+            .pedal_order
+            .retain(|other| other != id);
+        self.midi_control_map.swell_pedals.remove(id);
+        self.last_part_removal = Some(Instant::now());
+        self.console_changed();
+        self.update_sound(audio_tx)
+    }
+
+    /// Places the pedals on the page from left to right, or in the usual order without IDs.
+    pub fn set_pedal_order(&mut self, ids: Vec<String>) -> Result<()> {
+        if !self.console_settings.set_pedal_order(ids, &self.organ) {
+            return Err(anyhow!("Every pedal has to be in the list once"));
+        }
+        self.console_writer.save(self.console_settings.clone());
+        self.ws_broadcast(WsMessage::KeyboardsChanged);
+        Ok(())
+    }
+
+    /// Has to be called after every change of the added manuals and pedals.
+    fn console_changed(&mut self) {
+        let organ = self.organ.with_console_settings(&self.console_settings);
+        let positions = organ.enclosures.iter().map(|enclosure| {
+            let before = self.organ.find_enclosure(&enclosure.id_str);
+            before.map_or(first_position_of(enclosure), |i| {
+                self.enclosure_positions[i]
+            })
+        });
+        self.enclosure_positions = positions.collect();
+        self.organ = Arc::new(organ);
+        self.console_writer.save(self.console_settings.clone());
+        self.keyboards_changed();
+    }
+
+    fn manuals_changed(&mut self) {
+        self.console_changed();
+        // They have a row of divisionals
+        self.broadcast_combinations();
     }
 
     /// Assigns the real keyboard on which a key was pressed after `since`, if there is one.
@@ -980,6 +1192,13 @@ impl AppState {
             (ConsolePart::SwellPedal(index), name, input)
         });
         keyboards.chain(pedals).collect()
+    }
+
+    /// Whether a manual or pedal was removed since then. A `ConsolePart` that waits for the
+    /// real one may now be another one or none.
+    pub fn is_part_outdated(&self, since: Instant) -> bool {
+        self.last_part_removal
+            .is_some_and(|removal| removal > since)
     }
 
     /// Assigns the real keyboard or pedal that was played after `since`, if there is
@@ -1062,6 +1281,53 @@ impl AppState {
         self.update_sound(audio_tx)
     }
 
+    /// Plays the keys of a web client, given by their channel and note.
+    pub fn change_keys(
+        &mut self,
+        before: &BTreeSet<(u8, u8)>,
+        after: &BTreeSet<(u8, u8)>,
+        audio_tx: &Sender<AppMessage>,
+    ) -> Result<()> {
+        for &(channel, note) in before.difference(after) {
+            // It's missing if all notes were stopped in the meantime
+            let Some(count) = self.page_keys.get_mut(&(channel, note)) else {
+                continue;
+            };
+            *count -= 1;
+            if *count == 0 {
+                self.page_keys.remove(&(channel, note));
+                self.record_key(channel, note, 0);
+            }
+        }
+        for &(channel, note) in after.difference(before) {
+            let count = self.page_keys.entry((channel, note)).or_default();
+            *count += 1;
+            if *count == 1 {
+                self.record_key(channel, note, PAGE_VELOCITY);
+            }
+        }
+        self.publish_held_notes();
+        self.update_sound(audio_tx)
+    }
+
+    /// A velocity of 0 releases the key.
+    fn record_key(&self, channel: u8, note: u8, velocity: u8) {
+        let status = if velocity > 0 { 0x90 } else { 0x80 };
+        if let Some(recorder) = self.midi_recorder.lock().unwrap().as_mut() {
+            recorder.record(channel, status, note, velocity);
+        }
+    }
+
+    /// The keys that are held on real keyboards, by the MIDI file or on web pages.
+    fn held_keys(&self) -> Cow<'_, HashMap<u8, HashMap<u8, u8>>> {
+        let mut held = Cow::Borrowed(&self.channel_active_notes);
+        for &(channel, note) in self.page_keys.keys() {
+            let notes = held.to_mut().entry(channel).or_default();
+            notes.entry(note).or_insert(PAGE_VELOCITY);
+        }
+        held
+    }
+
     fn release_key(&mut self, channel: u8, note: u8, audio_tx: &Sender<AppMessage>) -> Result<()> {
         let held = self.channel_active_notes.get_mut(&channel);
         if held.is_some_and(|notes| notes.remove(&note).is_some()) {
@@ -1071,15 +1337,50 @@ impl AppState {
         Ok(())
     }
 
+    /// The combinations that the crescendo pedals play in their positions.
+    fn list_crescendo_steps(&self) -> Vec<&Combination> {
+        let find_step = |pedal: &AddedPedal| {
+            let index = self.organ.find_enclosure(&pedal.id)?;
+            let number = pedal.find_step(self.enclosure_positions[index])?;
+            self.combinations.numbered.get(&number)
+        };
+        let pedals = self.console_settings.pedals.iter();
+        pedals.filter_map(find_step).collect()
+    }
+
+    /// The stops and couplers that are on, together with those of the steps.
+    fn add_steps(
+        &self,
+        steps: &[&Combination],
+    ) -> (HashMap<usize, BTreeSet<u8>>, BTreeSet<String>) {
+        let mut stop_channels = self.stop_channels.clone();
+        let mut couplers = self.active_couplers.clone();
+        for step in steps {
+            for stop in &step.state.stops {
+                if let Some(index) = stop.find_in(&self.organ, step.state.stop_count) {
+                    let channels = self.organ.resolve_stop_channels(index, &stop.channels);
+                    stop_channels.entry(index).or_default().extend(channels);
+                }
+            }
+            couplers.extend(step.state.couplers.iter().cloned());
+        }
+        (stop_channels, couplers)
+    }
+
     /// Starts and ends pipes until exactly those sound that the held keys play.
     /// Has to be called after every change of the keys, stops or couplers.
     fn update_sound(&mut self, audio_tx: &Sender<AppMessage>) -> Result<()> {
-        let wanted = find_wanted_pipes(
-            &self.organ,
-            &self.stop_channels,
-            &self.active_couplers,
-            &self.channel_active_notes,
-        );
+        let (stop_channels, couplers) = match self.list_crescendo_steps().as_slice() {
+            [] => (
+                Cow::Borrowed(&self.stop_channels),
+                Cow::Borrowed(&self.active_couplers),
+            ),
+            steps => {
+                let (stop_channels, couplers) = self.add_steps(steps);
+                (Cow::Owned(stop_channels), Cow::Owned(couplers))
+            }
+        };
+        let wanted = find_wanted_pipes(&self.organ, &stop_channels, &couplers, &self.held_keys());
         let (ending, starting) = self.sounding_pipes.change_to(&wanted);
         let name_of = |stop_index: usize| self.organ.stops[stop_index].name.clone();
         for (stop_index, note) in ending {
@@ -1094,6 +1395,7 @@ impl AppState {
     /// Silences the organ. Keys that are still held have to be pressed again.
     pub fn stop_all_notes(&mut self, audio_tx: &Sender<AppMessage>) -> Result<()> {
         self.channel_active_notes.clear();
+        self.page_keys.clear();
         self.publish_held_notes();
         self.sounding_pipes.clear();
         audio_tx.send(AppMessage::AllNotesOff)?;
@@ -1146,13 +1448,27 @@ impl AppState {
         }
         self.enclosure_positions[index] = position;
         let volume = enclosure.volume_at(position);
-        audio_tx.send(AppMessage::SetEnclosureVolume(index, volume))?;
+        let is_crescendo = enclosure.is_added;
         self.ws_broadcast(WsMessage::EnclosureChanged {
             id: enclosure.id_str.clone(),
             position,
         });
+        if is_crescendo {
+            return self.update_sound(audio_tx);
+        }
+        // The sound engine only knows the pedals of the organ, which come first
+        audio_tx.send(AppMessage::SetEnclosureVolume(index, volume))?;
         self.save_organ_state();
         Ok(())
+    }
+
+    /// The channel itself if the stop can be played on it, or else that of its own keyboard.
+    fn find_playable_channel(&self, stop_index: usize, channel: u8) -> u8 {
+        let playable = self.organ.list_stop_channels(stop_index);
+        match playable.contains(&channel) {
+            true => channel,
+            false => playable[0],
+        }
     }
 
     pub fn set_stop_channel_state(
@@ -1162,9 +1478,7 @@ impl AppState {
         active: bool,
         audio_tx: &Sender<AppMessage>,
     ) -> Result<()> {
-        let own = self.organ.stops.get(stop_index);
-        let own = own.and_then(|stop| self.organ.channel_of_stop(stop));
-        let channel = own.unwrap_or(channel);
+        let channel = self.find_playable_channel(stop_index, channel);
         let channels = self.stop_channels.entry(stop_index).or_default();
         if active {
             channels.insert(channel);
@@ -1208,6 +1522,7 @@ impl AppState {
             // Update Log
             self.add_midi_log(format!("Key On: {} (Vel {})", note_name, velocity));
 
+            self.record_key(channel, note, velocity);
             let _ = self.hold_key(channel, note, velocity, audio_tx);
         } else {
             // --- NOTE OFF ---
@@ -1225,6 +1540,7 @@ impl AppState {
             // Update Log
             self.add_midi_log(format!("Key Off: {}", note_name));
 
+            self.record_key(channel, note, 0);
             let _ = self.release_key(channel, note, audio_tx);
         }
     }
@@ -1236,6 +1552,7 @@ impl AppState {
         channel: u8,
         audio_tx: &Sender<AppMessage>,
     ) -> Result<()> {
+        let channel = self.find_playable_channel(stop_index, channel);
         let channels = self.stop_channels.get(&stop_index);
         let is_active = channels.is_some_and(|channels| channels.contains(&channel));
         self.set_stop_channel_state(stop_index, channel, !is_active, audio_tx)
@@ -1291,11 +1608,14 @@ impl AppState {
         active: bool,
         audio_tx: &Sender<AppMessage>,
     ) -> Result<()> {
-        if !active {
+        if !active && !self.organ.has_keyboards() {
             return self.select_none_channels_for_stop(stop_index, audio_tx);
         }
-        let channel = self.organ.channel_of_first_manual();
-        self.set_stop_channel_state(stop_index, channel, true, audio_tx)
+        let own = match self.organ.has_keyboards() {
+            true => self.organ.list_stop_channels(stop_index)[0],
+            false => self.organ.channel_of_first_manual(),
+        };
+        self.set_stop_channel_state(stop_index, own, active, audio_tx)
     }
 
     pub fn is_stop_on(&self, stop_index: usize) -> bool {
@@ -1512,8 +1832,9 @@ impl AppState {
 
     /// The held keys by the channel of their keyboard.
     pub fn list_held_notes(&self) -> BTreeMap<u8, BTreeSet<u8>> {
-        let held = self.channel_active_notes.iter();
-        held.filter(|(_, notes)| !notes.is_empty())
+        let held = self.held_keys();
+        held.iter()
+            .filter(|(_, notes)| !notes.is_empty())
             .map(|(&channel, notes)| (channel, notes.keys().copied().collect()))
             .collect()
     }
@@ -1550,8 +1871,8 @@ impl AppState {
         if !self.midi_file_channels.iter().any(|c| c.channel == channel) {
             return Err(anyhow!("The MIDI file has no notes on this channel"));
         }
-        let keyboard_count = self.organ.manuals.len().min(16);
-        if route.is_some_and(|route| route as usize >= keyboard_count) {
+        let is_keyboard = |route| self.organ.list_keyboards().any(|(c, _)| c == route);
+        if route.is_some_and(|route| !is_keyboard(route)) {
             return Err(anyhow!("Keyboard not found"));
         }
         self.midi_file_routes.lock().unwrap()[channel as usize] = route;
@@ -1578,7 +1899,12 @@ impl AppState {
     }
 
     /// Saves the registration as it is now. Without a name, an existing one is kept.
-    pub fn save_combination(&mut self, number: u16, name: Option<String>) {
+    pub fn save_combination(
+        &mut self,
+        number: u16,
+        name: Option<String>,
+        audio_tx: &Sender<AppMessage>,
+    ) -> Result<()> {
         let state = self.capture_state(None);
         let combination = self.combinations.numbered.entry(number).or_default();
         combination.state = state;
@@ -1590,6 +1916,29 @@ impl AppState {
         self.add_midi_log(format!("Combination {:03} saved", number));
         self.combinations_changed();
         self.refresh_lcds();
+        // A crescendo pedal may be playing it
+        self.update_sound(audio_tx)
+    }
+
+    /// Also takes it out of the crescendo pedals. Returns false if nothing is saved under
+    /// this number.
+    pub fn delete_combination(&mut self, number: u16, tx: &Sender<AppMessage>) -> Result<bool> {
+        if self.combinations.numbered.remove(&number).is_none() {
+            return Ok(false);
+        }
+        if self.current_combination == Some(number) {
+            self.current_combination = None;
+        }
+        let pedals = &mut self.console_settings.pedals;
+        if pedals.iter().any(|pedal| pedal.steps.contains(&number)) {
+            for pedal in pedals {
+                pedal.steps.retain(|&step| step != number);
+            }
+            self.console_changed();
+        }
+        self.combinations_changed();
+        self.update_sound(tx)?;
+        Ok(true)
     }
 
     /// Returns false if nothing is saved under this number.
@@ -1646,7 +1995,7 @@ impl AppState {
             return Err(anyhow!("Combinations end at {}", MAX_NUMBER));
         }
         if is_setting {
-            self.save_combination(number, None);
+            self.save_combination(number, None, audio_tx)?;
         } else {
             self.call_combination(number, audio_tx)?;
         }
@@ -1704,7 +2053,7 @@ impl AppState {
             Next if was_setting => {
                 let free = self.combinations.find_free(self.current_combination);
                 let free = free.ok_or_else(|| anyhow!("No free number is left"))?;
-                self.save_combination(free, None);
+                self.save_combination(free, None, audio_tx)?;
             }
             Next => {
                 if let Some(number) = self.combinations.find_next(self.current_combination) {

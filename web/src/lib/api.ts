@@ -60,6 +60,12 @@ export interface Enclosure {
   position: number
   channels: number[]
   input: string | null
+  /** A crescendo pedal of the player */
+  is_added: boolean
+  /** Numbers of the combinations that a crescendo pedal goes through */
+  steps: number[]
+  /** From left to right */
+  place: number
 }
 
 export interface Tremulant {
@@ -76,6 +82,12 @@ export interface Keyboard {
   channel: number
   input_device: string | null
   input_channel: number | null
+  /** By the player, after those of the organ */
+  is_added: boolean
+  /** Indices of the stops that an added one plays */
+  picked_stops: number[]
+  /** Among the manuals from below, null for the pedal */
+  place: number | null
 }
 
 export interface PlayerProgress {
@@ -225,10 +237,20 @@ export const api = {
   setCoupler: (id: string, active: boolean) => post(`/couplers/${encodeURIComponent(id)}`, { active }),
   enclosures: () => get<Enclosure[]>('/enclosures'),
   setEnclosure: (id: string, position: number) => post(`/enclosures/${encodeURIComponent(id)}`, { position }),
+  addPedal: (name: string) => request<{ id: string }>('POST', '/pedals', { name }),
+  changePedal: (id: string, change: { name?: string; steps?: number[] }) => post(`/pedals/${encodeURIComponent(id)}`, change),
+  removePedal: (id: string) => remove(`/pedals/${encodeURIComponent(id)}`),
+  /** From left to right, or none for the usual order */
+  setPedalOrder: (ids: string[]) => post('/pedals/order', { ids }),
   clearEnclosureBinding: (id: string) => remove(`/midi-bindings/enclosure/${encodeURIComponent(id)}`),
   tremulants: () => get<Tremulant[]>('/tremulants'),
   setTremulant: (id: string, active: boolean) => post(`/tremulants/${encodeURIComponent(id)}`, { active }),
   keyboards: () => get<Keyboard[]>('/keyboards'),
+  addManual: (name: string) => request<{ channel: number }>('POST', '/keyboards', { name }),
+  changeManual: (channel: number, change: { name?: string; stops?: number[] }) => post(`/keyboards/${channel}`, change),
+  /** From the lowest to the highest one, or none for the order of the organ */
+  setManualOrder: (channels: number[]) => post('/keyboards/order', { channels }),
+  removeManual: (channel: number) => remove(`/keyboards/${channel}`),
   midiFile: () => get<MidiFile | null>('/midi-file'),
   openMidiFile: (path: string) => post('/midi-file', { path }),
   closeMidiFile: () => post('/midi-file/close'),

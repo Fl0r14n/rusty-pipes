@@ -1,72 +1,66 @@
+import { DragDropProvider, KeyboardSensor, PointerSensor } from '@dnd-kit/react'
+import { isSortable } from '@dnd-kit/react/sortable'
 import { cn } from 'cn'
-import { XIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
-import { Button } from '../atoms/button'
 import { Empty } from '../atoms/Empty'
+import { type Entry, EntryCard } from '../molecules/EntryCard'
+import { SortableCard } from '../molecules/SortableCard'
 
-export interface Entry {
-  id: string | number
-  name: string
-  detail: string
-  badge?: string | undefined
-  /** In front of the name */
-  icon?: ReactNode
-  /** Below the name, centered. The detail then goes to the right of the name if there is room. */
-  picture?: ReactNode
-  /** Buttons of their own, below everything else */
-  buttons?: ReactNode
-  onSelect: () => void
-  removal?: { label: string; onRemove: () => void } | undefined
-}
-
-interface EntryListProps {
-  entries?: Entry[] | undefined
+interface EntryListProps<Id extends string | number> {
+  entries?: Entry<Id>[] | undefined
   empty?: ReactNode
   /** Side by side, except on a phone held upright */
   isRow?: boolean
-  /** All in one card */
-  isGrouped?: boolean
+  /** Above the entries, which are then all in one card */
+  header?: ReactNode
+  /** Entries get a handle to drag them */
+  sorting?: { label: string; onOrder: (ids: Id[]) => void } | undefined
 }
 
-export const EntryList = ({ entries, empty, isRow, isGrouped }: EntryListProps) => {
-  if (entries?.length === 0) return empty ? <Empty>{empty}</Empty> : null
-  return (
-    <ul className={cn('flex flex-col', isGrouped ? 'divide-y rounded-lg border bg-card' : 'gap-2', isRow && 'sm:flex-row')}>
-      {entries?.map(({ id, name, detail, badge, icon, picture, buttons, onSelect, removal }) => (
-        <li
-          key={id}
-          className={cn(
-            'relative min-w-0 flex-1',
-            isGrouped
-              ? 'ring-primary ring-inset first:rounded-t-lg last:rounded-b-lg focus-within:ring-1 hover:ring-1'
-              : 'rounded-lg border bg-card focus-within:border-primary hover:border-primary',
-            badge && 'border-primary bg-secondary'
-          )}>
-          <button type="button" onClick={onSelect} className="block w-full px-4 py-3 text-left outline-none">
-            <span className={cn('flex items-center gap-3', removal && 'pr-10')}>
-              {icon}
-              <span className={cn('min-w-0 flex-1', picture && 'flex flex-wrap items-baseline justify-between gap-x-4')}>
-                <span className="block max-w-full truncate font-semibold">{name}</span>
-                <span className="block max-w-full truncate text-sm text-muted-foreground">{detail}</span>
-              </span>
-              {badge && <span className="text-xs font-bold tracking-wider text-primary uppercase">{badge}</span>}
-            </span>
-            {picture && <span className="mt-3 flex justify-center">{picture}</span>}
-          </button>
-          {buttons && <div className="px-4 pb-3 text-center">{buttons}</div>}
-          {removal && (
-            <Button
-              variant="ghost"
-              size="icon"
-              className={cn('absolute right-2 text-muted-foreground hover:bg-destructive! hover:text-white', picture ? 'top-1.5' : 'top-4')}
-              title={removal.label}
-              aria-label={removal.label}
-              onClick={removal.onRemove}>
-              <XIcon />
-            </Button>
-          )}
-        </li>
-      ))}
+// Only the handles can be dragged, so that a finger doesn't have to rest on them first
+const SENSORS = [PointerSensor.configure({ activationConstraints: () => undefined }), KeyboardSensor]
+
+export const EntryList = <Id extends string | number>({ entries, empty, isRow, header, sorting }: EntryListProps<Id>) => {
+  if (entries?.length === 0 && empty) return <Empty>{empty}</Empty>
+  if (!entries?.length && !header) return null
+
+  const isGrouped = header !== undefined
+  const list = (
+    <ul
+      className={cn(
+        'flex flex-col',
+        isGrouped ? 'divide-y' : 'gap-2',
+        isRow && 'sm:flex-row',
+        isRow && isGrouped && 'sm:divide-x sm:divide-y-0'
+      )}>
+      {entries?.map((entry, index) =>
+        sorting ? (
+          <SortableCard key={entry.id} entry={entry} index={index} label={sorting.label} isGrouped={isGrouped} />
+        ) : (
+          <EntryCard key={entry.id} entry={entry} isGrouped={isGrouped} />
+        )
+      )}
     </ul>
+  )
+  const sortable = sorting ? (
+    <DragDropProvider
+      sensors={SENSORS}
+      onDragEnd={({ operation: { source }, canceled }) => {
+        if (canceled || !isSortable(source) || source.index === source.initialIndex) return
+        const ids = (entries ?? []).map(({ id }) => id)
+        const moved = ids[source.initialIndex]
+        if (moved !== undefined) sorting.onOrder(ids.toSpliced(source.initialIndex, 1).toSpliced(source.index, 0, moved))
+      }}>
+      {list}
+    </DragDropProvider>
+  ) : (
+    list
+  )
+  if (!isGrouped) return sortable
+  return (
+    <div className="divide-y rounded-lg border bg-card">
+      {header}
+      {sortable}
+    </div>
   )
 }

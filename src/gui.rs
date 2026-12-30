@@ -1518,10 +1518,14 @@ impl EguiApp {
 
                         if save_clicked || enter_pressed {
                             if !self.preset_save_name.is_empty() {
-                                self.app_state.lock().unwrap().save_combination(
+                                let result = self.app_state.lock().unwrap().save_combination(
                                     self.preset_save_slot as u16 + 1,
                                     Some(self.preset_save_name.clone()),
+                                    &self.audio_tx,
                                 );
+                                if let Err(e) = result {
+                                    log::error!("Error saving a combination: {}", e);
+                                }
                                 self.show_preset_save_modal = false;
                             }
                         }

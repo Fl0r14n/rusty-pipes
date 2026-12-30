@@ -1210,6 +1210,7 @@ fn load_console(conf: &HashMap<String, IniProps>, organ: &mut Organ) {
             name: read_prop(props, "Name").unwrap_or_default(),
             id_str,
             min_level_percent: read_number(props, "AmpMinimumLevel", 0u8).min(100),
+            is_added: false,
         });
     }
 
@@ -1251,6 +1252,7 @@ fn load_console(conf: &HashMap<String, IniProps>, organ: &mut Organ) {
             first_midi_note: read_number(props, "FirstAccessibleKeyMIDINoteNumber", 36),
             key_count: read_number(props, "NumberOfAccessibleKeys", 0),
             divisional_count: read_number(props, "NumberOfDivisionals", 0),
+            ..Default::default()
         });
     }
 

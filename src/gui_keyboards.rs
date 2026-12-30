@@ -22,7 +22,7 @@ impl KeyboardsUi {
         let mut state = app_state.lock().unwrap();
 
         if let Some((part, since)) = self.learning {
-            if state.assign_played_part(part, since).is_some() {
+            if state.is_part_outdated(since) || state.assign_played_part(part, since).is_some() {
                 self.learning = None;
             }
         }

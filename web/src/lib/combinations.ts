@@ -22,7 +22,9 @@ export const pressButton = (button: ConsoleButton) => {
   void attempt(() => api.pressButton(button), 'err_update_fmt')
 }
 
-const KEEPS_ITS_KEYS = 'input:not([type=checkbox]), textarea, select, [contenteditable=true]'
+const KEEPS_ITS_KEYS = 'input:not([type=checkbox], [type=range], [data-keypad]), textarea, select, [contenteditable=true]'
+/** Takes digits itself, because the number pad of a phone may not report its keys */
+const NUMBER_FIELD = '[data-keypad]'
 const OPEN_ABOVE_THE_PAGE = '[role=dialog], [role=alertdialog], [role=listbox]'
 
 const pressKey = (event: KeyboardEvent) => {
@@ -30,6 +32,8 @@ const pressKey = (event: KeyboardEvent) => {
   if (event.target instanceof Element && event.target.matches(KEEPS_ITS_KEYS)) return
   const button = buttonOfKey(event)
   if (!button || document.querySelector(OPEN_ABOVE_THE_PAGE)) return
+  const isTyped = button.kind === 'digit' || button.kind === 'backspace'
+  if (isTyped && event.target instanceof Element && event.target.matches(NUMBER_FIELD)) return
   event.preventDefault()
   pressButton(button)
 }

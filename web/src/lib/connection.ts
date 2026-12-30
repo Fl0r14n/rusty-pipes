@@ -31,6 +31,7 @@ type Command =
   | { type: 'SetCoupler' | 'SetTremulant'; id: string; active: boolean }
   | { type: 'SetEnclosure'; id: string; position: number }
   | { type: 'PressButton'; button: ConsoleButton }
+  | { type: 'SetKeys'; keys: [channel: number, note: number][] }
 
 interface State {
   status: 'connecting' | 'connected' | 'reconnecting'

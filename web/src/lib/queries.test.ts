@@ -40,7 +40,17 @@ describe('a move of a swell pedal', () => {
   afterEach(() => queryClient.clear())
 
   it('does not discard the answer of a running request', async () => {
-    const pedal: Enclosure = { id: '1', label: 'Swell pedal', name: 'Box', position: 127, channels: [2], input: null }
+    const pedal: Enclosure = {
+      id: '1',
+      label: 'Swell pedal',
+      name: 'Box',
+      position: 127,
+      channels: [2],
+      input: null,
+      is_added: false,
+      steps: [],
+      place: 0
+    }
     queryClient.setQueryData(['enclosures'], [pedal])
     const answer = Promise.withResolvers<Enclosure[]>()
     using _ = spyOn(api, 'enclosures').mockReturnValue(answer.promise)
