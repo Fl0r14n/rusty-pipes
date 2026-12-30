@@ -48,6 +48,7 @@ gui:
   no_reverb: "Без реверберации"
   reverb_mix_label: "Микс реверберации:"
   master_gain_label: "Общее усиление (Gain):"
+  microphones_label: "Микрофоны:"
   gain_keys_hint: "Клав: +/-"
   polyphony_label: "Полифония:"
   polyphony_keys_hint: "Клав: [ / ]"
@@ -365,6 +366,7 @@ web:
 
   audio_master_gain: "Общая громкость"
   audio_polyphony: "Полифония"
+  audio_microphones: "Микрофоны"
   audio_reverb_heading: "Реверберация"
   audio_ir_label: "Импульсная характеристика:"
   audio_mix_label: "Микс:"

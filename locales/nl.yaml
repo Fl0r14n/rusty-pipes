@@ -48,6 +48,7 @@ gui:
   no_reverb: "Geen Galm"
   reverb_mix_label: "Galm Mix:"
   master_gain_label: "Hoofdversterking:"
+  microphones_label: "Microfoons:"
   gain_keys_hint: "Toetsen: +/-"
   polyphony_label: "Polyfonie:"
   polyphony_keys_hint: "Toetsen: [ / ]"
@@ -365,6 +366,7 @@ web:
 
   audio_master_gain: "Hoofdvolume"
   audio_polyphony: "Polyfonie"
+  audio_microphones: "Microfoons"
   audio_reverb_heading: "Galm"
   audio_ir_label: "Impulsrespons:"
   audio_mix_label: "Mix:"

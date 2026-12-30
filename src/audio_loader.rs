@@ -347,6 +347,7 @@ mod tests {
             &pool,
             None,
             Default::default(),
+            None,
         )
         .unwrap();
 

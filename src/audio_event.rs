@@ -1,4 +1,4 @@
-use std::collections::{HashMap, VecDeque};
+use std::collections::{BTreeSet, HashMap, VecDeque};
 use std::sync::{Arc, Mutex, mpsc};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -86,6 +86,7 @@ pub fn trigger_note_release(
                     loader_pool,
                     rank.windchest_group_id.clone(),
                     rank.enclosures.clone(),
+                    rank.microphone,
                 ) {
                     Ok(mut voice) => {
                         voice.fade_level = 0.0;
@@ -150,7 +151,9 @@ pub fn process_note_on(
     stop_map: &HashMap<String, usize>,
     sample_rate: u32,
     loader_pool: &LoaderPool,
-) {
+    microphone_volumes: &[f32],
+) -> usize {
+    let mut voice_count = 0;
     if let AppMessage::NoteOn(note, _vel, stop_name) = msg {
         let note_on_time = Instant::now();
         if let Some(stop_index) = stop_map.get(&stop_name) {
@@ -159,6 +162,19 @@ pub fn process_note_on(
 
             for rank_id in &stop.rank_ids {
                 if let Some(rank) = organ.ranks.get(rank_id) {
+                    // Silent microphones would only cost voices
+                    let volume = rank.microphone.map(|i| microphone_volumes[i]);
+                    let is_sounding = |other: &ActiveNote| {
+                        other.stop_index == *stop_index && other.rank_id == *rank_id
+                    };
+                    // The others already sound if microphones were turned up while a key is held
+                    let is_held = volume.is_some()
+                        && active_notes
+                            .get(&note)
+                            .is_some_and(|notes| notes.iter().any(is_sounding));
+                    if volume == Some(0.0) || is_held {
+                        continue;
+                    }
                     if let Some(pipe) = rank.pipes.get(&note) {
                         let total_gain = rank.gain_db + pipe.gain_db;
                         match Voice::new(
@@ -172,6 +188,7 @@ pub fn process_note_on(
                             loader_pool,
                             rank.windchest_group_id.clone(),
                             rank.enclosures.clone(),
+                            rank.microphone,
                         ) {
                             Ok(voice) => {
                                 let voice_id = *voice_counter;
@@ -190,11 +207,29 @@ pub fn process_note_on(
                     }
                 }
             }
+            voice_count = new_notes.len();
             if !new_notes.is_empty() {
                 active_notes.entry(note).or_default().extend(new_notes);
             }
         }
     }
+    voice_count
+}
+
+/// The keys and stops that sound now and that some microphones have recorded.
+pub fn list_held_notes(
+    active_notes: &HashMap<u8, Vec<ActiveNote>>,
+    organ: &Organ,
+    microphone: usize,
+) -> BTreeSet<(u8, usize)> {
+    let is_recorded = |stop_index: usize| {
+        let mut ranks = organ.stops[stop_index].rank_ids.iter();
+        ranks.any(|id| organ.ranks.get(id).and_then(|rank| rank.microphone) == Some(microphone))
+    };
+    let held = active_notes.values().flatten();
+    held.filter(|held| is_recorded(held.stop_index))
+        .map(|held| (held.note, held.stop_index))
+        .collect()
 }
 
 pub fn process_message(

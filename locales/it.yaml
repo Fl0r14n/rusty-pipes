@@ -48,6 +48,7 @@ gui:
   no_reverb: "Nessun Riverbero"
   reverb_mix_label: "Mix Riverbero:"
   master_gain_label: "Guadagno Master:"
+  microphones_label: "Microfoni:"
   gain_keys_hint: "Tasti: +/-"
   polyphony_label: "Polifonia:"
   polyphony_keys_hint: "Tasti: [ / ]"
@@ -365,6 +366,7 @@ web:
 
   audio_master_gain: "Volume principale"
   audio_polyphony: "Polifonia"
+  audio_microphones: "Microfoni"
   audio_reverb_heading: "Riverbero"
   audio_ir_label: "Risposta all'impulso:"
   audio_mix_label: "Mix:"

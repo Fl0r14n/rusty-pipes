@@ -48,6 +48,7 @@ gui:
   no_reverb: "Ingen Romklang"
   reverb_mix_label: "Romklang Mix:"
   master_gain_label: "Master Gain:"
+  microphones_label: "Mikrofoner:"
   gain_keys_hint: "Taster: +/-"
   polyphony_label: "Polyfoni:"
   polyphony_keys_hint: "Taster: [ / ]"
@@ -365,6 +366,7 @@ web:
 
   audio_master_gain: "Hovedvolum"
   audio_polyphony: "Polyfoni"
+  audio_microphones: "Mikrofoner"
   audio_reverb_heading: "Klang"
   audio_ir_label: "Impulsrespons:"
   audio_mix_label: "Miks:"

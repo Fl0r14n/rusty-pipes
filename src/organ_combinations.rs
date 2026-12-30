@@ -38,12 +38,16 @@ pub struct XmlCombinationElement {
     is_on: String,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Default, Deserialize)]
 pub struct XmlControl {
     #[serde(rename = "ControlID", default)]
     pub id: String,
     #[serde(rename = "Name", default)]
     pub name: String,
+    #[serde(rename = "Clickable", default)]
+    pub clickable: String,
+    #[serde(rename = "DefaultValue", default)]
+    pub default_value: String,
 }
 
 /// The switch that a control turns on from a value on.
@@ -397,6 +401,7 @@ mod tests {
         let controls = controls.map(|(id, name)| XmlControl {
             id: id.into(),
             name: name.into(),
+            ..Default::default()
         });
         let pedals = reader.read_crescendos(&stages, &controls);
         assert_eq!(pedals.len(), 1);

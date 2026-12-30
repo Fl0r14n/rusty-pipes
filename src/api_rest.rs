@@ -288,6 +288,22 @@ pub struct AudioSettingsResponse {
     is_recording_audio: bool,
     /// Length of the recording that runs
     recording_secs: Option<u64>,
+    /// The places where the pipes were recorded. Empty if there is only one.
+    microphones: Vec<MicrophoneResponse>,
+}
+
+#[derive(Serialize, Clone, ToSchema)]
+pub struct MicrophoneResponse {
+    id: String,
+    name: String,
+    /// From 0 to 127
+    level: u8,
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct MicrophoneRequest {
+    /// From 0 (silent) to 127
+    level: u8,
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -621,6 +637,7 @@ macro_rules! require_config {
         delete_combination,
         get_audio_settings,
         set_gain,
+        set_microphone_level,
         set_polyphony,
         start_stop_midi_recording,
         start_stop_audio_recording,
@@ -1165,6 +1182,7 @@ async fn save_preset(
 async fn get_audio_settings(data: web::Data<ApiData>) -> impl Responder {
     let play = require_play!(data);
     let state = play.app_state.lock().unwrap();
+    let microphones = state.organ.microphones.iter().zip(&state.microphone_levels);
     let resp = AudioSettingsResponse {
         gain: state.gain,
         polyphony: state.polyphony,
@@ -1173,6 +1191,13 @@ async fn get_audio_settings(data: web::Data<ApiData>) -> impl Responder {
         is_recording_midi: state.is_recording_midi,
         is_recording_audio: state.is_recording_audio,
         recording_secs: state.recording_since.map(|start| start.elapsed().as_secs()),
+        microphones: microphones
+            .map(|(microphone, &level)| MicrophoneResponse {
+                id: microphone.id_str.clone(),
+                name: microphone.name.clone(),
+                level,
+            })
+            .collect(),
     };
     HttpResponse::Ok().json(resp)
 }
@@ -1194,6 +1219,31 @@ async fn set_gain(body: web::Json<ValueRequest>, data: web::Data<ApiData>) -> im
     };
     broadcast(&data, WsMessage::AudioChanged);
     HttpResponse::Ok().json(serde_json::json!({"status": "success", "gain": gain}))
+}
+
+/// Set how loud the recordings of some microphones are.
+#[utoipa::path(
+    post, path = "/audio/microphones/{id}", tag = "Audio",
+    params(("id" = String, Path, description = "ID from /audio/settings")),
+    request_body = MicrophoneRequest,
+    responses((status = 200), (status = 404))
+)]
+async fn set_microphone_level(
+    path: web::Path<String>,
+    body: web::Json<MicrophoneRequest>,
+    data: web::Data<ApiData>,
+) -> impl Responder {
+    let play = require_play!(data);
+    let mut state = play.app_state.lock().unwrap();
+    let id = path.into_inner();
+    let mut microphones = state.organ.microphones.iter();
+    let Some(index) = microphones.position(|microphone| microphone.id_str == id) else {
+        return HttpResponse::NotFound().body("Microphones not found");
+    };
+    match state.set_microphone_level(index, body.level, &play.audio_tx) {
+        Ok(()) => HttpResponse::Ok().json(serde_json::json!({"status": "success"})),
+        Err(e) => HttpResponse::InternalServerError().body(e.to_string()),
+    }
 }
 
 /// Set Polyphony limit (minimum 1).
@@ -3466,6 +3516,10 @@ pub fn start_api_server(
                 // Audio
                 .route("/audio/settings", web::get().to(get_audio_settings))
                 .route("/audio/gain", web::post().to(set_gain))
+                .route(
+                    "/audio/microphones/{id}",
+                    web::post().to(set_microphone_level),
+                )
                 .route("/audio/polyphony", web::post().to(set_polyphony))
                 .route("/audio/reverbs", web::get().to(get_reverbs))
                 .route("/audio/reverbs/select", web::post().to(set_reverb))

@@ -48,6 +48,7 @@ gui:
   no_reverb: "Tanpa Reverb"
   reverb_mix_label: "Campuran Reverb:"
   master_gain_label: "Gain Utama:"
+  microphones_label: "Mikrofon:"
   gain_keys_hint: "Tombol: +/-"
   polyphony_label: "Polifoni:"
   polyphony_keys_hint: "Tombol: [ / ]"
@@ -365,6 +366,7 @@ web:
 
   audio_master_gain: "Volume Utama"
   audio_polyphony: "Polifoni"
+  audio_microphones: "Mikrofon"
   audio_reverb_heading: "Reverb"
   audio_ir_label: "Respons Impuls:"
   audio_mix_label: "Mix:"

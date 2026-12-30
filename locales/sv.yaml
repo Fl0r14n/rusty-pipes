@@ -48,6 +48,7 @@ gui:
   no_reverb: "Inget Reverb"
   reverb_mix_label: "Reverb Mix:"
   master_gain_label: "Master Gain:"
+  microphones_label: "Mikrofoner:"
   gain_keys_hint: "Tangenter: +/-"
   polyphony_label: "Polyfoni:"
   polyphony_keys_hint: "Tangenter: [ / ]"
@@ -365,6 +366,7 @@ web:
 
   audio_master_gain: "Huvudvolym"
   audio_polyphony: "Polyfoni"
+  audio_microphones: "Mikrofoner"
   audio_reverb_heading: "Eko"
   audio_ir_label: "Impulssvar:"
   audio_mix_label: "Mix:"

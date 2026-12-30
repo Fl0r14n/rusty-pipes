@@ -48,6 +48,7 @@ gui:
   no_reverb: "Ei kaikua"
   reverb_mix_label: "Kaikusekoitus (Mix):"
   master_gain_label: "Päävoimakkuus (Gain):"
+  microphones_label: "Mikrofonit:"
   gain_keys_hint: "Näppäimet: +/-"
   polyphony_label: "Polyfonia:"
   polyphony_keys_hint: "Näppäimet: [ / ]"
@@ -365,6 +366,7 @@ web:
 
   audio_master_gain: "Pääsanaltavuus"
   audio_polyphony: "Polyfonia"
+  audio_microphones: "Mikrofonit"
   audio_reverb_heading: "Kaiku"
   audio_ir_label: "Impulssivaste:"
   audio_mix_label: "Sekoitus:"

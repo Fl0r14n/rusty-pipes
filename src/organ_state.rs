@@ -19,6 +19,9 @@ pub struct OrganState {
     pub stops: Vec<SavedStop>,
     pub couplers: BTreeSet<String>,
     pub enclosures: BTreeMap<String, u8>, // Positions of the swell pedals
+    /// Levels of the microphones, which aren't part of a combination
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub microphones: BTreeMap<String, u8>,
     pub tremulants: BTreeSet<String>,
 }
 
@@ -213,6 +216,7 @@ mod tests {
             stops: vec![saved(1, "Flute 4'")],
             couplers: BTreeSet::from(["002".to_string()]),
             enclosures: BTreeMap::from([("001".to_string(), 64)]),
+            microphones: BTreeMap::from([("1000".to_string(), 39)]),
             tremulants: BTreeSet::from(["001".to_string()]),
         };
         save_json(&state, &path).unwrap();

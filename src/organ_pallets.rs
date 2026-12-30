@@ -1,4 +1,5 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::rc::Rc;
 
 /// Turns a switch on while the source and the condition are on.
 pub struct Link<'a> {
@@ -29,10 +30,28 @@ pub struct Pallets<'a> {
 }
 
 impl<'a> Pallets<'a> {
+    pub fn search<'p>(&'p self) -> PlayerSearch<'p, 'a> {
+        PlayerSearch {
+            pallets: self,
+            path: Vec::new(),
+            finished: HashMap::new(),
+        }
+    }
+}
+
+/// Finds who opens a pipe. Many pipes share switches, so it remembers what it has found.
+pub struct PlayerSearch<'p, 'a> {
+    pallets: &'p Pallets<'a>,
+    /// The switches that led to the current one, as links can form a circle
+    path: Vec<&'a str>,
+    finished: HashMap<&'a str, Rc<HashSet<Need<'a>>>>,
+}
+
+impl<'a> PlayerSearch<'_, 'a> {
     /// The stops with their keys that open the pipe of a switch.
-    pub fn find_players(&self, switch_id: &'a str) -> Vec<(&'a str, u8)> {
-        let needs = self.find_needs(switch_id, &mut Vec::new());
-        let to_player = |need: Need<'a>| match need {
+    pub fn find_players(&mut self, switch_id: &'a str) -> Vec<(&'a str, u8)> {
+        let (needs, _) = self.find_needs(switch_id);
+        let to_player = |need: &Need<'a>| match *need {
             // A stop has the keys of its division, others come from couplers
             (Some((stop_id, stop_division)), Some((division, note)))
                 if stop_division == division =>
@@ -41,42 +60,56 @@ impl<'a> Pallets<'a> {
             }
             _ => None,
         };
-        let mut players: Vec<_> = needs.into_iter().filter_map(to_player).collect();
+        let mut players: Vec<_> = needs.iter().filter_map(to_player).collect();
         players.sort_unstable();
         players.dedup();
         players
     }
 
-    /// Each need alone is enough to turn the switch on. `path` has the switches that led here,
-    /// as links can form a circle.
-    fn find_needs(&self, switch_id: &'a str, path: &mut Vec<&'a str>) -> HashSet<Need<'a>> {
-        let stops = self.stops.get(switch_id).into_iter().flatten();
-        let keys = self.keys.get(switch_id).into_iter().flatten();
+    /// Each need alone is enough to turn the switch on. Also returns the first place in the path
+    /// that a circle leads back to. The needs are not complete if it is before this switch.
+    fn find_needs(&mut self, switch_id: &'a str) -> (Rc<HashSet<Need<'a>>>, usize) {
+        if let Some(needs) = self.finished.get(switch_id) {
+            return (Rc::clone(needs), usize::MAX);
+        }
+        if let Some(place) = self.path.iter().position(|id| *id == switch_id) {
+            return (Rc::default(), place);
+        }
+        let pallets = self.pallets;
+        let stops = pallets.stops.get(switch_id).into_iter().flatten();
+        let keys = pallets.keys.get(switch_id).into_iter().flatten();
         let mut needs: HashSet<Need> = stops.map(|stop| (Some(*stop), None)).collect();
         needs.extend(keys.map(|key| (None, Some(*key))));
-        if !needs.is_empty() || path.contains(&switch_id) {
-            return needs;
-        }
-        if self.always_on.contains(switch_id) {
+        let is_end = !needs.is_empty();
+        if pallets.always_on.contains(switch_id) && !is_end {
             needs.insert((None, None));
         }
-        path.push(switch_id);
-        for link in self.links.get(switch_id).into_iter().flatten() {
-            let of_source = self.find_needs(link.source, path);
-            if of_source.is_empty() {
-                continue;
-            }
+
+        let own_place = self.path.len();
+        let mut circle = usize::MAX;
+        self.path.push(switch_id);
+        let links = pallets.links.get(switch_id).filter(|_| !is_end);
+        for link in links.into_iter().flatten() {
+            let (of_source, place) = self.find_needs(link.source);
+            circle = circle.min(place);
             let Some(condition) = link.condition else {
-                needs.extend(of_source);
+                needs.extend(of_source.iter());
                 continue;
             };
-            let of_condition = self.find_needs(condition, path);
-            for source in &of_source {
+            let (of_condition, place) = self.find_needs(condition);
+            circle = circle.min(place);
+            for source in of_source.iter() {
                 needs.extend(of_condition.iter().filter_map(|need| join(*source, *need)));
             }
         }
-        path.pop();
-        needs
+        self.path.pop();
+
+        let needs = Rc::new(needs);
+        if circle < own_place {
+            return (needs, circle);
+        }
+        self.finished.insert(switch_id, Rc::clone(&needs));
+        (needs, usize::MAX)
     }
 }
 
@@ -142,8 +175,11 @@ mod tests {
             // The links form a circle
             ("division c1", vec![link("key c1", ""), link("pipe", "")]),
         ]);
-        assert_eq!(pallets.find_players("pipe"), [("1", 48), ("2", 36)]);
-        assert_eq!(pallets.find_players("noise"), []);
+        assert_eq!(
+            pallets.search().find_players("pipe"),
+            [("1", 48), ("2", 36)]
+        );
+        assert_eq!(pallets.search().find_players("noise"), []);
     }
 
     #[test]
@@ -160,8 +196,34 @@ mod tests {
             ),
             ("trem pipe", vec![link("pipe", "tremulant")]),
         ]);
-        assert_eq!(pallets.find_players("pipe"), [("1", 60)]);
-        assert_eq!(pallets.find_players("trem pipe"), []);
+        assert_eq!(pallets.search().find_players("pipe"), [("1", 60)]);
+        assert_eq!(pallets.search().find_players("trem pipe"), []);
+    }
+
+    #[test]
+    fn finds_all_players_behind_a_circle() {
+        let mut pallets = pallets();
+        pallets.links = HashMap::from([
+            ("a", vec![link("b", ""), link("key c1", "8'")]),
+            ("b", vec![link("a", ""), link("key c2", "8'")]),
+        ]);
+        // What the first search has remembered must not hide anything from the second one
+        let mut search = pallets.search();
+        assert_eq!(search.find_players("a"), [("1", 48), ("1", 60)]);
+        assert_eq!(search.find_players("b"), [("1", 48), ("1", 60)]);
+    }
+
+    #[test]
+    fn copes_with_many_routes() {
+        let names: Vec<String> = (0..60).map(|layer| layer.to_string()).collect();
+        let mut pallets = pallets();
+        let both = |to: &'static str| vec![link(to, ""), link(to, "8'")];
+        pallets.links.insert("0", both("key c1"));
+        let names: &'static [String] = names.leak();
+        for pair in names.windows(2) {
+            pallets.links.insert(&pair[1], both(&pair[0]));
+        }
+        assert_eq!(pallets.search().find_players("59"), [("1", 48)]);
     }
 
     #[test]
@@ -169,7 +231,10 @@ mod tests {
         let mut pallets = pallets();
         let links = vec![link("key c1", "both"), link("pedal c0", "both")];
         pallets.links = HashMap::from([("pipe", links)]);
-        assert_eq!(pallets.find_players("pipe"), [("3", 48), ("4", 36)]);
+        assert_eq!(
+            pallets.search().find_players("pipe"),
+            [("3", 48), ("4", 36)]
+        );
     }
 
     #[test]

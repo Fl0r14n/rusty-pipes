@@ -48,6 +48,7 @@ gui:
   no_reverb: "Kein Hall"
   reverb_mix_label: "Hall-Anteil:"
   master_gain_label: "Master Gain:"
+  microphones_label: "Mikrofone:"
   gain_keys_hint: "Tasten: +/-"
   polyphony_label: "Polyphonie:"
   polyphony_keys_hint: "Tasten: [ / ]"
@@ -365,6 +366,7 @@ web:
 
   audio_master_gain: "Gesamtlautstärke"
   audio_polyphony: "Polyphonie"
+  audio_microphones: "Mikrofone"
   audio_reverb_heading: "Hall"
   audio_ir_label: "Impulsantwort:"
   audio_mix_label: "Mix:"

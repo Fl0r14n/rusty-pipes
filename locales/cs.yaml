@@ -48,6 +48,7 @@ gui:
   no_reverb: "Žádný dozvuk"
   reverb_mix_label: "Mix dozvuku:"
   master_gain_label: "Hlavní zisk (Gain):"
+  microphones_label: "Mikrofony:"
   gain_keys_hint: "Klávesy: +/-"
   polyphony_label: "Polyfonie:"
   polyphony_keys_hint: "Klávesy: [ / ]"
@@ -365,6 +366,7 @@ web:
 
   audio_master_gain: "Hlavní hlasitost"
   audio_polyphony: "Polyfonie"
+  audio_microphones: "Mikrofony"
   audio_reverb_heading: "Dozvuk"
   audio_ir_label: "Impulsní odezva:"
   audio_mix_label: "Mix:"

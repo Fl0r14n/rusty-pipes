@@ -48,6 +48,7 @@ gui:
   no_reverb: "Sine Resonantia"
   reverb_mix_label: "Mixtura Resonantiae:"
   master_gain_label: "Lucrum Magistri:"
+  microphones_label: "Microphona:"
   gain_keys_hint: "Claves: +/-"
   polyphony_label: "Polyphonia:"
   polyphony_keys_hint: "Claves: [ / ]"
@@ -365,6 +366,7 @@ web:
 
   audio_master_gain: "Volumen Generale"
   audio_polyphony: "Polyphonia"
+  audio_microphones: "Microphona"
   audio_reverb_heading: "Resonantia"
   audio_ir_label: "Responsio Impulsus:"
   audio_mix_label: "Mixtura:"

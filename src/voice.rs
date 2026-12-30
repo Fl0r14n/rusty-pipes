@@ -58,6 +58,7 @@ pub struct Voice {
 
     pub windchest_group_id: Option<String>,
     pub enclosures: Arc<[usize]>,
+    pub microphone: Option<usize>,
 
     pub input_buffer: Vec<f32>,
     pub buffer_start_idx: usize,
@@ -78,6 +79,7 @@ impl Voice {
         loader_pool: &LoaderPool,
         windchest_group_id: Option<String>,
         enclosures: Arc<[usize]>,
+        microphone: Option<usize>,
     ) -> Result<Self> {
         let fade_frames = (sample_rate as f32 * CROSSFADE_TIME) as usize;
         let fade_increment = if fade_frames > 0 {
@@ -123,6 +125,7 @@ impl Voice {
             fade_increment,
             windchest_group_id,
             enclosures,
+            microphone,
             input_buffer: Vec::new(),
             buffer_start_idx: 0,
             cursor_pos: 0.0,

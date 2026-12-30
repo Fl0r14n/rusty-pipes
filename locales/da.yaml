@@ -48,6 +48,7 @@ gui:
   no_reverb: "Ingen Rumklang"
   reverb_mix_label: "Rumklang Mix:"
   master_gain_label: "Master Gain:"
+  microphones_label: "Mikrofoner:"
   gain_keys_hint: "Taster: +/-"
   polyphony_label: "Polyfoni:"
   polyphony_keys_hint: "Taster: [ / ]"
@@ -365,6 +366,7 @@ web:
 
   audio_master_gain: "Hovedlydstyrke"
   audio_polyphony: "Polyfoni"
+  audio_microphones: "Mikrofoner"
   audio_reverb_heading: "Rumklang"
   audio_ir_label: "Impulssvar:"
   audio_mix_label: "Mix:"
