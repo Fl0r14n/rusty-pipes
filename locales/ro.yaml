@@ -303,7 +303,7 @@ organ_manager:
 
 web:
   topbar_config: "Configurare"
-  topbar_panic: "PANICĂ"
+  topbar_panic: "Oprește toate notele"
   status_connecting: "Se conectează…"
   status_connected: "Conectat"
   status_reconnecting_fmt: "Reconectare în %{secs}s…"
@@ -313,7 +313,7 @@ web:
   tab_stops_couplers: "Registre și cuplaje"
   tab_tremulants: "Tremoluri"
   tab_audio: "Audio"
-  tab_recording: "Înregistrare"
+  tab_recording: "Player și înregistrare"
   tab_organs: "Orgi"
 
   config_tab_organ: "Orgă"
@@ -432,7 +432,7 @@ web:
 
   toast_loaded_fmt: "%{name} încărcată"
   toast_saved_fmt: "Salvat ca %{name}"
-  toast_panic: "Panică — toate notele oprite"
+  toast_panic: "Toate notele au fost oprite"
   toast_loading_organ: "Se încarcă orga…"
   toast_reloading: "Se reîncarcă…"
   toast_rec_midi_started: "Înregistrare MIDI pornită"
@@ -451,7 +451,7 @@ web:
   err_coupler_fmt: "Comutarea cuplajului a eșuat: %{err}"
   err_tremulant_fmt: "Comutarea tremolului a eșuat: %{err}"
   err_recording_fmt: "Înregistrarea a eșuat: %{err}"
-  err_panic_fmt: "Panica a eșuat: %{err}"
+  err_panic_fmt: "Notele nu au putut fi oprite: %{err}"
   err_learn_fmt: "Învățarea a eșuat: %{err}"
   err_gain_fmt: "Volumul a eșuat: %{err}"
   err_polyphony_fmt: "Polifonia a eșuat: %{err}"
@@ -490,6 +490,7 @@ keyboards:
   none: "Această orgă nu își enumeră claviaturile."
   not_assigned: "Neatribuită"
   file_title: "Fișier MIDI"
+  file_choose: "Selectare Fișier MIDI"
   file_channel_fmt: "Canalul %{num}: %{count} note"
   file_hint: "Alege ce claviatură cântă fiecare canal al fișierului."
   file_off: "Oprit"

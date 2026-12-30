@@ -44,12 +44,20 @@ export interface Tremulant {
 export interface Keyboard {
   name: string
   is_pedal: boolean
+  first_note: number
+  key_count: number
   channel: number
   input_device: string | null
   input_channel: number | null
 }
 
-export interface MidiFile {
+export interface PlayerProgress {
+  is_playing: boolean
+  position: number
+  duration: number
+}
+
+export interface MidiFile extends PlayerProgress {
   name: string
   channels: { channel: number; label: string; keyboard: number | null }[]
 }
@@ -179,6 +187,11 @@ export const api = {
   setTremulant: (id: string, active: boolean) => post(`/tremulants/${encodeURIComponent(id)}`, { active }),
   keyboards: () => get<Keyboard[]>('/keyboards'),
   midiFile: () => get<MidiFile | null>('/midi-file'),
+  openMidiFile: (path: string) => post('/midi-file', { path }),
+  playMidiFile: () => post('/midi-file/play'),
+  stopMidiFile: () => post('/midi-file/stop'),
+  seekMidiFile: (position: number) => post('/midi-file/seek', { position }),
+  skipMidiFile: (seconds: number) => post('/midi-file/skip', { seconds }),
   setMidiFileChannel: (channel: number, keyboard: number | null) => post(`/midi-file/channels/${channel}`, { keyboard }),
   audio: () => get<AudioSettings>('/audio/settings'),
   setGain: (value: number) => post('/audio/gain', { value }),

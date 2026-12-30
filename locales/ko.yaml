@@ -303,7 +303,7 @@ organ_manager:
 
 web:
   topbar_config: "구성"
-  topbar_panic: "패닉"
+  topbar_panic: "모든 음 멈추기"
   status_connecting: "연결 중…"
   status_connected: "연결됨"
   status_reconnecting_fmt: "%{secs}초 후 재연결…"
@@ -313,7 +313,7 @@ web:
   tab_stops_couplers: "스톱 및 커플러"
   tab_tremulants: "트레뮬런트"
   tab_audio: "오디오"
-  tab_recording: "녹음"
+  tab_recording: "재생 및 녹음"
   tab_organs: "오르간"
 
   config_tab_organ: "오르간"
@@ -432,7 +432,7 @@ web:
 
   toast_loaded_fmt: "%{name} 로드됨"
   toast_saved_fmt: "%{name}(으)로 저장됨"
-  toast_panic: "패닉 — 모든 노트 끄기"
+  toast_panic: "모든 음을 멈췄습니다"
   toast_loading_organ: "오르간 로드 중…"
   toast_reloading: "다시 로드 중…"
   toast_rec_midi_started: "MIDI 녹음 시작됨"
@@ -451,7 +451,7 @@ web:
   err_coupler_fmt: "커플러 전환 실패: %{err}"
   err_tremulant_fmt: "트레뮬런트 토글 실패: %{err}"
   err_recording_fmt: "녹음 실패: %{err}"
-  err_panic_fmt: "패닉 실패: %{err}"
+  err_panic_fmt: "음을 멈추지 못했습니다: %{err}"
   err_learn_fmt: "학습 실패: %{err}"
   err_gain_fmt: "게인 실패: %{err}"
   err_polyphony_fmt: "폴리포니 실패: %{err}"
@@ -490,6 +490,7 @@ keyboards:
   none: "이 오르간에는 건반 정보가 없습니다."
   not_assigned: "할당되지 않음"
   file_title: "MIDI 파일"
+  file_choose: "MIDI 파일 선택"
   file_channel_fmt: "채널 %{num}: 음표 %{count}개"
   file_hint: "파일의 각 채널을 연주할 건반을 선택하세요."
   file_off: "끔"

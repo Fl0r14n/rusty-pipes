@@ -1,10 +1,11 @@
-use anyhow::Result;
+use anyhow::{Result, ensure};
 use midly::{MetaMessage, MidiMessage, Smf, TrackEventKind};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
+use crate::midi::get_midi_duration_seconds;
 use crate::organ::Organ;
 
 /// The internal channel that plays each channel of a MIDI file, or `None` for silence.
@@ -35,16 +36,31 @@ pub struct FileChannel {
 /// Marks the files of our own recorder. Their channels are already internal ones.
 pub const RECORDING_MARK: &[u8] = b"Recorded with Rusty Pipes";
 
-/// Returns the channels of a file, and whether it was recorded with this app.
-pub fn read_file_channels(path: &Path) -> Result<(Vec<FileChannel>, bool)> {
+const MAX_FILE_BYTES: u64 = 32 * 1024 * 1024;
+
+pub struct MidiFileInfo {
+    pub channels: Vec<FileChannel>,
+    /// Whether it was recorded with this app
+    pub is_recording: bool,
+    pub duration_secs: u32,
+}
+
+pub fn read_midi_file(path: &Path) -> Result<MidiFileInfo> {
+    // Devices and pipes could be read forever
+    let metadata = fs::metadata(path)?;
+    ensure!(metadata.is_file(), "Not a file");
+    ensure!(metadata.len() <= MAX_FILE_BYTES, "The file is too large");
     let data = fs::read(path)?;
     let smf = Smf::parse(&data)?;
     // Older recordings can only be told by their name
     let has_recording_name = path
         .file_name()
         .is_some_and(|name| name.to_string_lossy().ends_with("_virtual.mid"));
-    let is_recording = has_recording_name || has_recording_mark(&smf);
-    Ok((list_file_channels(&smf), is_recording))
+    Ok(MidiFileInfo {
+        channels: list_file_channels(&smf),
+        is_recording: has_recording_name || has_recording_mark(&smf),
+        duration_secs: get_midi_duration_seconds(&smf) as u32,
+    })
 }
 
 fn has_recording_mark(smf: &Smf) -> bool {

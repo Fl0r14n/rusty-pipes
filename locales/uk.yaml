@@ -303,7 +303,7 @@ organ_manager:
 
 web:
   topbar_config: "Налаштування"
-  topbar_panic: "ПАНІКА"
+  topbar_panic: "Зупинити всі звуки"
   status_connecting: "Підключення…"
   status_connected: "Підключено"
   status_reconnecting_fmt: "Повторне підключення через %{secs}с…"
@@ -313,7 +313,7 @@ web:
   tab_stops_couplers: "Регістри та копули"
   tab_tremulants: "Тремулянти"
   tab_audio: "Звук"
-  tab_recording: "Запис"
+  tab_recording: "Програвач і запис"
   tab_organs: "Органи"
 
   config_tab_organ: "Орган"
@@ -432,7 +432,7 @@ web:
 
   toast_loaded_fmt: "%{name} завантажено"
   toast_saved_fmt: "Збережено як %{name}"
-  toast_panic: "Паніка — усі ноти вимкнено"
+  toast_panic: "Усі звуки зупинено"
   toast_loading_organ: "Завантаження органа…"
   toast_reloading: "Перезавантаження…"
   toast_rec_midi_started: "Запис MIDI розпочато"
@@ -451,7 +451,7 @@ web:
   err_coupler_fmt: "Не вдалося перемкнути копулу: %{err}"
   err_tremulant_fmt: "Не вдалося перемкнути тремулянт: %{err}"
   err_recording_fmt: "Не вдалося записати: %{err}"
-  err_panic_fmt: "Не вдалося виконати паніку: %{err}"
+  err_panic_fmt: "Не вдалося зупинити звуки: %{err}"
   err_learn_fmt: "Не вдалося навчити: %{err}"
   err_gain_fmt: "Не вдалося встановити гучність: %{err}"
   err_polyphony_fmt: "Не вдалося встановити поліфонію: %{err}"
@@ -490,6 +490,7 @@ keyboards:
   none: "Цей орган не вказує свої клавіатури."
   not_assigned: "Не призначена"
   file_title: "MIDI-файл"
+  file_choose: "Виберіть MIDI-файл"
   file_channel_fmt: "Канал %{num}: нот %{count}"
   file_hint: "Виберіть, яка клавіатура грає кожен канал файлу."
   file_off: "Вимк."

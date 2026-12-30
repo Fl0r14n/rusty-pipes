@@ -303,7 +303,7 @@ organ_manager:
 
 web:
   topbar_config: "設定"
-  topbar_panic: "パニック"
+  topbar_panic: "すべての音を止める"
   status_connecting: "接続中…"
   status_connected: "接続済み"
   status_reconnecting_fmt: "%{secs}秒後に再接続します…"
@@ -313,7 +313,7 @@ web:
   tab_stops_couplers: "ストップとカプラー"
   tab_tremulants: "トレモロ"
   tab_audio: "オーディオ"
-  tab_recording: "録音"
+  tab_recording: "再生と録音"
   tab_organs: "オルガン"
 
   config_tab_organ: "オルガン"
@@ -432,7 +432,7 @@ web:
 
   toast_loaded_fmt: "%{name} を読み込みました"
   toast_saved_fmt: "%{name} として保存しました"
-  toast_panic: "パニック — すべての音をオフ"
+  toast_panic: "すべての音を止めました"
   toast_loading_organ: "オルガンを読み込み中…"
   toast_reloading: "再読み込み中…"
   toast_rec_midi_started: "MIDI録音を開始しました"
@@ -451,7 +451,7 @@ web:
   err_coupler_fmt: "カプラーの切り替えに失敗しました: %{err}"
   err_tremulant_fmt: "トレモロ切替に失敗しました: %{err}"
   err_recording_fmt: "録音に失敗しました: %{err}"
-  err_panic_fmt: "パニックに失敗しました: %{err}"
+  err_panic_fmt: "音を止められませんでした: %{err}"
   err_learn_fmt: "学習に失敗しました: %{err}"
   err_gain_fmt: "ゲインに失敗しました: %{err}"
   err_polyphony_fmt: "ポリフォニーに失敗しました: %{err}"
@@ -490,6 +490,7 @@ keyboards:
   none: "このオルガンには鍵盤の情報がありません。"
   not_assigned: "未割り当て"
   file_title: "MIDIファイル"
+  file_choose: "MIDIファイルの選択"
   file_channel_fmt: "チャンネル %{num}: %{count} 音"
   file_hint: "ファイルの各チャンネルを演奏する鍵盤を選んでください。"
   file_off: "オフ"

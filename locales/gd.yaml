@@ -303,7 +303,7 @@ organ_manager:
 
 web:
   topbar_config: "Rèiteachadh"
-  topbar_panic: "PANAIG"
+  topbar_panic: "Stad a h-uile nota"
   status_connecting: "A' ceangal…"
   status_connected: "Ceangailte"
   status_reconnecting_fmt: "Ag ath-cheangal an ceann %{secs}d…"
@@ -313,7 +313,7 @@ web:
   tab_stops_couplers: "Stadan is càraidichean"
   tab_tremulants: "Tremulants"
   tab_audio: "Fuaim"
-  tab_recording: "Clàradh"
+  tab_recording: "Cluicheadair is clàradh"
   tab_organs: "Oarganan"
 
   config_tab_organ: "Oargan"
@@ -432,7 +432,7 @@ web:
 
   toast_loaded_fmt: "%{name} air a luchdachadh"
   toast_saved_fmt: "Air a shàbhaladh mar %{name}"
-  toast_panic: "Panaig — gach nota dheth"
+  toast_panic: "Chaidh a h-uile nota a stad"
   toast_loading_organ: "A' luchdachadh oargan…"
   toast_reloading: "Ag ath-luchdachadh…"
   toast_rec_midi_started: "Thòisich clàradh MIDI"
@@ -451,7 +451,7 @@ web:
   err_coupler_fmt: "Dh'fhàillig atharrachadh a' chàraidiche: %{err}"
   err_tremulant_fmt: "Dh'fhàillig toglachadh tremulant: %{err}"
   err_recording_fmt: "Dh'fhàillig clàradh: %{err}"
-  err_panic_fmt: "Dh'fhàillig panaig: %{err}"
+  err_panic_fmt: "Cha b' urrainnear na notaichean a stad: %{err}"
   err_learn_fmt: "Dh'fhàillig ionnsachadh: %{err}"
   err_gain_fmt: "Dh'fhàillig fuaimneachd: %{err}"
   err_polyphony_fmt: "Dh'fhàillig iomafhuaim: %{err}"
@@ -490,6 +490,7 @@ keyboards:
   none: "Chan eil an t-organ seo a' liostadh nam meur-chlàr aige."
   not_assigned: "Gun sònrachadh"
   file_title: "Faidhle MIDI"
+  file_choose: "Tagh Faidhle MIDI"
   file_channel_fmt: "Seanail %{num}: %{count} pongan"
   file_hint: "Tagh dè am meur-chlàr a chluicheas gach seanail san fhaidhle."
   file_off: "Dheth"

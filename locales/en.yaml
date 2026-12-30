@@ -321,7 +321,7 @@ organ_manager:
 web:
   # Topbar
   topbar_config: "Configuration"
-  topbar_panic: "PANIC"
+  topbar_panic: "Stop all notes"
   status_connecting: "Connecting…"
   status_connected: "Connected"
   status_reconnecting_fmt: "Reconnecting in %{secs}s…"
@@ -332,7 +332,7 @@ web:
   tab_stops_couplers: "Stops & couplers"
   tab_tremulants: "Tremulants"
   tab_audio: "Audio"
-  tab_recording: "Recording"
+  tab_recording: "Player & recording"
   tab_organs: "Organs"
 
   # Config-mode tabs
@@ -482,7 +482,7 @@ web:
   # Toasts
   toast_loaded_fmt: "Loaded %{name}"
   toast_saved_fmt: "Saved as %{name}"
-  toast_panic: "Panic — all notes off"
+  toast_panic: "All notes stopped"
   toast_loading_organ: "Loading organ…"
   toast_reloading: "Reloading…"
   toast_rec_midi_started: "MIDI recording started"
@@ -502,7 +502,7 @@ web:
   err_coupler_fmt: "Coupler toggle failed: %{err}"
   err_tremulant_fmt: "Tremulant toggle failed: %{err}"
   err_recording_fmt: "Recording failed: %{err}"
-  err_panic_fmt: "Panic failed: %{err}"
+  err_panic_fmt: "Could not stop the notes: %{err}"
   err_learn_fmt: "Learn failed: %{err}"
   err_gain_fmt: "Gain failed: %{err}"
   err_polyphony_fmt: "Polyphony failed: %{err}"
@@ -528,6 +528,7 @@ keyboards:
   none: "This organ doesn't list its keyboards."
   not_assigned: "Not assigned"
   file_title: "MIDI file"
+  file_choose: "Select MIDI File"
   file_channel_fmt: "Channel %{num}: %{count} notes"
   file_hint: "Choose which keyboard plays each channel of the file."
   file_off: "Off"

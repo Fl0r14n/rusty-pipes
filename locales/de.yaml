@@ -303,7 +303,7 @@ organ_manager:
 
 web:
   topbar_config: "Konfiguration"
-  topbar_panic: "PANIK"
+  topbar_panic: "Alle Töne stoppen"
   status_connecting: "Verbinde…"
   status_connected: "Verbunden"
   status_reconnecting_fmt: "Erneuter Verbindungsversuch in %{secs}s…"
@@ -313,7 +313,7 @@ web:
   tab_stops_couplers: "Register und Koppeln"
   tab_tremulants: "Tremulanten"
   tab_audio: "Audio"
-  tab_recording: "Aufnahme"
+  tab_recording: "Player & Aufnahme"
   tab_organs: "Orgeln"
 
   config_tab_organ: "Orgel"
@@ -432,7 +432,7 @@ web:
 
   toast_loaded_fmt: "%{name} geladen"
   toast_saved_fmt: "Gespeichert als %{name}"
-  toast_panic: "Panik — alle Noten aus"
+  toast_panic: "Alle Töne gestoppt"
   toast_loading_organ: "Lade Orgel…"
   toast_reloading: "Neuladen…"
   toast_rec_midi_started: "MIDI-Aufnahme gestartet"
@@ -451,7 +451,7 @@ web:
   err_coupler_fmt: "Koppel konnte nicht geschaltet werden: %{err}"
   err_tremulant_fmt: "Tremulant-Umschaltung fehlgeschlagen: %{err}"
   err_recording_fmt: "Aufnahme fehlgeschlagen: %{err}"
-  err_panic_fmt: "Panik fehlgeschlagen: %{err}"
+  err_panic_fmt: "Töne konnten nicht gestoppt werden: %{err}"
   err_learn_fmt: "Lernen fehlgeschlagen: %{err}"
   err_gain_fmt: "Lautstärke fehlgeschlagen: %{err}"
   err_polyphony_fmt: "Polyphonie fehlgeschlagen: %{err}"
@@ -490,6 +490,7 @@ keyboards:
   none: "Diese Orgel gibt ihre Klaviaturen nicht an."
   not_assigned: "Nicht zugewiesen"
   file_title: "MIDI-Datei"
+  file_choose: "MIDI-Datei auswählen"
   file_channel_fmt: "Kanal %{num}: %{count} Noten"
   file_hint: "Wähle, welche Klaviatur welchen Kanal der Datei spielt."
   file_off: "Aus"

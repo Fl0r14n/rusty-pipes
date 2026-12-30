@@ -16,11 +16,12 @@ interface ShellProps {
   onTabChange: (tab: string) => void
   sections: Section[]
   actions: ReactNode
+  footer?: ReactNode
 }
 
-export const Shell = ({ title, tab, onTabChange, sections, actions }: ShellProps) => {
+export const Shell = ({ title, tab, onTabChange, sections, actions, footer }: ShellProps) => {
   return (
-    <Tabs value={tab} onValueChange={onTabChange} className="gap-0">
+    <Tabs value={tab} onValueChange={onTabChange} className="min-h-dvh gap-0">
       <header className="sticky top-0 z-40 grid grid-cols-[1fr_auto] items-center gap-2 border-b bg-card px-3 pt-[max(0.5rem,env(safe-area-inset-top))] pb-2 lg:grid-cols-[1fr_auto_1fr] lg:px-4">
         <div className="flex min-w-0 items-center gap-2.5">
           <StatusDot />
@@ -38,7 +39,7 @@ export const Shell = ({ title, tab, onTabChange, sections, actions }: ShellProps
           ))}
         </TabsList>
       </header>
-      <main className="mx-auto w-full max-w-7xl p-3 pb-[calc(1.5rem+env(safe-area-inset-bottom))] lg:p-4">
+      <main className="mx-auto w-full flex-1 max-w-7xl p-3 pb-[calc(1.5rem+env(safe-area-inset-bottom))] lg:p-4">
         {sections.map(({ id, label, hint, extra, content }) => (
           <TabsContent key={id} value={id}>
             <div className="mt-1 mb-4 flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
@@ -52,6 +53,11 @@ export const Shell = ({ title, tab, onTabChange, sections, actions }: ShellProps
           </TabsContent>
         ))}
       </main>
+      {footer && (
+        <footer className="sticky bottom-0 z-40 border-t bg-card px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] lg:px-4">
+          {footer}
+        </footer>
+      )}
     </Tabs>
   )
 }

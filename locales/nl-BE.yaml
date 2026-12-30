@@ -303,7 +303,7 @@ organ_manager:
 
 web:
   topbar_config: "Configuratie"
-  topbar_panic: "PANIEK"
+  topbar_panic: "Alle noten stoppen"
   status_connecting: "Verbinden…"
   status_connected: "Verbonden"
   status_reconnecting_fmt: "Opnieuw verbinden over %{secs}s…"
@@ -313,7 +313,7 @@ web:
   tab_stops_couplers: "Registers en koppelingen"
   tab_tremulants: "Tremulanten"
   tab_audio: "Audio"
-  tab_recording: "Opname"
+  tab_recording: "Speler en opname"
   tab_organs: "Orgels"
 
   config_tab_organ: "Orgel"
@@ -432,7 +432,7 @@ web:
 
   toast_loaded_fmt: "%{name} geladen"
   toast_saved_fmt: "Opgeslagen als %{name}"
-  toast_panic: "Paniek — alle noten uit"
+  toast_panic: "Alle noten gestopt"
   toast_loading_organ: "Orgel laden…"
   toast_reloading: "Opnieuw laden…"
   toast_rec_midi_started: "MIDI-opname gestart"
@@ -451,7 +451,7 @@ web:
   err_coupler_fmt: "Koppeling schakelen mislukt: %{err}"
   err_tremulant_fmt: "Tremulant schakelen mislukt: %{err}"
   err_recording_fmt: "Opname mislukt: %{err}"
-  err_panic_fmt: "Paniek mislukt: %{err}"
+  err_panic_fmt: "De noten konden niet gestopt worden: %{err}"
   err_learn_fmt: "Leren mislukt: %{err}"
   err_gain_fmt: "Volume mislukt: %{err}"
   err_polyphony_fmt: "Polyfonie mislukt: %{err}"
@@ -490,6 +490,7 @@ keyboards:
   none: "Dit orgel vermeldt zijn klavieren niet."
   not_assigned: "Niet toegewezen"
   file_title: "MIDI-bestand"
+  file_choose: "Selecteer MIDI-bestand"
   file_channel_fmt: "Kanaal %{num}: %{count} noten"
   file_hint: "Kies welk klavier elk kanaal van het bestand speelt."
   file_off: "Uit"

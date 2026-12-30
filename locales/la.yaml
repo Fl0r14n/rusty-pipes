@@ -303,7 +303,7 @@ organ_manager:
 
 web:
   topbar_config: "Configuratio"
-  topbar_panic: "PAVOR"
+  topbar_panic: "Omnes notas siste"
   status_connecting: "Connectens…"
   status_connected: "Connexus"
   status_reconnecting_fmt: "Reconnectens post %{secs}s…"
@@ -313,7 +313,7 @@ web:
   tab_stops_couplers: "Registra et copulae"
   tab_tremulants: "Tremulantes"
   tab_audio: "Sonus"
-  tab_recording: "Inscriptio"
+  tab_recording: "Lusor et inscriptio"
   tab_organs: "Organa"
 
   config_tab_organ: "Organum"
@@ -432,7 +432,7 @@ web:
 
   toast_loaded_fmt: "%{name} oneratum"
   toast_saved_fmt: "Servatum ut %{name}"
-  toast_panic: "Pavor — omnes notae extinctae"
+  toast_panic: "Omnes notae sistuntur"
   toast_loading_organ: "Onerans organum…"
   toast_reloading: "Iterum onerans…"
   toast_rec_midi_started: "Inscriptio MIDI incepta"
@@ -451,7 +451,7 @@ web:
   err_coupler_fmt: "Copula mutari non potuit: %{err}"
   err_tremulant_fmt: "Permutatio tremulantis defecit: %{err}"
   err_recording_fmt: "Inscriptio defecit: %{err}"
-  err_panic_fmt: "Pavor defecit: %{err}"
+  err_panic_fmt: "Notae sisti non potuerunt: %{err}"
   err_learn_fmt: "Disciplina defecit: %{err}"
   err_gain_fmt: "Volumen defecit: %{err}"
   err_polyphony_fmt: "Polyphonia defecit: %{err}"
@@ -490,6 +490,7 @@ keyboards:
   none: "Hoc organum claviaturas suas non enumerat."
   not_assigned: "Non assignata"
   file_title: "Fasciculus MIDI"
+  file_choose: "Seligere Plicam MIDI"
   file_channel_fmt: "Canalis %{num}: %{count} notae"
   file_hint: "Elige quae claviatura quemque canalem fasciculi canat."
   file_off: "Exclusum"

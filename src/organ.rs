@@ -63,6 +63,18 @@ pub struct Manual {
     pub key_count: usize,
 }
 
+impl Manual {
+    /// The lowest key and the number of keys. The usual ones if the organ definition
+    /// doesn't tell the number.
+    pub fn key_range(&self) -> (u8, usize) {
+        match (self.key_count, self.is_pedal) {
+            (0, true) => (36, 32),
+            (0, false) => (36, 61),
+            (key_count, _) => (self.first_midi_note, key_count),
+        }
+    }
+}
+
 /// Represents a coupler, which plays the keys of one manual on another one.
 #[derive(Debug, Clone)]
 pub struct Coupler {
@@ -1369,5 +1381,19 @@ mod tests {
         assert_eq!(organ.channel_of_first_manual(), 0);
         assert_eq!(organ.resolve_stop_channels(0, &pressed), pressed);
         assert_eq!(organ.list_stop_channels(0).len(), 16);
+    }
+
+    #[test]
+    fn keyboards_without_a_key_count_get_a_usual_range() {
+        let mut manual = Manual {
+            first_midi_note: 24,
+            key_count: 54,
+            ..Default::default()
+        };
+        assert_eq!(manual.key_range(), (24, 54));
+        manual.key_count = 0;
+        assert_eq!(manual.key_range(), (36, 61));
+        manual.is_pedal = true;
+        assert_eq!(manual.key_range(), (36, 32));
     }
 }
