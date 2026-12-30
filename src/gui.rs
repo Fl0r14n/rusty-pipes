@@ -138,8 +138,48 @@ pub fn run_gui_loop(
 const MOUSE_DEBOUNCE_DELAY: Duration = Duration::from_millis(100);
 
 impl App for EguiApp {
+    /// Also runs while the window is hidden, unlike `ui`.
+    fn logic(&mut self, ctx: &egui::Context, _frame: &mut Frame) {
+        // Organ Switching via Trigger
+        if !self.organ_manager.visible && !self.midi_learn_state.is_open {
+            // Check for any recent MIDI event (SysEx or Note) that matches a known organ trigger
+            let event_opt = {
+                let mut state = self.app_state.lock().unwrap();
+                let evt = state.last_midi_event_received.take();
+                // Also check for legacy SysEx field just in case
+                let legacy_sysex = state.last_sysex.take();
+                (evt, legacy_sysex)
+            };
+
+            let current_id = &self.app_state.lock().unwrap().organ_id;
+
+            if let (Some((event, _time)), _) = event_opt {
+                if self.organ_manager.is_learning() {
+                    // We are learning inside the organ manager UI
+                } else {
+                    // Not learning, check if this triggers an organ load
+                    if let Some(path) = self.organ_manager.find_organ_by_trigger(&event, current_id)
+                    {
+                        *self.exit_action.lock().unwrap() =
+                            MainLoopAction::ReloadOrgan { file: path };
+                        self.gui_is_running.store(false, Ordering::SeqCst);
+                        ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                    }
+                }
+            } else if let (_, Some(sysex)) = event_opt {
+                // Fallback for SysEx if it came through the old path (unlikely with new code, but safe)
+                let event = MidiEventSpec::SysEx(sysex);
+                if let Some(path) = self.organ_manager.find_organ_by_trigger(&event, current_id) {
+                    *self.exit_action.lock().unwrap() = MainLoopAction::ReloadOrgan { file: path };
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                }
+            }
+        }
+    }
+
     #[cfg_attr(feature = "hotpath", hotpath::measure)]
-    fn update(&mut self, ctx: &egui::Context, _frame: &mut Frame) {
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut Frame) {
+        let ctx = &ui.ctx().clone();
         // Mouse Debouncing Logic
         let input = ctx.input(|i| i.clone());
         // Check if the pointer exists (hovering) AND if it moved (delta is non-zero)
@@ -389,7 +429,7 @@ impl App for EguiApp {
 
         // Draw the UI (no more mode switching)
         self.draw_main_app_ui(
-            ctx,
+            ui,
             &midi_log,
             &active_notes_display,
             organ.clone(),
@@ -404,42 +444,6 @@ impl App for EguiApp {
         self.organ_manager
             .show(ctx, &self.exit_action, self.app_state.clone());
         self.keyboards.show(ctx, &self.app_state);
-
-        // Organ Switching via Trigger
-        if !self.organ_manager.visible && !self.midi_learn_state.is_open {
-            // Check for any recent MIDI event (SysEx or Note) that matches a known organ trigger
-            let event_opt = {
-                let mut state = self.app_state.lock().unwrap();
-                let evt = state.last_midi_event_received.take();
-                // Also check for legacy SysEx field just in case
-                let legacy_sysex = state.last_sysex.take();
-                (evt, legacy_sysex)
-            };
-
-            let current_id = &self.app_state.lock().unwrap().organ_id;
-
-            if let (Some((event, _time)), _) = event_opt {
-                if self.organ_manager.is_learning() {
-                    // We are learning inside the organ manager UI
-                } else {
-                    // Not learning, check if this triggers an organ load
-                    if let Some(path) = self.organ_manager.find_organ_by_trigger(&event, current_id)
-                    {
-                        *self.exit_action.lock().unwrap() =
-                            MainLoopAction::ReloadOrgan { file: path };
-                        self.gui_is_running.store(false, Ordering::SeqCst);
-                        ctx.send_viewport_cmd(egui::ViewportCommand::Close);
-                    }
-                }
-            } else if let (_, Some(sysex)) = event_opt {
-                // Fallback for SysEx if it came through the old path (unlikely with new code, but safe)
-                let event = MidiEventSpec::SysEx(sysex);
-                if let Some(path) = self.organ_manager.find_organ_by_trigger(&event, current_id) {
-                    *self.exit_action.lock().unwrap() = MainLoopAction::ReloadOrgan { file: path };
-                    ctx.send_viewport_cmd(egui::ViewportCommand::Close);
-                }
-            }
-        }
     }
 
     // Handle quit request
@@ -457,23 +461,23 @@ impl EguiApp {
     #[cfg_attr(feature = "hotpath", hotpath::measure)]
     fn draw_main_app_ui(
         &mut self,
-        ctx: &egui::Context,
+        ui: &mut egui::Ui,
         midi_log: &VecDeque<std::string::String>,
         active_notes: &HashMap<u8, Vec<u8>>,
         organ: Arc<Organ>,
         stop_channels: HashMap<usize, BTreeSet<u8>>,
         presets: &[std::option::Option<Preset>; 12],
     ) {
-        self.draw_footer(ctx);
-        self.draw_preset_panel(ctx, presets, organ.clone());
-        self.draw_log_and_midi_indicator_panel(ctx, midi_log, active_notes);
+        self.draw_footer(ui);
+        self.draw_preset_panel(ui, presets, organ.clone());
+        self.draw_log_and_midi_indicator_panel(ui, midi_log, active_notes);
 
         // Determine background based on theme
-        let is_dark = ctx.style().visuals.dark_mode;
+        let is_dark = ui.visuals().dark_mode;
         let panel_fill = if is_dark {
             egui::Color32::from_rgb(30, 30, 30) // Dark gray
         } else {
-            ctx.style().visuals.panel_fill // Standard light mode background
+            ui.visuals().panel_fill // Standard light mode background
         };
 
         let panel_frame = egui::Frame {
@@ -484,7 +488,7 @@ impl EguiApp {
 
         egui::CentralPanel::default()
             .frame(panel_frame)
-            .show(ctx, |ui| {
+            .show(ui, |ui| {
                 ui.heading(egui::RichText::new(organ.name.clone()).heading().strong());
                 ui.separator();
 
@@ -499,23 +503,26 @@ impl EguiApp {
                 let scroll_out = scroll.show(ui, |ui| {
                     self.draw_stop_list_columns(ui, organ.clone(), stop_channels.clone());
                 });
-                self.stop_list_scroll_offset = scroll_out.state.offset.y;
+                self.stop_list_scroll_offset = scroll_out.state.clamped_offset().y;
             });
     }
 
     #[cfg_attr(feature = "hotpath", hotpath::measure)]
-    fn draw_footer(&mut self, ctx: &egui::Context) {
-        egui::TopBottomPanel::bottom("footer").show(ctx, |ui| {
+    fn draw_footer(&mut self, ui: &mut egui::Ui) {
+        egui::Panel::bottom("footer").show(ui, |ui| {
             ui.horizontal(|ui| {
+                // Narrow buttons, otherwise the two sides overlap in a small window.
+                ui.spacing_mut().button_padding = egui::vec2(4.0, 1.0);
+
                 // Theme Toggle Button
                 let is_dark = ui.visuals().dark_mode;
                 let theme_icon = if is_dark { "☀" } else { "🌙" };
 
                 if ui.button(theme_icon).clicked() {
                     if is_dark {
-                        ctx.set_visuals(egui::Visuals::light());
+                        ui.ctx().set_visuals(egui::Visuals::light());
                     } else {
-                        ctx.set_visuals(egui::Visuals::dark());
+                        ui.ctx().set_visuals(egui::Visuals::dark());
                     }
                 }
 
@@ -597,13 +604,13 @@ impl EguiApp {
     #[cfg_attr(feature = "hotpath", hotpath::measure)]
     fn draw_preset_panel(
         &mut self,
-        ctx: &egui::Context,
+        ui: &mut egui::Ui,
         presets: &[std::option::Option<Preset>; 12],
         organ: Arc<Organ>,
     ) {
-        egui::SidePanel::right("preset_panel")
-            .default_width(250.0)
-            .show(ctx, |ui| {
+        egui::Panel::right("preset_panel")
+            .default_size(250.0)
+            .show(ui, |ui| {
                 egui::ScrollArea::vertical()
                     .id_salt("sidebar_main_scroll") // Unique ID helps egui track scroll position
                     .show(ui, |ui| {
@@ -781,8 +788,13 @@ impl EguiApp {
                         ui.add_space(10.0);
 
                         // Update the style locally for this frame.
-                        // Subtract ~50px to leave room for the value text (e.g. "1.00").
-                        ui.spacing_mut().slider_width = ui.available_width() - 50.0;
+                        // Leave room for the value text (e.g. "1.00"). If it doesn't fit, the panel
+                        // grows a little in every frame.
+                        let spacing = ui.spacing();
+                        let value_width = spacing.item_spacing.x
+                            + spacing.interact_size.x
+                            + 2.0 * spacing.button_padding.x;
+                        ui.spacing_mut().slider_width = ui.available_width() - value_width;
 
                         ui.label(t!("gui.reverb_mix_label"));
                         if ui.add(egui::Slider::new(&mut reverb_mix, 0.0..=1.0).show_value(true)).changed() {
@@ -1271,17 +1283,17 @@ impl EguiApp {
     #[cfg_attr(feature = "hotpath", hotpath::measure)]
     fn draw_log_and_midi_indicator_panel(
         &mut self,
-        ctx: &egui::Context,
+        ui: &mut egui::Ui,
         midi_log: &std::collections::VecDeque<String>,
         active_notes: &HashMap<u8, Vec<u8>>,
     ) {
         const LOG_WIDTH: f32 = 300.0;
-        let visuals = ctx.style().visuals.clone();
+        let visuals = ui.visuals().clone();
 
-        egui::TopBottomPanel::bottom("bottom_panel")
+        egui::Panel::bottom("bottom_panel")
             .resizable(true)
-            .default_height(100.0)
-            .show(ctx, |ui| {
+            .default_size(100.0)
+            .show(ui, |ui| {
                 let full_rect = ui.available_rect_before_wrap();
                 let split_x = (full_rect.left() + LOG_WIDTH).min(full_rect.right());
                 let (log_rect, indicator_rect) = full_rect.split_left_right_at_x(split_x);
@@ -1381,7 +1393,7 @@ impl EguiApp {
                 key_rect,
                 egui::CornerRadius::ZERO,
                 base_color,
-                Stroke::new(1.0, egui::Color32::BLACK),
+                Stroke::new(1.0_f32, egui::Color32::BLACK),
                 egui::StrokeKind::Middle,
             )));
 
@@ -1405,7 +1417,7 @@ impl EguiApp {
                             slice_rect,
                             egui::CornerRadius::ZERO,
                             active_color,
-                            Stroke::new(0.5, egui::Color32::BLACK),
+                            Stroke::new(0.5_f32, egui::Color32::BLACK),
                             egui::StrokeKind::Middle,
                         )));
 

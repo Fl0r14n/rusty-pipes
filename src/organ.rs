@@ -652,9 +652,10 @@ impl Organ {
     }
 
     /// Helper that converts bytes to a string, trying UTF-8 first, then falling back to Latin-1.
+    /// Without the byte order mark, because the INI reader would miss the section after it.
     pub fn bytes_to_string_tolerant(bytes: Vec<u8>) -> String {
         match String::from_utf8(bytes) {
-            Ok(s) => s,
+            Ok(s) => s.trim_start_matches('\u{feff}').to_string(),
             Err(e) => {
                 // Recover the bytes from the error
                 let bytes = e.into_bytes();

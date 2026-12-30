@@ -985,7 +985,7 @@ async fn download_recording(name: web::Path<String>, request: HttpRequest) -> im
         Ok(path) => path,
         Err(e) => return HttpResponse::NotFound().body(e.to_string()),
     };
-    match NamedFile::open_async(path).await {
+    match NamedFile::open(path) {
         // Its file name would win over the title that the page gives the download
         Ok(file) => file.disable_content_disposition().into_response(&request),
         Err(e) => HttpResponse::NotFound().body(e.to_string()),

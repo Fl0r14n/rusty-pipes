@@ -6,8 +6,8 @@ use quick_xml::reader::Reader;
 use rust_i18n::t;
 use serde::Deserialize;
 use std::collections::{BTreeSet, HashMap, HashSet};
-use std::fs::{File, canonicalize};
-use std::io::{BufRead, BufReader};
+use std::fs::{self, canonicalize};
+use std::io::BufRead;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 
@@ -304,19 +304,18 @@ fn parse_snippet<'a, T: Deserialize<'a>>(xml: &'a str) -> Result<T> {
 fn read_element_raw<R: BufRead>(
     reader: &mut Reader<R>,
     start_event: &BytesStart,
-    tag_name: &[u8],
+    tag_name: &str,
 ) -> Result<String> {
     let mut depth = 1;
     let mut xml = String::from("<");
-    let name_str = String::from_utf8_lossy(tag_name);
-    xml.push_str(&name_str);
+    xml.push_str(tag_name);
 
     for attr in start_event.attributes() {
         let attr = attr?;
         xml.push(' ');
-        xml.push_str(&String::from_utf8_lossy(attr.key.as_ref()));
+        xml.push_str(attr.key.as_ref());
         xml.push_str("=\"");
-        xml.push_str(&String::from_utf8_lossy(&attr.value));
+        xml.push_str(&attr.value);
         xml.push_str("\"");
     }
     xml.push('>');
@@ -334,13 +333,13 @@ fn read_element_raw<R: BufRead>(
             Event::Start(e) => {
                 depth += 1;
                 xml.push('<');
-                xml.push_str(&String::from_utf8_lossy(e.name().as_ref()));
+                xml.push_str(e.name().as_ref());
                 for attr in e.attributes() {
                     let attr = attr?;
                     xml.push(' ');
-                    xml.push_str(&String::from_utf8_lossy(attr.key.as_ref()));
+                    xml.push_str(attr.key.as_ref());
                     xml.push_str("=\"");
-                    xml.push_str(&String::from_utf8_lossy(&attr.value));
+                    xml.push_str(&attr.value);
                     xml.push_str("\"");
                 }
                 xml.push('>');
@@ -348,7 +347,7 @@ fn read_element_raw<R: BufRead>(
             Event::End(e) => {
                 depth -= 1;
                 xml.push_str("</");
-                xml.push_str(&String::from_utf8_lossy(e.name().as_ref()));
+                xml.push_str(e.name().as_ref());
                 xml.push('>');
                 if depth == 0 {
                     return Ok(xml);
@@ -356,42 +355,48 @@ fn read_element_raw<R: BufRead>(
             }
             Event::Empty(e) => {
                 xml.push('<');
-                xml.push_str(&String::from_utf8_lossy(e.name().as_ref()));
+                xml.push_str(e.name().as_ref());
                 for attr in e.attributes() {
                     let attr = attr?;
                     xml.push(' ');
-                    xml.push_str(&String::from_utf8_lossy(attr.key.as_ref()));
+                    xml.push_str(attr.key.as_ref());
                     xml.push_str("=\"");
-                    xml.push_str(&String::from_utf8_lossy(&attr.value));
+                    xml.push_str(&attr.value);
                     xml.push_str("\"");
                 }
                 xml.push_str("/>");
             }
-            Event::Text(e) => value.push_str(&String::from_utf8_lossy(&e)),
+            Event::Text(e) => value.push_str(&e),
             // Entities such as "&#xDF;" arrive separately from the surrounding text
             Event::GeneralRef(e) => {
-                let name = String::from_utf8_lossy(&e);
+                let name = &*e;
                 let is_known = match e.resolve_char_ref() {
                     Ok(Some(_)) => true,
-                    Ok(None) => resolve_predefined_entity(&name).is_some(),
+                    Ok(None) => resolve_predefined_entity(name).is_some(),
                     Err(_) => false,
                 };
                 // Escape unknown entities so they stay as text. Left as they
                 // are, they would make the whole element fail to parse.
                 value.push_str(if is_known { "&" } else { "&amp;" });
-                value.push_str(&name);
+                value.push_str(name);
                 value.push(';');
             }
             Event::CData(e) => {
                 xml.push_str("<![CDATA[");
-                xml.push_str(&String::from_utf8_lossy(&e));
+                xml.push_str(&e);
                 xml.push_str("]]>");
             }
-            Event::Eof => return Err(anyhow!("Unexpected EOF while reading {}", name_str)),
+            Event::Eof => return Err(anyhow!("Unexpected EOF while reading {}", tag_name)),
             _ => {}
         }
         buf.clear();
     }
+}
+
+/// Replaces characters that aren't valid UTF-8, for which the reader would refuse the whole file.
+fn read_xml(path: &Path) -> Result<String> {
+    let bytes = fs::read(path).with_context(|| format!("Failed to open {:?}", path))?;
+    Ok(String::from_utf8_lossy(&bytes).into_owned())
 }
 
 /// Loads and parses a Hauptwerk (.Organ_Hauptwerk_xml) file.
@@ -406,8 +411,8 @@ pub fn load_hauptwerk(
     log::info!("Loading Hauptwerk organ from: {:?}", path);
     let organ_root_path = detect_hauptwerk_organ_root(path)?;
 
-    let file = File::open(&path).with_context(|| format!("Failed to open {:?}", path))?;
-    let mut reader = Reader::from_reader(BufReader::new(file));
+    let xml = read_xml(path)?;
+    let mut reader = Reader::from_str(&xml);
     reader.config_mut().trim_text(false);
     reader.config_mut().expand_empty_elements = false;
 
@@ -459,17 +464,16 @@ pub fn load_hauptwerk(
 
     fn deserialize_empty_item<T: for<'de> Deserialize<'de>>(
         empty_event: &BytesStart,
-        tag_name: &[u8],
+        tag_name: &str,
     ) -> Result<T> {
         let mut xml = String::from("<");
-        let name_str = String::from_utf8_lossy(tag_name);
-        xml.push_str(&name_str);
+        xml.push_str(tag_name);
         for attr in empty_event.attributes() {
             let attr = attr?;
             xml.push(' ');
-            xml.push_str(&String::from_utf8_lossy(attr.key.as_ref()));
+            xml.push_str(attr.key.as_ref());
             xml.push_str("=\"");
-            xml.push_str(&String::from_utf8_lossy(&attr.value));
+            xml.push_str(&attr.value);
             xml.push_str("\"");
         }
         xml.push_str("/>");
@@ -484,64 +488,64 @@ pub fn load_hauptwerk(
                 let tag_name = local.as_ref();
 
                 match tag_name {
-                    b"ObjectList" => {
+                    "ObjectList" => {
                         if let Some(Ok(attr)) = e.attributes().find(|a| {
                             a.as_ref()
-                                .map_or(false, |a| a.key.local_name().as_ref() == b"ObjectType")
+                                .map_or(false, |a| a.key.local_name().as_ref() == "ObjectType")
                         }) {
-                            current_object_type = String::from_utf8_lossy(&attr.value).to_string();
+                            current_object_type = attr.value.to_string();
                         }
                     }
-                    b"Stop" if current_object_type == "Stop" => {
+                    "Stop" if current_object_type == "Stop" => {
                         if let Ok(raw) = read_element_raw(&mut reader, e, tag_name) {
                             if let Ok(s) = parse_snippet(&raw) {
                                 xml_stops.push(s);
                             }
                         }
                     }
-                    b"Rank" if current_object_type == "Rank" => {
+                    "Rank" if current_object_type == "Rank" => {
                         if let Ok(raw) = read_element_raw(&mut reader, e, tag_name) {
                             if let Ok(r) = parse_snippet(&raw) {
                                 xml_ranks.push(r);
                             }
                         }
                     }
-                    b"StopRank" if current_object_type == "StopRank" => {
+                    "StopRank" if current_object_type == "StopRank" => {
                         if let Ok(raw) = read_element_raw(&mut reader, e, tag_name) {
                             if let Ok(sr) = parse_snippet(&raw) {
                                 xml_stop_ranks.push(sr);
                             }
                         }
                     }
-                    b"Pipe_SoundEngine01" => {
+                    "Pipe_SoundEngine01" => {
                         if let Ok(raw) = read_element_raw(&mut reader, e, tag_name) {
                             if let Ok(p) = parse_snippet(&raw) {
                                 xml_pipes.push(p);
                             }
                         }
                     }
-                    b"Pipe_SoundEngine01_Layer" => {
+                    "Pipe_SoundEngine01_Layer" => {
                         if let Ok(raw) = read_element_raw(&mut reader, e, tag_name) {
                             if let Ok(l) = parse_snippet(&raw) {
                                 xml_layers.push(l);
                             }
                         }
                     }
-                    b"Pipe_SoundEngine01_AttackSample" => {
+                    "Pipe_SoundEngine01_AttackSample" => {
                         if let Ok(raw) = read_element_raw(&mut reader, e, tag_name) {
                             if let Ok(a) = parse_snippet(&raw) {
                                 xml_attack_samples.push(a);
                             }
                         }
                     }
-                    b"Pipe_SoundEngine01_ReleaseSample" => {
+                    "Pipe_SoundEngine01_ReleaseSample" => {
                         if let Ok(raw) = read_element_raw(&mut reader, e, tag_name) {
                             if let Ok(r) = parse_snippet(&raw) {
                                 xml_release_samples.push(r);
                             }
                         }
                     }
-                    b"Sample" => {
+                    "Sample" => {
                         if let Ok(raw) = read_element_raw(&mut reader, e, tag_name) {
                             match parse_snippet::<XmlSample>(&raw) {
                                 Ok(s) => xml_samples.push(s),
@@ -549,42 +553,42 @@ pub fn load_hauptwerk(
                             }
                         }
                     }
-                    b"Division" => {
+                    "Division" => {
                         if let Ok(raw) = read_element_raw(&mut reader, e, tag_name) {
                             if let Ok(d) = parse_snippet(&raw) {
                                 xml_divisions.push(d);
                             }
                         }
                     }
-                    b"Keyboard" if current_object_type == "Keyboard" => {
+                    "Keyboard" if current_object_type == "Keyboard" => {
                         if let Ok(raw) = read_element_raw(&mut reader, e, tag_name) {
                             if let Ok(k) = parse_snippet(&raw) {
                                 xml_keyboards.push(k);
                             }
                         }
                     }
-                    b"KeyAction" if current_object_type == "KeyAction" => {
+                    "KeyAction" if current_object_type == "KeyAction" => {
                         if let Ok(raw) = read_element_raw(&mut reader, e, tag_name) {
                             if let Ok(a) = parse_snippet(&raw) {
                                 xml_key_actions.push(a);
                             }
                         }
                     }
-                    b"Enclosure" if current_object_type == "Enclosure" => {
+                    "Enclosure" if current_object_type == "Enclosure" => {
                         if let Ok(raw) = read_element_raw(&mut reader, e, tag_name) {
                             if let Ok(e) = parse_snippet(&raw) {
                                 xml_enclosures.push(e);
                             }
                         }
                     }
-                    b"EnclosurePipe" if current_object_type == "EnclosurePipe" => {
+                    "EnclosurePipe" if current_object_type == "EnclosurePipe" => {
                         if let Ok(raw) = read_element_raw(&mut reader, e, tag_name) {
                             if let Ok(p) = parse_snippet(&raw) {
                                 xml_enclosure_pipes.push(p);
                             }
                         }
                     }
-                    b"General" | b"_General" => {
+                    "General" | "_General" => {
                         if let Ok(raw) = read_element_raw(&mut reader, e, tag_name) {
                             if let Ok(g) = parse_snippet::<XmlGeneral>(&raw) {
                                 if !g.name.is_empty() {
@@ -593,7 +597,7 @@ pub fn load_hauptwerk(
                             }
                         }
                     }
-                    b"o" => {
+                    "o" => {
                         if let Ok(raw) = read_element_raw(&mut reader, e, tag_name) {
                             if let Ok(obj) = parse_snippet::<XmlV7Object>(&raw) {
                                 match current_object_type.as_str() {
@@ -668,52 +672,52 @@ pub fn load_hauptwerk(
                 let tag_name = local.as_ref();
 
                 match tag_name {
-                    b"Stop" if current_object_type == "Stop" => {
+                    "Stop" if current_object_type == "Stop" => {
                         if let Ok(s) = deserialize_empty_item::<XmlStop>(e, tag_name) {
                             xml_stops.push(s);
                         }
                     }
-                    b"Rank" if current_object_type == "Rank" => {
+                    "Rank" if current_object_type == "Rank" => {
                         if let Ok(r) = deserialize_empty_item::<XmlRank>(e, tag_name) {
                             xml_ranks.push(r);
                         }
                     }
-                    b"StopRank" if current_object_type == "StopRank" => {
+                    "StopRank" if current_object_type == "StopRank" => {
                         if let Ok(sr) = deserialize_empty_item::<XmlStopRank>(e, tag_name) {
                             xml_stop_ranks.push(sr);
                         }
                     }
-                    b"Pipe_SoundEngine01" => {
+                    "Pipe_SoundEngine01" => {
                         if let Ok(p) = deserialize_empty_item::<XmlPipe>(e, tag_name) {
                             xml_pipes.push(p);
                         }
                     }
-                    b"Pipe_SoundEngine01_Layer" => {
+                    "Pipe_SoundEngine01_Layer" => {
                         if let Ok(l) = deserialize_empty_item::<XmlLayer>(e, tag_name) {
                             xml_layers.push(l);
                         }
                     }
-                    b"Pipe_SoundEngine01_AttackSample" => {
+                    "Pipe_SoundEngine01_AttackSample" => {
                         if let Ok(a) = deserialize_empty_item::<XmlAttackSample>(e, tag_name) {
                             xml_attack_samples.push(a);
                         }
                     }
-                    b"Pipe_SoundEngine01_ReleaseSample" => {
+                    "Pipe_SoundEngine01_ReleaseSample" => {
                         if let Ok(r) = deserialize_empty_item::<XmlReleaseSample>(e, tag_name) {
                             xml_release_samples.push(r);
                         }
                     }
-                    b"Sample" => {
+                    "Sample" => {
                         if let Ok(s) = deserialize_empty_item::<XmlSample>(e, tag_name) {
                             xml_samples.push(s);
                         }
                     }
-                    b"Division" => {
+                    "Division" => {
                         if let Ok(d) = deserialize_empty_item::<XmlDivision>(e, tag_name) {
                             xml_divisions.push(d);
                         }
                     }
-                    b"o" => {
+                    "o" => {
                         if let Ok(obj) = deserialize_empty_item::<XmlV7Object>(e, tag_name) {
                             match current_object_type.as_str() {
                                 "Stop" => xml_stops.push(XmlStop {
@@ -1562,6 +1566,24 @@ fn read_manuals(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reads_files_with_invalid_characters() {
+        let path = std::env::temp_dir().join(format!("rusty-pipes-xml-{}", std::process::id()));
+        fs::write(&path, b"<Stop><Name>Holzfl\xf6te</Name></Stop><Stop/>").unwrap();
+        let xml = read_xml(&path);
+        fs::remove_file(&path).unwrap();
+        let mut reader = Reader::from_str(xml.as_ref().unwrap());
+        let mut stops = 0;
+        loop {
+            match reader.read_event().unwrap() {
+                Event::Eof => break,
+                Event::Start(e) | Event::Empty(e) if e.name().as_ref() == "Stop" => stops += 1,
+                _ => {}
+            }
+        }
+        assert_eq!(stops, 2);
+    }
 
     fn parse_keyboard(id: u8, name: &str, fields: &str) -> XmlKeyboard {
         parse_element(&format!(
