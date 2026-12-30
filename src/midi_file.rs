@@ -131,7 +131,7 @@ fn list_words(text: &str) -> Vec<String> {
 /// Every channel of a recording goes back to the keyboard it was played on.
 pub fn get_recording_routes(organ: &Organ, channels: &[FileChannel]) -> SavedFileRoutes {
     let first_manual = organ.channel_of_first_manual();
-    let find_route = |c: u8| match (c as usize) < organ.manuals.len() {
+    let find_route = |c: u8| match organ.list_keyboards().any(|(channel, _)| channel == c) {
         true => c,
         false => first_manual,
     };
@@ -144,7 +144,7 @@ pub fn get_recording_routes(organ: &Organ, channels: &[FileChannel]) -> SavedFil
 /// Suggests a keyboard for each channel: the one its track is named after, the pedal
 /// for the lowest part, and the first manual for everything else.
 pub fn suggest_file_routes(organ: &Organ, channels: &[FileChannel]) -> SavedFileRoutes {
-    let keyboards: Vec<_> = (0..16).zip(&organ.manuals).collect();
+    let keyboards: Vec<_> = organ.list_keyboards().collect();
     let pedal = keyboards.iter().find(|(_, manual)| manual.is_pedal);
     let pedal = pedal.map(|(channel, _)| *channel);
     let find_by_name = |channel: &FileChannel| {

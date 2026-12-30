@@ -181,6 +181,36 @@ pub struct KeyboardResponse {
     input_device: Option<String>,
     /// Channel (0-15) the device sends
     input_channel: Option<u8>,
+    /// Added by the player, can be changed and removed
+    is_added: bool,
+    /// Indices of the stops that an added manual plays
+    picked_stops: Vec<usize>,
+    /// Place among the manuals, 0 is the lowest one. Unset for the pedal.
+    place: Option<usize>,
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct ManualOrderRequest {
+    /// Channels of all manuals from the lowest to the highest one, without the pedal. An
+    /// empty list brings back the order of the organ.
+    channels: Vec<u8>,
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct AddManualRequest {
+    name: String,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct AddManualResponse {
+    channel: u8,
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct ChangeManualRequest {
+    name: Option<String>,
+    /// Indices of all stops that it plays
+    stops: Option<BTreeSet<usize>>,
 }
 
 #[derive(Serialize, Clone, ToSchema)]
@@ -352,6 +382,32 @@ pub struct EnclosureResponse {
     channels: BTreeSet<u8>,
     /// MIDI device, channel and controller that move it. Unset if none is assigned.
     input: Option<String>,
+    /// Whether it is a crescendo pedal of the player
+    is_added: bool,
+    /// Numbers of the combinations that a crescendo pedal goes through
+    steps: Vec<u16>,
+    /// Place among the pedals from left to right
+    place: usize,
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct AddPedalRequest {
+    name: String,
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct PedalChangeRequest {
+    #[serde(default)]
+    name: Option<String>,
+    /// Numbers of combinations in the order in which the pedal plays them
+    #[serde(default)]
+    steps: Option<Vec<u16>>,
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct PedalOrderRequest {
+    /// IDs of all pedals from left to right. An empty list brings back the usual order.
+    ids: Vec<String>,
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -386,6 +442,11 @@ enum WsCommand {
     },
     PressButton {
         button: ConsoleButton,
+    },
+    /// All keys that this client holds now as (virtual channel, MIDI note). Has to be
+    /// repeated while there are any, see `KEYS_TIMEOUT`.
+    SetKeys {
+        keys: BTreeSet<(u8, u8)>,
     },
     PlayMidiFile,
     StopMidiFile,
@@ -545,6 +606,10 @@ macro_rules! require_config {
         skip_midi_file,
         set_midi_file_channel,
         set_enclosure,
+        add_pedal,
+        change_pedal,
+        remove_pedal,
+        set_pedal_order,
         clear_enclosure_binding,
         get_tremulants,
         set_tremulant,
@@ -555,6 +620,10 @@ macro_rules! require_config {
         clear_tremulant_binding,
         clear_button_binding,
         get_keyboards,
+        add_manual,
+        set_manual_order,
+        change_manual,
+        remove_manual,
         clear_keyboard_binding
     ),
     components(
@@ -579,11 +648,18 @@ macro_rules! require_config {
             CouplerResponse,
             EnclosureResponse,
             EnclosureUpdateRequest,
+            AddPedalRequest,
+            PedalChangeRequest,
+            PedalOrderRequest,
             TremulantResponse,
             TremulantSetRequest,
             MidiLearnStartRequest,
             MidiLearnStatusResponse,
-            KeyboardResponse
+            KeyboardResponse,
+            AddManualRequest,
+            ManualOrderRequest,
+            AddManualResponse,
+            ChangeManualRequest
         )
     ),
     tags(
@@ -844,12 +920,12 @@ async fn get_combinations(data: web::Data<ApiData>) -> impl Responder {
     let state = play.app_state.lock().unwrap();
     let saved = &state.combinations;
     let changed = state.find_changed_buttons();
-    let keyboards = state.organ.manuals.iter().enumerate();
+    let keyboards = state.organ.list_keyboards();
     // Without them a divisional wouldn't know its stops
     let keyboards = keyboards.filter(|_| state.organ.has_keyboards());
     let divisionals = keyboards.map(|(channel, manual)| DivisionalsResponse {
         keyboard: manual.id_str.clone(),
-        channel: channel as u8,
+        channel,
         count: saved
             .divisional_counts
             .get(&manual.id_str)
@@ -971,14 +1047,11 @@ async fn rename_combination(
 async fn delete_combination(path: web::Path<u16>, data: web::Data<ApiData>) -> impl Responder {
     let play = require_play!(data);
     let mut state = play.app_state.lock().unwrap();
-    if state.combinations.numbered.remove(&path).is_none() {
-        return HttpResponse::NotFound().body("Combination not found");
+    match state.delete_combination(*path, &play.audio_tx) {
+        Ok(true) => HttpResponse::Ok().json(serde_json::json!({ "status": "success" })),
+        Ok(false) => HttpResponse::NotFound().body("Combination not found"),
+        Err(e) => HttpResponse::InternalServerError().body(e.to_string()),
     }
-    if state.current_combination == Some(*path) {
-        state.current_combination = None;
-    }
-    state.combinations_changed();
-    HttpResponse::Ok().json(serde_json::json!({ "status": "success" }))
 }
 
 /// Lists the combinations 1 to 12, which older versions called presets.
@@ -1035,8 +1108,10 @@ async fn save_preset(
         return HttpResponse::BadRequest().body("Invalid slot");
     }
     let mut state = play.app_state.lock().unwrap();
-    state.save_combination(*path, Some(body.into_inner().name));
-    HttpResponse::Ok().json(serde_json::json!({ "status": "success" }))
+    match state.save_combination(*path, Some(body.into_inner().name), &play.audio_tx) {
+        Ok(_) => HttpResponse::Ok().json(serde_json::json!({ "status": "success" })),
+        Err(e) => HttpResponse::InternalServerError().body(e.to_string()),
+    }
 }
 
 // --- Audio & Config Handlers ---
@@ -1388,6 +1463,13 @@ async fn get_enclosures(data: web::Data<ApiData>) -> impl Responder {
     let state = play.app_state.lock().unwrap();
     let organ = &state.organ;
     let pedals = &state.midi_control_map.swell_pedals;
+    let order = state.console_settings.list_pedals(organ);
+    let steps_of = |id: &str| {
+        let mut added = state.console_settings.pedals.iter();
+        added
+            .find(|pedal| pedal.id == id)
+            .map(|pedal| pedal.steps.clone())
+    };
     let enclosures: Vec<EnclosureResponse> = organ
         .enclosures
         .iter()
@@ -1399,6 +1481,9 @@ async fn get_enclosures(data: web::Data<ApiData>) -> impl Responder {
             position: state.enclosure_positions[index],
             channels: organ.list_enclosure_channels(index),
             input: pedals.get(&enclosure.id_str).map(describe_pedal_input),
+            is_added: enclosure.is_added,
+            steps: steps_of(&enclosure.id_str).unwrap_or_default(),
+            place: order.iter().position(|&i| i == index).unwrap_or(index),
         })
         .collect();
     HttpResponse::Ok().json(enclosures)
@@ -1424,6 +1509,80 @@ async fn set_enclosure(
     match state.set_enclosure_position(index, body.position, &play.audio_tx) {
         Ok(()) => HttpResponse::Ok().json(serde_json::json!({"status": "success"})),
         Err(e) => HttpResponse::InternalServerError().body(e.to_string()),
+    }
+}
+
+/// Adds a crescendo pedal, which goes through combinations.
+#[utoipa::path(
+    post, path = "/pedals", tag = "Stops",
+    request_body = AddPedalRequest,
+    responses((status = 200, description = "ID of the new pedal"), (status = 400))
+)]
+async fn add_pedal(body: web::Json<AddPedalRequest>, data: web::Data<ApiData>) -> impl Responder {
+    let play = require_play!(data);
+    let name = body.name.trim();
+    if name.is_empty() {
+        return HttpResponse::BadRequest().body("The pedal needs a name");
+    }
+    let id = play.app_state.lock().unwrap().add_pedal(name.to_string());
+    HttpResponse::Ok().json(serde_json::json!({ "id": id }))
+}
+
+/// Renames an added pedal or chooses the combinations that it goes through.
+#[utoipa::path(
+    post, path = "/pedals/{pedal_id}", tag = "Stops",
+    request_body = PedalChangeRequest,
+    params(("pedal_id" = String, Path, description = "Enclosure ID of the pedal")),
+    responses((status = 200), (status = 400))
+)]
+async fn change_pedal(
+    path: web::Path<String>,
+    body: web::Json<PedalChangeRequest>,
+    data: web::Data<ApiData>,
+) -> impl Responder {
+    let play = require_play!(data);
+    let PedalChangeRequest { name, steps } = body.into_inner();
+    let name = name.map(|name| name.trim().to_string());
+    if name.as_ref().is_some_and(String::is_empty) {
+        return HttpResponse::BadRequest().body("The pedal needs a name");
+    }
+    let mut state = play.app_state.lock().unwrap();
+    match state.change_pedal(&path, name, steps, &play.audio_tx) {
+        Ok(()) => HttpResponse::Ok().json(serde_json::json!({"status": "success"})),
+        Err(e) => HttpResponse::BadRequest().body(e.to_string()),
+    }
+}
+
+/// Removes an added pedal. Its combinations stay.
+#[utoipa::path(
+    delete, path = "/pedals/{pedal_id}", tag = "Stops",
+    params(("pedal_id" = String, Path, description = "Enclosure ID of the pedal")),
+    responses((status = 200), (status = 400))
+)]
+async fn remove_pedal(path: web::Path<String>, data: web::Data<ApiData>) -> impl Responder {
+    let play = require_play!(data);
+    let mut state = play.app_state.lock().unwrap();
+    match state.remove_pedal(&path, &play.audio_tx) {
+        Ok(()) => HttpResponse::Ok().json(serde_json::json!({"status": "success"})),
+        Err(e) => HttpResponse::BadRequest().body(e.to_string()),
+    }
+}
+
+/// Places the swell pedals and added ones of the console. Changes only what the page shows.
+#[utoipa::path(
+    post, path = "/pedals/order", tag = "Stops",
+    request_body = PedalOrderRequest,
+    responses((status = 200), (status = 400))
+)]
+async fn set_pedal_order(
+    body: web::Json<PedalOrderRequest>,
+    data: web::Data<ApiData>,
+) -> impl Responder {
+    let play = require_play!(data);
+    let mut state = play.app_state.lock().unwrap();
+    match state.set_pedal_order(body.into_inner().ids) {
+        Ok(()) => HttpResponse::Ok().json(serde_json::json!({"status": "success"})),
+        Err(e) => HttpResponse::BadRequest().body(e.to_string()),
     }
 }
 
@@ -1526,8 +1685,8 @@ async fn midi_learn_start(
             let stop_channels = state.organ.list_stop_channels(stop_index);
             let has_keyboards = state.organ.has_keyboards();
             let channel = match body.channel {
+                Some(c) if stop_channels.contains(&c) => c,
                 _ if has_keyboards => stop_channels[0],
-                Some(c) if c <= 15 => c,
                 _ => return HttpResponse::BadRequest().body("channel (0-15) is required"),
             };
             let is_enable = body.is_enable.unwrap_or(true);
@@ -1577,12 +1736,10 @@ async fn midi_learn_start(
             (WebLearnTarget::Button(button), label)
         }
         "keyboard" => {
-            let (channel, name) = match body
-                .channel
-                .and_then(|c| Some((c, state.organ.manuals.get(c as usize)?.name.clone())))
-            {
-                Some(keyboard) => keyboard,
-                None => return HttpResponse::NotFound().body("Keyboard not found"),
+            let mut keyboards = state.organ.list_keyboards();
+            let keyboard = keyboards.find(|(channel, _)| Some(*channel) == body.channel);
+            let Some((channel, name)) = keyboard.map(|(c, manual)| (c, manual.name.clone())) else {
+                return HttpResponse::NotFound().body("Keyboard not found");
             };
             let part = ConsolePart::Keyboard(channel);
             (WebLearnTarget::ConsolePart(part), name)
@@ -1649,6 +1806,14 @@ fn tick_learn_session(state: &mut AppState) -> Option<MidiLearnStatusResponse> {
     }
 
     if let WebLearnTarget::ConsolePart(part) = session.target {
+        if state.is_part_outdated(session.started_at) {
+            state.web_learn_session = None;
+            return Some(MidiLearnStatusResponse {
+                state: "idle".into(),
+                target_name: None,
+                event_description: None,
+            });
+        }
         let description = state.assign_played_part(part, session.started_at)?;
         state.web_learn_session = None;
         return Some(MidiLearnStatusResponse {
@@ -1763,11 +1928,10 @@ async fn clear_stop_binding(
         return HttpResponse::BadRequest().body("Channel ID > 15");
     }
     let mut state = play.app_state.lock().unwrap();
-    for own in state.organ.list_stop_channels(stop_index) {
-        if own == channel || state.organ.has_keyboards() {
-            state.midi_control_map.clear_stop(stop_index, own);
-        }
-    }
+    let channels = state.organ.list_stop_channels(stop_index);
+    let is_playable = channels.contains(&channel);
+    let cleared = if is_playable { channel } else { channels[0] };
+    state.midi_control_map.clear_stop(stop_index, cleared);
     let organ_id = state.organ_id.clone();
     let _ = state.midi_control_map.save(&organ_id);
     state.add_midi_log(format!(
@@ -1824,20 +1988,104 @@ async fn clear_button_binding(
 async fn get_keyboards(data: web::Data<ApiData>) -> impl Responder {
     let play = require_play!(data);
     let state = play.app_state.lock().unwrap();
+    let order = state.console_settings.list_from_below(&state.organ);
     let keyboards: Vec<KeyboardResponse> = state
         .get_keyboards()
         .into_iter()
-        .map(|(channel, name, input)| KeyboardResponse {
-            name,
-            is_pedal: state.organ.manuals[channel as usize].is_pedal,
-            first_note: state.organ.manuals[channel as usize].key_range().0,
-            key_count: state.organ.manuals[channel as usize].key_range().1,
-            channel,
-            input_channel: input.as_ref().map(|i| i.channel),
-            input_device: input.map(|i| i.device),
+        .map(|(channel, name, input)| {
+            let manual = &state.organ.manuals[channel as usize];
+            let (first_note, key_count) = manual.key_range();
+            KeyboardResponse {
+                name,
+                is_pedal: manual.is_pedal,
+                first_note,
+                key_count,
+                channel,
+                input_channel: input.as_ref().map(|i| i.channel),
+                input_device: input.map(|i| i.device),
+                is_added: manual.is_added,
+                picked_stops: manual.picked_stops.iter().copied().collect(),
+                place: order.iter().position(|&other| other == channel),
+            }
         })
         .collect();
     HttpResponse::Ok().json(keyboards)
+}
+
+/// Adds a manual that the organ doesn't have. It has no stops at first.
+#[utoipa::path(
+    post, path = "/keyboards", tag = "MIDI Learn",
+    request_body = AddManualRequest,
+    responses((status = 200, body = AddManualResponse), (status = 400))
+)]
+async fn add_manual(body: web::Json<AddManualRequest>, data: web::Data<ApiData>) -> impl Responder {
+    let play = require_play!(data);
+    let name = body.name.trim().to_string();
+    if name.is_empty() {
+        return HttpResponse::BadRequest().body("The manual needs a name");
+    }
+    match play.app_state.lock().unwrap().add_manual(name) {
+        Ok(channel) => HttpResponse::Ok().json(AddManualResponse { channel }),
+        Err(e) => HttpResponse::BadRequest().body(e.to_string()),
+    }
+}
+
+/// Places the manuals of the console. Changes only what the page shows.
+#[utoipa::path(
+    post, path = "/keyboards/order", tag = "MIDI Learn",
+    request_body = ManualOrderRequest,
+    responses((status = 200), (status = 400))
+)]
+async fn set_manual_order(
+    body: web::Json<ManualOrderRequest>,
+    data: web::Data<ApiData>,
+) -> impl Responder {
+    let play = require_play!(data);
+    let mut state = play.app_state.lock().unwrap();
+    match state.set_manual_order(&body.channels) {
+        Ok(()) => HttpResponse::Ok().json(serde_json::json!({"status": "success"})),
+        Err(e) => HttpResponse::BadRequest().body(e.to_string()),
+    }
+}
+
+/// Renames an added manual or chooses the stops of the organ that it plays.
+#[utoipa::path(
+    post, path = "/keyboards/{channel}", tag = "MIDI Learn",
+    params(("channel" = u8, Path, description = "Channel of the added manual")),
+    request_body = ChangeManualRequest,
+    responses((status = 200), (status = 400))
+)]
+async fn change_manual(
+    path: web::Path<u8>,
+    body: web::Json<ChangeManualRequest>,
+    data: web::Data<ApiData>,
+) -> impl Responder {
+    let play = require_play!(data);
+    let ChangeManualRequest { name, stops } = body.into_inner();
+    let name = name.map(|name| name.trim().to_string());
+    if name.as_ref().is_some_and(|name| name.is_empty()) {
+        return HttpResponse::BadRequest().body("The manual needs a name");
+    }
+    let mut state = play.app_state.lock().unwrap();
+    match state.change_manual(path.into_inner(), name, stops, &play.audio_tx) {
+        Ok(()) => HttpResponse::Ok().json(serde_json::json!({"status": "success"})),
+        Err(e) => HttpResponse::BadRequest().body(e.to_string()),
+    }
+}
+
+/// Removes an added manual with its divisionals and the keyboard assigned to it.
+#[utoipa::path(
+    delete, path = "/keyboards/{channel}", tag = "MIDI Learn",
+    params(("channel" = u8, Path, description = "Channel of the added manual")),
+    responses((status = 200), (status = 400))
+)]
+async fn remove_manual(path: web::Path<u8>, data: web::Data<ApiData>) -> impl Responder {
+    let play = require_play!(data);
+    let mut state = play.app_state.lock().unwrap();
+    match state.remove_manual(path.into_inner(), &play.audio_tx) {
+        Ok(()) => HttpResponse::Ok().json(serde_json::json!({"status": "success"})),
+        Err(e) => HttpResponse::BadRequest().body(e.to_string()),
+    }
 }
 
 /// Returns the open MIDI file with the keyboards that play its channels, or null.
@@ -2738,7 +2986,27 @@ fn is_own_page(req: &HttpRequest) -> bool {
     origin_host.is_some() && hosts.contains(&origin_host)
 }
 
-fn run_command(data: &web::Data<ApiData>, text: &str) -> anyhow::Result<()> {
+/// Keys are released if a client that holds them is silent for longer, e.g. because a tablet
+/// has lost its network.
+const KEYS_TIMEOUT: Duration = Duration::from_secs(3);
+
+type Keys = BTreeSet<(u8, u8)>;
+
+fn release_keys(data: &web::Data<ApiData>, held_keys: &mut Keys) {
+    let held_keys = std::mem::take(held_keys);
+    if held_keys.is_empty() {
+        return;
+    }
+    if let Some(play) = get_play(data) {
+        let mut state = play.app_state.lock().unwrap();
+        if let Err(e) = state.change_keys(&held_keys, &Keys::new(), &play.audio_tx) {
+            log::warn!("Could not release the keys of a web client: {:#}", e);
+        }
+    }
+}
+
+/// `held_keys` are those that the same client held before.
+fn run_command(data: &web::Data<ApiData>, text: &str, held_keys: &mut Keys) -> anyhow::Result<()> {
     let command = serde_json::from_str(text)?;
     let play = get_play(data).context("No organ is loaded")?;
     let mut state = play.app_state.lock().unwrap();
@@ -2774,6 +3042,13 @@ fn run_command(data: &web::Data<ApiData>, text: &str) -> anyhow::Result<()> {
             state.set_enclosure_position(index.context("Enclosure not found")?, position, tx)
         }
         WsCommand::PressButton { button } => state.press_button(button, tx),
+        WsCommand::SetKeys { keys } => {
+            let channels: Vec<u8> = state.organ.list_keyboards().map(|(c, _)| c).collect();
+            let is_key = |&(channel, note): &(u8, u8)| channels.contains(&channel) && note < 128;
+            anyhow::ensure!(keys.iter().all(is_key), "Key not found");
+            let before = std::mem::replace(held_keys, keys);
+            state.change_keys(&before, held_keys, tx)
+        }
         WsCommand::PlayMidiFile => state.play_midi_file(&play.tui_tx),
         WsCommand::StopMidiFile => state.stop_midi_file(tx),
         WsCommand::SeekMidiFile { position } => state.seek_midi_file(position, tx),
@@ -2830,8 +3105,13 @@ async fn ws_handler(
             }
         }
 
+        let mut held_keys = Keys::new();
+        let mut last_command = tokio::time::Instant::now();
         loop {
             tokio::select! {
+                () = tokio::time::sleep_until(last_command + KEYS_TIMEOUT), if !held_keys.is_empty() => {
+                    release_keys(&data, &mut held_keys);
+                }
                 ws_msg = msg_stream.next() => match ws_msg {
                     Some(Ok(actix_ws::Message::Ping(b))) => {
                         if session.pong(&b).await.is_err() {
@@ -2843,7 +3123,8 @@ async fn ws_handler(
                         break;
                     }
                     Some(Ok(actix_ws::Message::Text(text))) => {
-                        let answer = match run_command(&data, &text) {
+                        last_command = tokio::time::Instant::now();
+                        let answer = match run_command(&data, &text, &mut held_keys) {
                             Ok(()) => WsMessage::CommandDone,
                             Err(e) => {
                                 log::warn!("WebSocket command failed: {:#}", e);
@@ -2893,6 +3174,7 @@ async fn ws_handler(
                 },
             }
         }
+        release_keys(&data, &mut held_keys);
     });
 
     Ok(response)
@@ -3097,6 +3379,11 @@ pub fn start_api_server(
                     web::post().to(set_midi_file_channel),
                 )
                 .route("/enclosures/{enclosure_id}", web::post().to(set_enclosure))
+                .route("/pedals", web::post().to(add_pedal))
+                // Before the one with an ID, which would match, too
+                .route("/pedals/order", web::post().to(set_pedal_order))
+                .route("/pedals/{pedal_id}", web::post().to(change_pedal))
+                .route("/pedals/{pedal_id}", web::delete().to(remove_pedal))
                 .route(
                     "/midi-bindings/enclosure/{enclosure_id}",
                     web::delete().to(clear_enclosure_binding),
@@ -3126,6 +3413,11 @@ pub fn start_api_server(
                     web::delete().to(clear_keyboard_binding),
                 )
                 .route("/keyboards", web::get().to(get_keyboards))
+                .route("/keyboards", web::post().to(add_manual))
+                // Before the one with a channel, which would match, too
+                .route("/keyboards/order", web::post().to(set_manual_order))
+                .route("/keyboards/{channel}", web::post().to(change_manual))
+                .route("/keyboards/{channel}", web::delete().to(remove_manual))
                 // Config-mode routes (return 503 outside config mode)
                 .route("/config", web::get().to(get_config_state))
                 .route("/config/audio-device", web::post().to(config_set_audio_device))

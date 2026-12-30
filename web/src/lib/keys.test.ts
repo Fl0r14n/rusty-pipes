@@ -32,8 +32,12 @@ describe('setHeldNotes', () => {
 
 describe('arrangeKeyboards', () => {
   it('puts the highest manual on top and the pedalboard at the bottom', () => {
-    const keyboards = [0, 1, 2, 3].map(channel => ({ channel, is_pedal: channel === 0 }))
+    const keyboards = [0, 2, 1, 3].map((channel, place) => ({
+      channel,
+      place: channel === 0 ? null : place,
+      is_pedal: channel === 0
+    }))
     const { manuals, pedalboards } = arrangeKeyboards(keyboards)
-    expect([...manuals, ...pedalboards].map(({ channel }) => channel)).toEqual([3, 2, 1, 0])
+    expect([...manuals, ...pedalboards].map(({ channel }) => channel)).toEqual([3, 1, 2, 0])
   })
 })

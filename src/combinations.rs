@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
-use crate::organ_state::OrganState;
+use crate::{organ::Organ, organ_state::OrganState};
 
 /// The highest number that three digits can call.
 pub const MAX_NUMBER: u16 = 999;
@@ -93,6 +93,37 @@ impl Combinations {
         numbers.find(|number| !self.numbered.contains_key(number))
     }
 
+    /// Older versions could save a stop for channels without a keyboard. A manual that is added
+    /// later would take them over.
+    pub fn move_stops_to_keyboards(&mut self, organ: &Organ) {
+        for Combination { state, .. } in self.numbered.values_mut() {
+            for stop in &mut state.stops {
+                let Some(index) = stop.find_in(organ, state.stop_count) else {
+                    continue;
+                };
+                let channels = organ.resolve_stop_channels(index, &stop.channels);
+                if !channels.is_empty() {
+                    stop.channels = channels;
+                }
+            }
+        }
+    }
+
+    /// Forgets everything that belongs to a keyboard.
+    pub fn remove_keyboard(&mut self, channel: u8, keyboard_id: &str) {
+        self.divisionals.remove(keyboard_id);
+        self.divisional_counts.remove(keyboard_id);
+        for combination in self.numbered.values_mut() {
+            for stop in &mut combination.state.stops {
+                stop.channels.remove(&channel);
+            }
+            combination
+                .state
+                .stops
+                .retain(|stop| !stop.channels.is_empty());
+        }
+    }
+
     pub fn find_previous(&self, current: Option<u16>) -> Option<u16> {
         let current = current?;
         self.numbered.range(..current).next_back().map(|(n, _)| *n)
@@ -129,7 +160,13 @@ impl TypedNumber {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
+
     use super::*;
+    use crate::{
+        organ::{Manual, Stop},
+        organ_state::SavedStop,
+    };
 
     #[test]
     fn new_combinations_never_replace_others() {
@@ -177,6 +214,35 @@ mod tests {
         assert_eq!(combinations.find_free(Some(MAX_NUMBER)), Some(1));
         combinations.numbered.insert(1, Combination::default());
         assert_eq!(combinations.find_free(Some(MAX_NUMBER)), Some(2));
+    }
+
+    #[test]
+    fn stops_of_older_versions_move_to_their_keyboard() {
+        let stop = Stop {
+            name: "Principal".to_string(),
+            manual_id: Some("I".to_string()),
+            ..Default::default()
+        };
+        let organ = Organ {
+            manuals: vec![Manual {
+                id_str: "I".to_string(),
+                ..Default::default()
+            }],
+            stops: vec![stop],
+            ..Default::default()
+        };
+        let saved = SavedStop {
+            index: 0,
+            name: "Principal".to_string(),
+            channels: BTreeSet::from([4]),
+        };
+        let mut combinations = Combinations::default();
+        let combination = combinations.numbered.entry(1).or_default();
+        combination.state.stop_count = 1;
+        combination.state.stops.push(saved);
+        combinations.move_stops_to_keyboards(&organ);
+        let stops = &combinations.numbered[&1].state.stops;
+        assert_eq!(stops[0].channels, BTreeSet::from([0]));
     }
 
     #[test]

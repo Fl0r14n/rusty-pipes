@@ -49,7 +49,9 @@ impl KeyboardsTuiState {
                 _ => 0,
             };
             if step != 0 {
-                let route = find_next_route(*route, step, state.get_keyboards().len());
+                let keyboards = state.organ.list_keyboards();
+                let channels: Vec<u8> = keyboards.map(|(channel, _)| channel).collect();
+                let route = find_next_route(*route, step, &channels);
                 if let Err(e) = state.set_file_route(channel.channel, route) {
                     state.add_midi_log(format!("ERROR: {}", e));
                 }
@@ -79,7 +81,7 @@ impl KeyboardsTuiState {
     pub fn check_for_midi_input(&mut self, app_state: &Arc<Mutex<AppState>>) {
         if let Some((part, since)) = self.learning {
             let mut state = app_state.lock().unwrap();
-            if state.assign_played_part(part, since).is_some() {
+            if state.is_part_outdated(since) || state.assign_played_part(part, since).is_some() {
                 self.learning = None;
             }
         }
@@ -87,11 +89,13 @@ impl KeyboardsTuiState {
 }
 
 /// The next choice for a channel of a MIDI file: a keyboard, or none after the last one.
-fn find_next_route(route: Option<u8>, step: i32, keyboard_count: usize) -> Option<u8> {
-    let count = keyboard_count as i32 + 1;
-    let current = route.map_or(count - 1, i32::from);
-    let next = (current + step).rem_euclid(count);
-    (next < count - 1).then_some(next as u8)
+fn find_next_route(route: Option<u8>, step: i32, channels: &[u8]) -> Option<u8> {
+    let count = channels.len() as i32 + 1;
+    let current = channels.iter().position(|&channel| Some(channel) == route);
+    let current = current.map_or(count - 1, |index| index as i32);
+    channels
+        .get((current + step).rem_euclid(count) as usize)
+        .copied()
 }
 
 pub fn draw_keyboards(frame: &mut Frame, state: &mut KeyboardsTuiState, app_state: &AppState) {
@@ -184,10 +188,13 @@ mod tests {
 
     #[test]
     fn goes_through_all_keyboards_and_off() {
-        assert_eq!(find_next_route(Some(0), 1, 2), Some(1));
-        assert_eq!(find_next_route(Some(1), 1, 2), None);
-        assert_eq!(find_next_route(None, 1, 2), Some(0));
-        assert_eq!(find_next_route(Some(0), -1, 2), None);
-        assert_eq!(find_next_route(None, -1, 2), Some(1));
+        assert_eq!(find_next_route(Some(0), 1, &[0, 1]), Some(1));
+        assert_eq!(find_next_route(Some(1), 1, &[0, 1]), None);
+        assert_eq!(find_next_route(None, 1, &[0, 1]), Some(0));
+        assert_eq!(find_next_route(Some(0), -1, &[0, 1]), None);
+        assert_eq!(find_next_route(None, -1, &[0, 1]), Some(1));
+        // An added manual was removed
+        assert_eq!(find_next_route(Some(1), 1, &[0, 1, 3]), Some(3));
+        assert_eq!(find_next_route(Some(3), 1, &[0, 1, 3]), None);
     }
 }

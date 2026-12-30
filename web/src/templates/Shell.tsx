@@ -7,6 +7,8 @@ export interface Section {
   id: string
   label: string
   hint?: string
+  /** The content names itself */
+  hasOwnTitle?: boolean
   extra?: ReactNode
   content: ReactNode
 }
@@ -45,15 +47,17 @@ export const Shell = ({ title, tab, onTabChange, sections, actions, panel, foote
       </header>
       <div className="mx-auto flex w-full max-w-7xl flex-1 items-start gap-4 p-3 pb-[calc(1.5rem+env(safe-area-inset-bottom))] lg:p-4">
         <main className="min-w-0 flex-1">
-          {sections.map(({ id, label, hint, extra, content }) => (
+          {sections.map(({ id, label, hint, hasOwnTitle, extra, content }) => (
             <TabsContent key={id} value={id}>
-              <div className="mt-1 mb-4 flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
-                <div>
-                  <h2 className="text-lg font-semibold">{label}</h2>
-                  {hint && <p className="text-sm text-muted-foreground">{hint}</p>}
+              {!hasOwnTitle && (
+                <div className="mt-1 mb-4 flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
+                  <div>
+                    <h2 className="text-lg font-semibold">{label}</h2>
+                    {hint && <p className="text-sm text-muted-foreground">{hint}</p>}
+                  </div>
+                  {extra}
                 </div>
-                {extra}
-              </div>
+              )}
               {content}
             </TabsContent>
           ))}

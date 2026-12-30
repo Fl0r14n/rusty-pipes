@@ -5,7 +5,7 @@ import { attempt } from '../lib/actions'
 import { api } from '../lib/api'
 import { channelChoices } from '../lib/format'
 import { t } from '../lib/i18n'
-import { useAudio, useCombinations, useCouplers, useEnclosures, useMidiFile, useOrgan, useStops } from '../lib/queries'
+import { useAudio, useCombinations, useCouplers, useMidiFile, useOrgan, useStops } from '../lib/queries'
 import { SelectSetting } from '../molecules/SelectSetting'
 import { AddOrganButton } from '../organisms/AddOrganButton'
 import { AudioSection } from '../organisms/AudioSection'
@@ -29,7 +29,6 @@ export const PlayPage = ({ tab, onTabChange }: PlayPageProps) => {
   const { data: organ } = useOrgan()
   const { data: stops = [] } = useStops()
   const { data: couplers = [] } = useCouplers()
-  const { data: enclosures = [] } = useEnclosures()
   const { data: file } = useMidiFile()
   const { data: audio } = useAudio()
   const { data: combinations } = useCombinations()
@@ -57,7 +56,7 @@ export const PlayPage = ({ tab, onTabChange }: PlayPageProps) => {
     {
       id: 'keyboards',
       label: t('keyboards_title'),
-      hint: enclosures.length > 0 ? `${t('keyboards_hint')} ${t('pedal_hint')}` : t('keyboards_hint'),
+      hasOwnTitle: true,
       content: <KeyboardsSection />
     },
     { id: 'audio', label: t('tab_audio'), content: <AudioSection /> },

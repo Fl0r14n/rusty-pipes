@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'bun:test'
-import type { Coupler, MidiDevice } from './api'
-import { describeMapping, describeRecording, formatFileSize, isStopOn, listDivisions, stopName, titleOf } from './format'
+import type { Coupler, Keyboard, MidiDevice } from './api'
+import { describeMapping, describePosition, describeRecording, formatFileSize, isStopOn, listDivisions, stopName, titleOf } from './format'
 import { findLanguage, setTranslations, t } from './i18n'
 
 const languages = ['en', 'de', 'pt-BR'].map(code => ({ code, native_name: code, flag: '' }))
@@ -44,9 +44,15 @@ describe('stops', () => {
   })
 
   it('a stop is only on if its own keyboard plays it', () => {
-    expect(isStopOn({ ...stop('Principal'), active_channels: [0] })).toBe(false)
-    expect(isStopOn({ ...stop('Principal'), active_channels: [0, 1] })).toBe(true)
-    expect(isStopOn({ ...stop('Principal'), channel: null, active_channels: [0] })).toBe(true)
+    expect(isStopOn({ ...stop('Principal'), active_channels: [0] }, [])).toBe(false)
+    expect(isStopOn({ ...stop('Principal'), active_channels: [0, 1] }, [])).toBe(true)
+    expect(isStopOn({ ...stop('Principal'), channel: null, active_channels: [0] }, [])).toBe(true)
+  })
+
+  it('an added manual does not switch a stop without a keyboard on', () => {
+    const added = [{ channel: 4, is_added: true } as Keyboard]
+    expect(isStopOn({ ...stop('Principal'), channel: null, active_channels: [4] }, added)).toBe(false)
+    expect(isStopOn({ ...stop('Principal'), channel: null, active_channels: [1, 4] }, added)).toBe(true)
   })
 
   it('the division is removed from the name', () => {
@@ -54,6 +60,17 @@ describe('stops', () => {
     expect(stopName(stop("P. Subbass 16'", 'P'))).toBe("Subbass 16'")
     expect(stopName(stop("Principal 8'", 'P'))).toBe("Principal 8'")
     expect(stopName(stop("Gedackt 8'"))).toBe("Gedackt 8'")
+  })
+
+  it('puts added manuals with their picked stops where the player has placed them', () => {
+    const stops = ['Subbass', 'Principal', 'Keys'].map((name, index) => ({ ...stop(name, 'HW', name === 'Keys'), index }))
+    const own = { name: 'HW', channel: 1, place: 1, is_added: false, picked_stops: [] as number[] } as Keyboard
+    const added = { ...own, name: 'Manual 4', channel: 4, place: 0, is_added: true, picked_stops: [1] }
+    const ofHW = stops.map(other => ({ ...other, keyboard: 'HW' }))
+    const divisions = listDivisions(ofHW, [], [own, added])
+    expect(divisions.map(({ stops: group }) => group.map(({ name }) => name))).toEqual([['Principal'], ['Subbass', 'Principal'], ['Keys']])
+    expect(divisions[0]?.added).toBe(added)
+    expect(listDivisions(ofHW, [], [own, { ...added, place: 2 }])[1]?.name).toBe('Manual 4')
   })
 
   it('key noises come last in a group of their own', () => {
@@ -115,5 +132,26 @@ describe('recordings', () => {
   it('tells the kind, length and organ', () => {
     expect(describeRecording(ours)).toBe('MIDI · 1:05 · St_Anna')
     expect(describeRecording({ ...ours, name: 'My evening.mid' })).toBe('MIDI · 1:05')
+  })
+})
+
+describe('describePosition', () => {
+  it('says how far a swell pedal is open', () => {
+    expect(describePosition({ is_added: false, steps: [] }, 64)).toBe('50%')
+  })
+
+  it('says the step of a crescendo as the server counts it', () => {
+    const steps = [5, 7, 9]
+    const positions = [0, 1, 42, 43, 84, 85, 127]
+    expect(positions.map(position => describePosition({ is_added: true, steps }, position))).toEqual([
+      '0 / 3',
+      '1 / 3 · 005',
+      '1 / 3 · 005',
+      '2 / 3 · 007',
+      '2 / 3 · 007',
+      '3 / 3 · 009',
+      '3 / 3 · 009'
+    ])
+    expect(describePosition({ is_added: true, steps: [] }, 127)).toBe('0 / 0')
   })
 })

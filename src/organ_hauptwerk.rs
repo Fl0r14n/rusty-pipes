@@ -1438,6 +1438,7 @@ fn read_enclosures<'a>(
             name: xml.name.clone(),
             id_str: xml.id.clone(),
             min_level_percent: 100,
+            is_added: false,
         })
         .collect();
     let mut enclosures_of_rank: HashMap<String, BTreeSet<usize>> = HashMap::new();
@@ -1590,7 +1591,7 @@ fn read_manuals(
                 .unwrap_or(0),
             name: keyboard.name,
             id_str: keyboard.id.clone(),
-            divisional_count: 0,
+            ..Default::default()
         });
         hints.push((keyboard.primary_division_id, keyboard.id));
     }

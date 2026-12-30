@@ -85,6 +85,38 @@ pub fn web_translations() -> Value {
     s.insert("generals_add".into(), t!("web.generals_add").into());
     s.insert("divisionals_add".into(), t!("web.divisionals_add").into());
     s.insert("button_count".into(), t!("web.button_count").into());
+    s.insert("manual_add".into(), t!("web.manual_add").into());
+    s.insert("manual_add_hint".into(), t!("web.manual_add_hint").into());
+    s.insert("manual_edit".into(), t!("web.manual_edit").into());
+    s.insert("manual_remove".into(), t!("web.manual_remove").into());
+    s.insert(
+        "manual_remove_hint".into(),
+        t!("web.manual_remove_hint").into(),
+    );
+    s.insert("stops_choose".into(), t!("web.stops_choose").into());
+    s.insert("manual_move".into(), t!("web.manual_move").into());
+    s.insert(
+        "manual_order_reset".into(),
+        t!("web.manual_order_reset").into(),
+    );
+    s.insert("manuals".into(), t!("web.manuals").into());
+    s.insert("pedals".into(), t!("web.pedals").into());
+    s.insert("pedal_add".into(), t!("web.pedal_add").into());
+    s.insert("pedal_add_hint".into(), t!("web.pedal_add_hint").into());
+    s.insert("pedal_edit".into(), t!("web.pedal_edit").into());
+    s.insert("crescendo".into(), t!("web.crescendo").into());
+    s.insert("steps_choose".into(), t!("web.steps_choose").into());
+    s.insert("steps_hint".into(), t!("web.steps_hint").into());
+    s.insert("steps_none".into(), t!("web.steps_none").into());
+    s.insert("pedal_remove".into(), t!("web.pedal_remove").into());
+    s.insert(
+        "pedal_remove_hint".into(),
+        t!("web.pedal_remove_hint").into(),
+    );
+    s.insert(
+        "manual_name_fmt".into(),
+        t!("gui.default_manual_name_fmt").into(),
+    );
     s.insert("combination_set".into(), t!("web.combination_set").into());
     s.insert(
         "combination_set_hint".into(),
@@ -195,7 +227,7 @@ pub fn web_translations() -> Value {
 
     // Organ list
     s.insert("keyboards_title".into(), t!("keyboards.title").into());
-    s.insert("keyboards_hint".into(), t!("keyboards.hint").into());
+    s.insert("keyboards_hint".into(), t!("web.keyboards_hint").into());
     s.insert("keyboards_none".into(), t!("keyboards.none").into());
     s.insert(
         "keyboards_not_assigned".into(),
@@ -437,7 +469,6 @@ pub fn web_translations() -> Value {
     );
     s.insert("learn_waiting".into(), t!("web.learn_waiting").into());
     s.insert("swell_pedal".into(), t!("gui.swell_pedal").into());
-    s.insert("pedal_hint".into(), t!("keyboards.pedal_hint").into());
     s.insert("file_title".into(), t!("keyboards.file_title").into());
     s.insert("player_title".into(), t!("gui.midi_player_label").into());
     s.insert("player_no_file".into(), t!("gui.midi_player_nofile").into());

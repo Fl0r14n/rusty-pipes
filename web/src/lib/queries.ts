@@ -6,6 +6,7 @@ import {
   type Config,
   type Coupler,
   type Enclosure,
+  type Keyboard,
   type MidiFile,
   type PlayerProgress,
   type Stop
@@ -82,3 +83,15 @@ export const patchConfig = (change: Partial<AudioConfig> & { organ_file?: string
     ...config,
     settings: { ...config.settings, ...change }
   }))
+
+/** Shows a new order of the manuals at once, given by their channels from below */
+export const setManualPlaces = (channels: number[]) =>
+  patch<Keyboard[]>('keyboards', keyboards =>
+    keyboards.map(other => (channels.includes(other.channel) ? { ...other, place: channels.indexOf(other.channel) } : other))
+  )
+
+/** The same for the pedals, given by their IDs from left to right */
+export const setPedalPlaces = (ids: string[]) =>
+  patch<Enclosure[]>('enclosures', enclosures =>
+    enclosures.map(other => (ids.includes(other.id) ? { ...other, place: ids.indexOf(other.id) } : other))
+  )
