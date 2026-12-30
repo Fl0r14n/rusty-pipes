@@ -1,4 +1,4 @@
-import type { Coupler, Enclosure, Keyboard, MidiDevice, Recording, Stop } from './api'
+import type { Coupler, Keyboard, MidiDevice, Recording, Stop } from './api'
 import { t } from './i18n'
 
 const DIVISION_NAMES: Record<string, string> = {
@@ -33,6 +33,16 @@ interface Division {
   couplers: Coupler[]
   /** Set if the player has added it and picked its stops */
   added?: Keyboard
+}
+
+/** The stops of a keyboard as they stand together on the console, or all in one if the organ definition doesn't place them */
+export const listColumns = (stops: Stop[]) => {
+  const columns = new Map<number, Stop[]>()
+  for (const stop of stops) {
+    const column = stop.column ?? Infinity
+    columns.set(column, [...(columns.get(column) ?? []), stop])
+  }
+  return [...columns].toSorted(([a], [b]) => (a < b ? -1 : 1)).map(([, column]) => column)
 }
 
 /** Groups the stops and couplers by the keyboard that they belong to, the pedal first and then from the lowest manual up */
@@ -114,11 +124,3 @@ export const describeRecording = ({ name, kind, size, duration }: Recording) =>
   ]
     .filter(Boolean)
     .join(' · ')
-
-/** Shown below a pedal: how far it is open, or the step of a crescendo and its combination */
-export const describePosition = ({ is_added, steps }: Pick<Enclosure, 'is_added' | 'steps'>, position: number) => {
-  if (!is_added) return `${Math.round((position / OPEN) * 100)}%`
-  const step = Math.ceil((position * steps.length) / OPEN)
-  const number = steps[step - 1]
-  return `${step} / ${steps.length}${number === undefined ? '' : ` · ${formatNumber(number)}`}`
-}

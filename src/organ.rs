@@ -17,6 +17,7 @@ use crate::console_settings::ConsoleSettings;
 use crate::organ_flac::{self, FlacSample};
 use crate::organ_grandorgue;
 use crate::organ_hauptwerk;
+use crate::organ_knobs::{Knob, find_columns};
 
 /// Top-level structure for the entire organ definition.
 #[derive(Debug, Default)]
@@ -53,6 +54,10 @@ pub struct Stop {
     pub control: SwitchLogic,
     /// True for the mechanical noise of the keys, which isn't a speaking stop.
     pub is_key_noise: bool,
+    /// Where the console shows it, if the organ definition says so.
+    pub knob: Option<Knob>,
+    /// Column of knobs on the console among those of its keyboard, see `find_columns`.
+    pub column: Option<u16>,
 }
 
 /// Represents a keyboard of the console, including the pedal.
@@ -488,6 +493,18 @@ impl Organ {
         std::iter::once(own).chain(added.map(|(c, _)| c)).collect()
     }
 
+    /// Finds the columns in which the console shows the stops.
+    fn arrange_stops(&mut self) {
+        let knobs: Vec<_> = self.stops.iter().map(|stop| stop.knob).collect();
+        let keyboard_of = |stop: &Stop| stop.manual_id.clone().unwrap_or(stop.division_id.clone());
+        let keyboards: Vec<String> = self.stops.iter().map(keyboard_of).collect();
+        let keyboards: Vec<&str> = keyboards.iter().map(String::as_str).collect();
+        let columns = find_columns(&knobs, &keyboards);
+        for (stop, column) in self.stops.iter_mut().zip(columns) {
+            stop.column = column;
+        }
+    }
+
     /// The channels that really play a stop. It can only be played on its own keyboard and
     /// the added ones that it was picked for, or on any channel if no keyboards are known.
     pub fn resolve_stop_channels(&self, index: usize, channels: &BTreeSet<u8>) -> BTreeSet<u8> {
@@ -677,6 +694,7 @@ impl Organ {
         };
 
         organ.name_unnamed_manuals();
+        organ.arrange_stops();
 
         if compress_precache && !pre_cache {
             log::info!("[Organ] Compression is ignored, as pre-caching is off.");

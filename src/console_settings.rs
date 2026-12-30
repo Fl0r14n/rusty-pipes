@@ -2,6 +2,7 @@ use std::collections::{BTreeSet, HashSet};
 
 use serde::{Deserialize, Serialize};
 
+use crate::crescendo::AddedPedal;
 use crate::organ::{Enclosure, Manual, Organ};
 use crate::organ_state::SavedStop;
 
@@ -12,25 +13,6 @@ pub struct AddedManual {
     pub name: String,
     pub stop_count: usize,
     pub stops: Vec<SavedStop>,
-}
-
-/// A crescendo pedal that the player has added to the organ. The further it is open, the
-/// later the step that plays together with the stops that are on.
-#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
-#[serde(default)]
-pub struct AddedPedal {
-    pub id: String,
-    pub name: String,
-    /// Numbers of combinations
-    pub steps: Vec<u16>,
-}
-
-impl AddedPedal {
-    /// The combination for a position, or none while the pedal is closed.
-    pub fn find_step(&self, position: u8) -> Option<u16> {
-        let step = (usize::from(position.min(127)) * self.steps.len()).div_ceil(127);
-        self.steps.get(step.checked_sub(1)?).copied()
-    }
 }
 
 /// What the player has changed about the console of an organ.
@@ -121,7 +103,7 @@ impl ConsoleSettings {
         self.pedals.push(AddedPedal {
             id: id.clone(),
             name,
-            steps: Vec::new(),
+            ..Default::default()
         });
         id
     }
@@ -199,20 +181,6 @@ mod tests {
             added,
             ..Default::default()
         }
-    }
-
-    #[test]
-    fn a_crescendo_divides_the_way_of_the_pedal_into_its_steps() {
-        let pedal = AddedPedal {
-            steps: vec![5, 7, 9],
-            ..Default::default()
-        };
-        let found: Vec<_> = [0, 1, 42, 43, 84, 85, 127]
-            .map(|position| pedal.find_step(position))
-            .to_vec();
-        let (a, b, c) = (Some(5), Some(7), Some(9));
-        assert_eq!(found, [None, a, a, b, b, c, c]);
-        assert_eq!(AddedPedal::default().find_step(127), None);
     }
 
     #[test]

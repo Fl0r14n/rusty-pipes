@@ -105,9 +105,10 @@ pub fn web_translations() -> Value {
     s.insert("pedal_add_hint".into(), t!("web.pedal_add_hint").into());
     s.insert("pedal_edit".into(), t!("web.pedal_edit").into());
     s.insert("crescendo".into(), t!("web.crescendo").into());
-    s.insert("steps_choose".into(), t!("web.steps_choose").into());
+    s.insert("steps_edit".into(), t!("web.steps_edit").into());
+    s.insert("steps_count".into(), t!("web.steps_count").into());
     s.insert("steps_hint".into(), t!("web.steps_hint").into());
-    s.insert("steps_none".into(), t!("web.steps_none").into());
+    s.insert("step_take".into(), t!("web.step_take").into());
     s.insert("pedal_remove".into(), t!("web.pedal_remove").into());
     s.insert(
         "pedal_remove_hint".into(),
@@ -161,10 +162,6 @@ pub fn web_translations() -> Value {
     s.insert(
         "stops_channel_hint".into(),
         t!("web.stops_channel_hint").into(),
-    );
-    s.insert(
-        "stops_own_keyboard_hint".into(),
-        t!("web.stops_own_keyboard_hint").into(),
     );
     s.insert(
         "stops_assign_hint".into(),

@@ -8,6 +8,8 @@ export interface Stop {
   channel: number | null
   keyboard: string | null
   is_key_noise: boolean
+  /** Column of knobs on the console, among those of its keyboard */
+  column: number | null
 }
 
 export interface Combination {
@@ -53,6 +55,14 @@ export interface Coupler {
   active: boolean
 }
 
+/** What a crescendo pedal adds in its steps, which count from 1 */
+export interface Crescendo {
+  step_count: number
+  /** The channel is that of an added manual, or null for the own keyboard of the stop */
+  stops: { index: number; channel: number | null; steps: number[] }[]
+  couplers: { id: string; steps: number[] }[]
+}
+
 export interface Enclosure {
   id: string
   label: string
@@ -60,10 +70,8 @@ export interface Enclosure {
   position: number
   channels: number[]
   input: string | null
-  /** A crescendo pedal of the player */
-  is_added: boolean
-  /** Numbers of the combinations that a crescendo pedal goes through */
-  steps: number[]
+  /** Only for the crescendo pedals that the player has added */
+  crescendo: Crescendo | null
   /** From left to right */
   place: number
 }
@@ -238,7 +246,10 @@ export const api = {
   enclosures: () => get<Enclosure[]>('/enclosures'),
   setEnclosure: (id: string, position: number) => post(`/enclosures/${encodeURIComponent(id)}`, { position }),
   addPedal: (name: string) => request<{ id: string }>('POST', '/pedals', { name }),
-  changePedal: (id: string, change: { name?: string; steps?: number[] }) => post(`/pedals/${encodeURIComponent(id)}`, change),
+  changePedal: (id: string, change: { name?: string; step_count?: number }) => post(`/pedals/${encodeURIComponent(id)}`, change),
+  changeStep: (id: string, step: number, change: ({ stop: number; channel?: number } | { coupler: string }) & { active: boolean }) =>
+    post(`/pedals/${encodeURIComponent(id)}/steps/${step}`, change),
+  takeStep: (id: string, step: number) => post(`/pedals/${encodeURIComponent(id)}/steps/${step}/take`),
   removePedal: (id: string) => remove(`/pedals/${encodeURIComponent(id)}`),
   /** From left to right, or none for the usual order */
   setPedalOrder: (ids: string[]) => post('/pedals/order', { ids }),

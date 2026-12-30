@@ -4,7 +4,7 @@ import { Button } from '../atoms/button'
 import { attempt } from '../lib/actions'
 import { api, type Enclosure, type Keyboard } from '../lib/api'
 import { startLearning } from '../lib/connection'
-import { describePosition } from '../lib/format'
+import { describePosition } from '../lib/crescendo'
 import { t } from '../lib/i18n'
 import { arrangeKeyboards, colorOf, SHARED_COLOR } from '../lib/keys'
 import { useHeldNotes } from '../lib/notes'
@@ -16,8 +16,8 @@ import { KeyboardPicture } from '../molecules/KeyboardPicture'
 import { PedalPicture } from '../molecules/PedalPicture'
 import { AddManual } from './AddManual'
 import { AddPedal } from './AddPedal'
-import { ChooseStepsDialog } from './ChooseStepsDialog'
 import { ChooseStopsDialog } from './ChooseStopsDialog'
+import { CrescendoDialog } from './CrescendoDialog'
 import { Divisionals } from './Divisionals'
 import { EditAdded } from './EditAdded'
 import { EntryList } from './EntryList'
@@ -58,7 +58,7 @@ const MovedPedal = ({ enclosure }: { enclosure: Enclosure }) => {
   )
 }
 
-const colorsOf = ({ is_added, channels }: Enclosure) => (is_added ? [SHARED_COLOR] : channels.map(colorOf))
+const colorsOf = ({ crescendo, channels }: Enclosure) => (crescendo ? [SHARED_COLOR] : channels.map(colorOf))
 
 const setManualOrder = async (channels: number[]) => {
   setManualPlaces(channels)
@@ -112,14 +112,14 @@ const toPedalEntry = (enclosure: Enclosure) => {
       input === null
         ? undefined
         : { label: t('stop_action_clear'), onRemove: () => attempt(() => api.clearEnclosureBinding(id), 'err_clear_fmt') },
-    tool: enclosure.is_added && (
+    tool: enclosure.crescendo && (
       <EditAdded
         name={label}
         label={t('pedal_edit')}
-        chooseLabel={t('steps_choose')}
+        chooseLabel={t('steps_edit')}
         removeLabel={t('pedal_remove')}
         removeHint={t('pedal_remove_hint')}
-        toChooser={onClose => <ChooseStepsDialog pedal={enclosure} onClose={onClose} />}
+        toChooser={onClose => <CrescendoDialog id={id} onClose={onClose} />}
         onRename={typed => attempt(() => api.changePedal(id, { name: typed }), 'err_save_fmt')}
         onRemove={() => void attempt(() => api.removePedal(id), 'err_update_fmt')}
       />

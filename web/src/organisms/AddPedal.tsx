@@ -4,16 +4,16 @@ import { Button } from '../atoms/button'
 import { attempt } from '../lib/actions'
 import { api } from '../lib/api'
 import { t } from '../lib/i18n'
-import { ChooseStepsDialog } from './ChooseStepsDialog'
+import { CrescendoDialog } from './CrescendoDialog'
 import { NameDialog } from './NameDialog'
 
 export const AddPedal = () => {
   const [isNaming, setIsNaming] = useState(false)
-  const [added, setAdded] = useState<{ id: string; name: string }>()
+  const [added, setAdded] = useState<string>()
   const add = (name: string) =>
     attempt(async () => {
       const { id } = await api.addPedal(name)
-      setAdded({ id, name })
+      setAdded(id)
     }, 'err_save_fmt')
   return (
     <>
@@ -31,7 +31,7 @@ export const AddPedal = () => {
           onClose={() => setIsNaming(false)}
         />
       )}
-      {added && <ChooseStepsDialog pedal={{ ...added, steps: [] }} onClose={() => setAdded(undefined)} />}
+      {added && <CrescendoDialog id={added} onClose={() => setAdded(undefined)} />}
     </>
   )
 }

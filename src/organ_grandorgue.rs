@@ -12,6 +12,7 @@ use crate::organ::{
     ConversionTask, CoupleThrough, Coupler, CouplerKind, Enclosure, Manual, Organ, Pipe, Rank,
     ReleaseSample, Stop, Switch, SwitchFunction, SwitchLogic, Tremulant, WindchestGroup,
 };
+use crate::organ_knobs::Knob;
 use crate::wav_converter;
 
 trait NonEmpty: Sized {
@@ -1184,6 +1185,46 @@ fn read_switch_logic(props: &IniProps) -> SwitchLogic {
     }
 }
 
+/// Where the main window shows a stop or switch. `column_count` is that of the whole console,
+/// with one half on each side of the player.
+fn read_knob(props: &IniProps, column_count: i32) -> Option<Knob> {
+    // Columns and rows are about as far apart as the knobs are wide
+    const SPACING: i32 = 80;
+    const MANUALS_WIDTH: i32 = 800;
+    // Rows from here on are above the manuals and have their own columns
+    const FIRST_EXTRA_ROW: i32 = 100;
+    if !read_bool(props, "Displayed", false) {
+        return None;
+    }
+    let read = |key| read_prop(props, key)?.trim().parse::<i32>().ok();
+    if let (Some(x), Some(y)) = (read("PositionX"), read("PositionY")) {
+        return Some(Knob { page: 0, x, y });
+    }
+    let (column, row) = (read("DispDrawstopCol")?, read("DispDrawstopRow")?);
+    let is_extra = row >= FIRST_EXTRA_ROW;
+    let is_right = !is_extra && column > column_count / 2;
+    Some(Knob {
+        page: is_extra.into(),
+        x: column * SPACING + if is_right { MANUALS_WIDTH } else { 0 },
+        y: row * SPACING,
+    })
+}
+
+/// The knob of a stop, or else of the first switch it follows that has one.
+fn find_knob(
+    props: &IniProps,
+    control: &SwitchLogic,
+    switches: &HashMap<String, &IniProps>,
+    column_count: i32,
+) -> Option<Knob> {
+    read_knob(props, column_count).or_else(|| match control {
+        SwitchLogic::Follows { switch_ids, .. } => switch_ids
+            .iter()
+            .find_map(|id| read_knob(switches.get(id)?, column_count)),
+        SwitchLogic::Input { .. } => None,
+    })
+}
+
 /// Loads the parts of the console: manuals, couplers, switches and enclosures,
 /// and links the stops and windchest groups to them.
 fn load_console(conf: &HashMap<String, IniProps>, organ: &mut Organ) {
@@ -1192,6 +1233,7 @@ fn load_console(conf: &HashMap<String, IniProps>, organ: &mut Organ) {
     let has_pedals =
         organ_section.is_some_and(|(_, props)| read_bool(props, "HasPedals", false));
     let general_count = organ_section.map_or(0, |(_, p)| read_number(p, "NumberOfGenerals", 0u8));
+    let column_count = organ_section.map_or(0, |(_, p)| read_number(p, "DispDrawstopCols", 0));
     organ.general_labels = (1..=general_count).map(|n| n.to_string()).collect();
 
     for (id_str, props) in numbered_sections(conf, "switch") {
@@ -1258,10 +1300,13 @@ fn load_console(conf: &HashMap<String, IniProps>, organ: &mut Organ) {
 
     let stop_sections: HashMap<String, &IniProps> =
         numbered_sections(conf, "stop").into_iter().collect();
+    let switch_sections: HashMap<String, &IniProps> =
+        numbered_sections(conf, "switch").into_iter().collect();
     for stop in &mut organ.stops {
         stop.manual_id = manual_of_stop.get(&stop.id_str).cloned();
         if let Some(props) = stop_sections.get(&stop.id_str) {
             stop.control = read_switch_logic(props);
+            stop.knob = find_knob(props, &stop.control, &switch_sections, column_count);
         }
     }
 
@@ -1466,5 +1511,60 @@ Enclosure001=001
         for path in ["../a.wav", "Pedal/../../a.wav", "/tmp/a.wav"] {
             assert!(!stays_inside(Path::new(path)), "{path}");
         }
+    }
+    #[test]
+    fn finds_the_knob_of_a_stop() {
+        let conf = inistr!(
+            r#"
+[Stop001]
+Function=And
+SwitchCount=2
+Switch001=001
+Switch002=002
+[Stop002]
+Displayed=Y
+DispDrawstopCol=2
+DispDrawstopRow=3
+[Stop004]
+Displayed=Y
+DispDrawstopCol=3
+DispDrawstopRow=1
+[Stop005]
+Displayed=Y
+DispDrawstopCol=3
+DispDrawstopRow=100
+[Stop003]
+Displayed=N
+PositionX=5
+PositionY=5
+[Switch001]
+Displayed=N
+[Switch002]
+Displayed=Y
+PositionX=286
+PositionY=59
+"#
+        );
+        let switches: HashMap<_, _> = numbered_sections(&conf, "switch").into_iter().collect();
+        let knobs: Vec<_> = numbered_sections(&conf, "stop")
+            .into_iter()
+            .map(|(_, props)| find_knob(props, &read_switch_logic(props), &switches, 4))
+            .collect();
+        let knob = |x, y| Some(Knob { page: 0, x, y });
+        let above_manuals = Some(Knob {
+            page: 1,
+            x: 240,
+            y: 8000,
+        });
+        assert_eq!(
+            knobs,
+            [
+                knob(286, 59),
+                knob(160, 240),
+                None,
+                knob(1040, 80),
+                above_manuals
+            ]
+        );
     }
 }
