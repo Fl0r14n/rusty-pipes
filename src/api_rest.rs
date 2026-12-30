@@ -21,6 +21,7 @@ use crate::app_state::{
     describe_pedal_input,
 };
 use crate::audio::get_supported_sample_rates;
+use crate::combinations::ConsoleButton;
 use crate::config::{
     self, ConfigShared, MidiDeviceConfig, MidiEventSpec, MidiMappingMode, OrganProfile,
     load_organ_library,
@@ -88,10 +89,10 @@ pub struct StopStatusResponse {
     is_key_noise: bool,
 }
 
-#[derive(Serialize, Clone, ToSchema)]
+#[derive(Serialize, ToSchema)]
 pub struct PresetSlotResponse {
     /// 1-based slot number (1..=12)
-    slot: usize,
+    slot: u16,
     /// Preset name if occupied; None for empty slots
     name: Option<String>,
     occupied: bool,
@@ -99,9 +100,57 @@ pub struct PresetSlotResponse {
     is_last_loaded: bool,
 }
 
+/// Most generals, or divisionals of one keyboard
+const MAX_BUTTONS: u8 = 20;
+
+#[derive(Serialize, ToSchema)]
+pub struct CombinationResponse {
+    number: u16,
+    /// Can be empty
+    name: String,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct DivisionalsResponse {
+    /// ID of the keyboard
+    keyboard: String,
+    /// Virtual channel (0-15) of the keyboard
+    channel: u8,
+    /// Number of buttons on the console
+    count: u8,
+    /// The buttons that have something saved
+    saved: Vec<u8>,
+    /// The button that was pressed last
+    current: Option<u8>,
+    /// Whether its stops or couplers were changed since then
+    is_changed: bool,
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct ButtonCountRequest {
+    /// 0 removes the buttons, but not what is saved on them
+    count: u8,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct CombinationsResponse {
+    combinations: Vec<CombinationResponse>,
+    divisionals: Vec<DivisionalsResponse>,
+    /// The number that was called or saved last
+    current: Option<u16>,
+    /// Whether its stops, couplers or tremulants were changed since then
+    is_changed: bool,
+    /// Whether the next button saves instead of calling
+    is_setting: bool,
+    /// What was typed so far of a number with three digits
+    typed_digits: Vec<u8>,
+    /// The labels of the generals on the console. The first one calls number 1.
+    generals: Vec<String>,
+}
+
 #[derive(Deserialize, ToSchema)]
 pub struct MidiLearnStartRequest {
-    /// "stop", "tremulant", "preset", "keyboard", or "enclosure"
+    /// "stop", "tremulant", "button", "keyboard", or "enclosure"
     target: String,
     /// Required for "stop"
     stop_index: Option<usize>,
@@ -112,8 +161,8 @@ pub struct MidiLearnStartRequest {
     is_enable: Option<bool>,
     /// Required for "tremulant"
     tremulant_id: Option<String>,
-    /// Required for "preset": 1-based slot id
-    preset_slot: Option<usize>,
+    /// Required for "button"
+    button: Option<ConsoleButton>,
     /// Required for "enclosure"
     enclosure_id: Option<String>,
 }
@@ -335,8 +384,8 @@ enum WsCommand {
         id: String,
         position: u8,
     },
-    LoadPreset {
-        slot: usize,
+    PressButton {
+        button: ConsoleButton,
     },
     PlayMidiFile,
     StopMidiFile,
@@ -466,6 +515,12 @@ macro_rules! require_config {
         get_presets,
         load_preset,
         save_preset,
+        get_combinations,
+        press_button,
+        set_general_count,
+        set_divisional_count,
+        rename_combination,
+        delete_combination,
         get_audio_settings,
         set_gain,
         set_polyphony,
@@ -498,7 +553,7 @@ macro_rules! require_config {
         midi_learn_cancel,
         clear_stop_binding,
         clear_tremulant_binding,
-        clear_preset_binding,
+        clear_button_binding,
         get_keyboards,
         clear_keyboard_binding
     ),
@@ -511,6 +566,11 @@ macro_rules! require_config {
             LoadOrganRequest,
             PresetSaveRequest,
             PresetSlotResponse,
+            CombinationsResponse,
+            CombinationResponse,
+            DivisionalsResponse,
+            ButtonCountRequest,
+            ConsoleButton,
             ValueRequest,
             ReverbRequest,
             ReverbMixRequest,
@@ -774,58 +834,208 @@ async fn update_stop_channel(
     }
 }
 
-/// Recalls a stop mapping preset (1-12).
+/// Lists the saved combinations and the state of their buttons.
 #[utoipa::path(
-    post, path = "/presets/{slot_id}/load", tag = "Presets",
-    params(
-        ("slot_id" = usize, Path, description = "Preset Slot ID (1-12)")
-    ),
-    responses((status = 200), (status = 404))
+    get, path = "/combinations", tag = "Combinations",
+    responses((status = 200, body = CombinationsResponse))
 )]
-async fn load_preset(path: web::Path<usize>, data: web::Data<ApiData>) -> impl Responder {
+async fn get_combinations(data: web::Data<ApiData>) -> impl Responder {
     let play = require_play!(data);
-    let slot_id = path.into_inner();
-    if !(1..=12).contains(&slot_id) {
-        return HttpResponse::BadRequest().body("Invalid slot");
-    }
+    let state = play.app_state.lock().unwrap();
+    let saved = &state.combinations;
+    let changed = state.find_changed_buttons();
+    let keyboards = state.organ.manuals.iter().enumerate();
+    // Without them a divisional wouldn't know its stops
+    let keyboards = keyboards.filter(|_| state.organ.has_keyboards());
+    let divisionals = keyboards.map(|(channel, manual)| DivisionalsResponse {
+        keyboard: manual.id_str.clone(),
+        channel: channel as u8,
+        count: saved
+            .divisional_counts
+            .get(&manual.id_str)
+            .copied()
+            .unwrap_or(manual.divisional_count.min(MAX_BUTTONS)),
+        saved: saved
+            .divisionals
+            .get(&manual.id_str)
+            .map(|buttons| buttons.keys().copied().collect())
+            .unwrap_or_default(),
+        current: state.current_divisionals.get(&manual.id_str).copied(),
+        is_changed: changed.divisionals.contains(&manual.id_str),
+    });
+    let labels = &state.organ.general_labels;
+    let general_count = saved.general_count.map_or(labels.len(), usize::from);
+    let general_count = general_count.min(MAX_BUTTONS.into());
+    let label_of = |i: usize| labels.get(i).cloned().unwrap_or_else(|| (i + 1).to_string());
+    HttpResponse::Ok().json(CombinationsResponse {
+        combinations: saved
+            .numbered
+            .iter()
+            .map(|(&number, combination)| CombinationResponse {
+                number,
+                name: combination.name.clone(),
+            })
+            .collect(),
+        divisionals: divisionals.collect(),
+        current: state.current_combination,
+        is_changed: changed.is_combination,
+        is_setting: state.is_setting,
+        typed_digits: state.typed_number.digits().to_vec(),
+        generals: (0..general_count).map(label_of).collect(),
+    })
+}
 
+/// Presses a button of the console: of the combinations, or a coupler.
+#[utoipa::path(
+    post, path = "/buttons/press", tag = "Combinations",
+    request_body = ConsoleButton,
+    responses((status = 200), (status = 400))
+)]
+async fn press_button(body: web::Json<ConsoleButton>, data: web::Data<ApiData>) -> impl Responder {
+    let play = require_play!(data);
     let mut state = play.app_state.lock().unwrap();
-    match state.recall_preset(slot_id - 1, &play.audio_tx) {
-        Ok(_) => {
-            if state.presets[slot_id - 1].is_some() {
-                state.add_midi_log(format!("API: Loaded Preset F{}", slot_id));
-                HttpResponse::Ok().json(serde_json::json!({ "status": "success" }))
-            } else {
-                HttpResponse::NotFound().body("Preset empty")
-            }
-        }
-        Err(e) => HttpResponse::InternalServerError().body(e.to_string()),
+    match state.press_button(body.into_inner(), &play.audio_tx) {
+        Ok(()) => HttpResponse::Ok().json(serde_json::json!({ "status": "success" })),
+        Err(e) => HttpResponse::BadRequest().body(e.to_string()),
     }
 }
 
-/// Saves the current mapping to a preset (1-12).
+/// Changes the number of generals on the console.
 #[utoipa::path(
-    post, path = "/presets/{slot_id}/save", tag = "Presets",
-    request_body = PresetSaveRequest,
-    params(
-        ("slot_id" = usize, Path, description = "Preset Slot ID (1-12)")
-    ),
+    post, path = "/combinations/generals", tag = "Combinations",
+    request_body = ButtonCountRequest,
     responses((status = 200))
 )]
-async fn save_preset(
-    path: web::Path<usize>,
+async fn set_general_count(
+    body: web::Json<ButtonCountRequest>,
+    data: web::Data<ApiData>,
+) -> impl Responder {
+    let play = require_play!(data);
+    let mut state = play.app_state.lock().unwrap();
+    state.combinations.general_count = Some(body.count.min(MAX_BUTTONS));
+    state.combinations_changed();
+    HttpResponse::Ok().json(serde_json::json!({ "status": "success" }))
+}
+
+/// Changes the number of divisionals of a keyboard.
+#[utoipa::path(
+    post, path = "/combinations/divisionals/{keyboard}", tag = "Combinations",
+    request_body = ButtonCountRequest,
+    params(("keyboard" = String, Path, description = "ID of the keyboard")),
+    responses((status = 200), (status = 404))
+)]
+async fn set_divisional_count(
+    path: web::Path<String>,
+    body: web::Json<ButtonCountRequest>,
+    data: web::Data<ApiData>,
+) -> impl Responder {
+    let play = require_play!(data);
+    let mut state = play.app_state.lock().unwrap();
+    let keyboard = path.into_inner();
+    if state.organ.channel_of_manual(&keyboard).is_none() {
+        return HttpResponse::NotFound().body("Keyboard not found");
+    }
+    let count = body.count.min(MAX_BUTTONS);
+    state.combinations.divisional_counts.insert(keyboard, count);
+    state.combinations_changed();
+    HttpResponse::Ok().json(serde_json::json!({ "status": "success" }))
+}
+
+/// Renames a combination.
+#[utoipa::path(
+    post, path = "/combinations/{number}", tag = "Combinations",
+    request_body = PresetSaveRequest,
+    params(("number" = u16, Path, description = "Number of the combination (0-999)")),
+    responses((status = 200), (status = 404))
+)]
+async fn rename_combination(
+    path: web::Path<u16>,
     body: web::Json<PresetSaveRequest>,
     data: web::Data<ApiData>,
 ) -> impl Responder {
     let play = require_play!(data);
-    let slot_id = path.into_inner();
-    if !(1..=12).contains(&slot_id) {
+    let mut state = play.app_state.lock().unwrap();
+    let Some(combination) = state.combinations.numbered.get_mut(&path) else {
+        return HttpResponse::NotFound().body("Combination not found");
+    };
+    combination.name = body.name.trim().to_string();
+    state.combinations_changed();
+    HttpResponse::Ok().json(serde_json::json!({ "status": "success" }))
+}
+
+#[utoipa::path(
+    delete, path = "/combinations/{number}", tag = "Combinations",
+    params(("number" = u16, Path, description = "Number of the combination (0-999)")),
+    responses((status = 200), (status = 404))
+)]
+async fn delete_combination(path: web::Path<u16>, data: web::Data<ApiData>) -> impl Responder {
+    let play = require_play!(data);
+    let mut state = play.app_state.lock().unwrap();
+    if state.combinations.numbered.remove(&path).is_none() {
+        return HttpResponse::NotFound().body("Combination not found");
+    }
+    if state.current_combination == Some(*path) {
+        state.current_combination = None;
+    }
+    state.combinations_changed();
+    HttpResponse::Ok().json(serde_json::json!({ "status": "success" }))
+}
+
+/// Lists the combinations 1 to 12, which older versions called presets.
+#[utoipa::path(
+    get, path = "/presets", tag = "Combinations",
+    responses((status = 200, body = Vec<PresetSlotResponse>))
+)]
+async fn get_presets(data: web::Data<ApiData>) -> impl Responder {
+    let play = require_play!(data);
+    let state = play.app_state.lock().unwrap();
+    let names = state.list_function_keys();
+    let presets = (1..).zip(names).map(|(slot, name)| PresetSlotResponse {
+        slot,
+        occupied: name.is_some(),
+        name,
+        is_last_loaded: state.current_combination == Some(slot),
+    });
+    HttpResponse::Ok().json(presets.collect::<Vec<_>>())
+}
+
+/// Calls one of the combinations 1 to 12.
+#[utoipa::path(
+    post, path = "/presets/{slot_id}/load", tag = "Combinations",
+    params(("slot_id" = u16, Path, description = "Preset Slot ID (1-12)")),
+    responses((status = 200), (status = 404))
+)]
+async fn load_preset(path: web::Path<u16>, data: web::Data<ApiData>) -> impl Responder {
+    let play = require_play!(data);
+    if !(1..=12).contains(&*path) {
         return HttpResponse::BadRequest().body("Invalid slot");
     }
-
     let mut state = play.app_state.lock().unwrap();
-    state.save_preset(slot_id - 1, body.name.clone());
-    state.add_midi_log(format!("API: Saved Preset F{} as '{}'", slot_id, body.name));
+    match state.call_combination(*path, &play.audio_tx) {
+        Ok(true) => HttpResponse::Ok().json(serde_json::json!({ "status": "success" })),
+        Ok(false) => HttpResponse::NotFound().body("Preset empty"),
+        Err(e) => HttpResponse::InternalServerError().body(e.to_string()),
+    }
+}
+
+/// Saves the current registration as one of the combinations 1 to 12.
+#[utoipa::path(
+    post, path = "/presets/{slot_id}/save", tag = "Combinations",
+    request_body = PresetSaveRequest,
+    params(("slot_id" = u16, Path, description = "Preset Slot ID (1-12)")),
+    responses((status = 200))
+)]
+async fn save_preset(
+    path: web::Path<u16>,
+    body: web::Json<PresetSaveRequest>,
+    data: web::Data<ApiData>,
+) -> impl Responder {
+    let play = require_play!(data);
+    if !(1..=12).contains(&*path) {
+        return HttpResponse::BadRequest().body("Invalid slot");
+    }
+    let mut state = play.app_state.lock().unwrap();
+    state.save_combination(*path, Some(body.into_inner().name));
     HttpResponse::Ok().json(serde_json::json!({ "status": "success" }))
 }
 
@@ -1272,28 +1482,6 @@ async fn set_tremulant(
     HttpResponse::Ok().json(serde_json::json!({"status": "success"}))
 }
 
-/// Lists all 12 preset slots with their names (if any) and occupied state.
-#[utoipa::path(
-    get, path = "/presets", tag = "Presets",
-    responses((status = 200, body = Vec<PresetSlotResponse>))
-)]
-async fn get_presets(data: web::Data<ApiData>) -> impl Responder {
-    let play = require_play!(data);
-    let state = play.app_state.lock().unwrap();
-    let last_loaded = state.last_recalled_preset_slot;
-    let mut list = Vec::with_capacity(state.presets.len());
-    for (i, slot) in state.presets.iter().enumerate() {
-        let slot_num = i + 1;
-        list.push(PresetSlotResponse {
-            slot: slot_num,
-            name: slot.as_ref().map(|p| p.name.clone()),
-            occupied: slot.is_some(),
-            is_last_loaded: last_loaded == Some(slot_num),
-        });
-    }
-    HttpResponse::Ok().json(list)
-}
-
 fn describe_event(event: &MidiEventSpec) -> String {
     match event {
         MidiEventSpec::Note {
@@ -1381,17 +1569,12 @@ async fn midi_learn_start(
                 label,
             )
         }
-        "preset" => {
-            let slot = match body.preset_slot {
-                Some(s) if (1..=12).contains(&s) => s,
-                _ => return HttpResponse::BadRequest().body("preset_slot must be 1..=12"),
+        "button" => {
+            let Some(button) = body.button.clone() else {
+                return HttpResponse::BadRequest().body("button is required");
             };
-            (
-                WebLearnTarget::Preset {
-                    slot_index: slot - 1,
-                },
-                format!("Preset F{}", slot),
-            )
+            let label = button.to_string();
+            (WebLearnTarget::Button(button), label)
         }
         "keyboard" => {
             let (channel, name) = match body
@@ -1498,8 +1681,8 @@ fn tick_learn_session(state: &mut AppState) -> Option<MidiLearnStatusResponse> {
                 .midi_control_map
                 .learn_tremulant(id.clone(), event, *is_enable);
         }
-        WebLearnTarget::Preset { slot_index } => {
-            state.midi_control_map.learn_preset(*slot_index, event);
+        WebLearnTarget::Button(button) => {
+            state.midi_control_map.learn_button(button.clone(), event);
         }
         // Handled above, it needs the device instead of the event
         WebLearnTarget::ConsolePart(_) => {}
@@ -1615,26 +1798,21 @@ async fn clear_tremulant_binding(
     HttpResponse::Ok().json(serde_json::json!({"status": "cleared"}))
 }
 
-/// Clears the learned MIDI binding for a preset slot (1-based).
+/// Clears the learned MIDI event of a button of the combinations.
 #[utoipa::path(
-    delete, path = "/midi-bindings/preset/{slot}", tag = "MIDI Learn",
-    params(("slot" = usize, Path, description = "Preset slot ID (1-12)")),
-    responses((status = 200), (status = 400))
+    delete, path = "/midi-bindings/button", tag = "MIDI Learn",
+    request_body = ConsoleButton,
+    responses((status = 200))
 )]
-async fn clear_preset_binding(
-    path: web::Path<usize>,
+async fn clear_button_binding(
+    body: web::Json<ConsoleButton>,
     data: web::Data<ApiData>,
 ) -> impl Responder {
     let play = require_play!(data);
-    let slot = path.into_inner();
-    if !(1..=12).contains(&slot) {
-        return HttpResponse::BadRequest().body("Invalid slot");
-    }
     let mut state = play.app_state.lock().unwrap();
-    state.midi_control_map.clear_preset(slot - 1);
-    let organ_id = state.organ_id.clone();
-    let _ = state.midi_control_map.save(&organ_id);
-    state.add_midi_log(format!("Cleared MIDI binding for preset F{}", slot));
+    state.midi_control_map.clear_button(&body);
+    let _ = state.midi_control_map.save(&state.organ_id);
+    state.add_midi_log(format!("Cleared MIDI binding for {}", *body));
     HttpResponse::Ok().json(serde_json::json!({"status": "cleared"}))
 }
 
@@ -2595,12 +2773,7 @@ fn run_command(data: &web::Data<ApiData>, text: &str) -> anyhow::Result<()> {
             let index = state.organ.find_enclosure(&id);
             state.set_enclosure_position(index.context("Enclosure not found")?, position, tx)
         }
-        WsCommand::LoadPreset { slot } => {
-            let slot = slot.checked_sub(1).filter(|&slot| slot < 12);
-            let slot = slot.context("Invalid slot")?;
-            anyhow::ensure!(state.presets[slot].is_some(), "Preset empty");
-            state.recall_preset(slot, tx)
-        }
+        WsCommand::PressButton { button } => state.press_button(button, tx),
         WsCommand::PlayMidiFile => state.play_midi_file(&play.tui_tx),
         WsCommand::StopMidiFile => state.stop_midi_file(tx),
         WsCommand::SeekMidiFile { position } => state.seek_midi_file(position, tx),
@@ -2880,10 +3053,22 @@ pub fn start_api_server(
                     "/stops/{stop_id}/channels/{channel_id}",
                     web::post().to(update_stop_channel),
                 )
-                // Presets
+                // Combinations
                 .route("/presets", web::get().to(get_presets))
                 .route("/presets/{slot_id}/load", web::post().to(load_preset))
                 .route("/presets/{slot_id}/save", web::post().to(save_preset))
+                .route("/combinations", web::get().to(get_combinations))
+                .route("/buttons/press", web::post().to(press_button))
+                .route("/combinations/generals", web::post().to(set_general_count))
+                .route(
+                    "/combinations/divisionals/{keyboard}",
+                    web::post().to(set_divisional_count),
+                )
+                .route("/combinations/{number}", web::post().to(rename_combination))
+                .route(
+                    "/combinations/{number}",
+                    web::delete().to(delete_combination),
+                )
                 // Audio
                 .route("/audio/settings", web::get().to(get_audio_settings))
                 .route("/audio/gain", web::post().to(set_gain))
@@ -2933,8 +3118,8 @@ pub fn start_api_server(
                     web::delete().to(clear_tremulant_binding),
                 )
                 .route(
-                    "/midi-bindings/preset/{slot}",
-                    web::delete().to(clear_preset_binding),
+                    "/midi-bindings/button",
+                    web::delete().to(clear_button_binding),
                 )
                 .route(
                     "/midi-bindings/keyboard/{channel}",

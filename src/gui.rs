@@ -13,7 +13,8 @@ use std::{
 use crate::{
     app::MainLoopAction,
     app::{AppMessage, TuiMessage},
-    app_state::{AppState, Preset, describe_file_channel},
+    app_state::{AppState, describe_file_channel},
+    combinations::preset_button,
     config::MidiEventSpec, // Import the new Enum
     gui_keyboards::KeyboardsUi,
     gui_midi_learn::{LearnTarget, MidiLearnState, draw_midi_learn_modal},
@@ -206,7 +207,7 @@ impl App for EguiApp {
                 app_state.organ.clone(),
                 app_state.stop_channels.clone(),
                 app_state.midi_log.clone(),
-                app_state.presets.clone(),
+                app_state.list_function_keys(),
                 app_state.active_midi_notes.clone(),
             )
         };
@@ -292,12 +293,12 @@ impl App for EguiApp {
                         self.preset_save_slot = i;
                         self.preset_save_name = presets[i].as_ref().map_or_else(
                             || t!("gui.default_preset_name_fmt", num = i + 1).to_string(),
-                            |p| p.name.clone(),
+                            |name| name.clone(),
                         );
                         self.show_preset_save_modal = true;
                     } else {
                         let mut app_state = self.app_state.lock().unwrap();
-                        if let Err(e) = app_state.recall_preset(i, &self.audio_tx) {
+                        if let Err(e) = app_state.press_button(preset_button(i), &self.audio_tx) {
                             app_state
                                 .add_midi_log(t!("errors.recall_preset_fail", err = e).to_string());
                         }
@@ -466,7 +467,7 @@ impl EguiApp {
         active_notes: &HashMap<u8, Vec<u8>>,
         organ: Arc<Organ>,
         stop_channels: HashMap<usize, BTreeSet<u8>>,
-        presets: &[std::option::Option<Preset>; 12],
+        presets: &[Option<String>; 12],
     ) {
         self.draw_footer(ui);
         self.draw_preset_panel(ui, presets, organ.clone());
@@ -605,7 +606,7 @@ impl EguiApp {
     fn draw_preset_panel(
         &mut self,
         ui: &mut egui::Ui,
-        presets: &[std::option::Option<Preset>; 12],
+        presets: &[Option<String>; 12],
         organ: Arc<Organ>,
     ) {
         egui::Panel::right("preset_panel")
@@ -623,7 +624,13 @@ impl EguiApp {
                             20.0
                         );
 
-                        ui.label(t!("gui.recall_label"));
+                        // Set may have been pressed on another device
+                        if self.app_state.lock().unwrap().is_setting {
+                            let hint = t!("web.combination_set_hint");
+                            ui.colored_label(egui::Color32::ORANGE, hint);
+                        } else {
+                            ui.label(t!("gui.recall_label"));
+                        }
 
                         egui::Grid::new("preset_recall_grid")
                             .num_columns(2)
@@ -632,16 +639,16 @@ impl EguiApp {
                                 for i in 0..12 {
                                     let (text, is_loaded) = presets[i].as_ref().map_or_else(
                                         || (format!("F{}", i + 1), false),
-                                        |p| (format!("F{}: {}", i + 1, p.name.clone()), true),
+                                        |name| (format!("F{}: {}", i + 1, name), true),
                                     );
 
                                     let btn = ui.add_sized(btn_size, egui::Button::new(text));
                                     
                                     // Left Click: Recall
                                     if btn.clicked() {
-                                        if is_loaded {
-                                            let mut app_state = self.app_state.lock().unwrap();
-                                            if let Err(e) = app_state.recall_preset(i, &self.audio_tx) {
+                                        let mut app_state = self.app_state.lock().unwrap();
+                                        if is_loaded || app_state.is_setting {
+                                            if let Err(e) = app_state.press_button(preset_button(i), &self.audio_tx) {
                                                 app_state.add_midi_log(
                                                     t!("errors.recall_preset_fail", err = e).to_string(),
                                                 );
@@ -678,7 +685,7 @@ impl EguiApp {
                                         self.preset_save_slot = i;
                                         self.preset_save_name = presets[i].as_ref().map_or_else(
                                             || t!("gui.default_preset_name_fmt", num = i + 1).to_string(),
-                                            |p| p.name.clone(),
+                                            |name| name.clone(),
                                         );
                                         self.show_preset_save_modal = true;
                                     }
@@ -1511,9 +1518,9 @@ impl EguiApp {
 
                         if save_clicked || enter_pressed {
                             if !self.preset_save_name.is_empty() {
-                                self.app_state.lock().unwrap().save_preset(
-                                    self.preset_save_slot,
-                                    self.preset_save_name.clone(),
+                                self.app_state.lock().unwrap().save_combination(
+                                    self.preset_save_slot as u16 + 1,
+                                    Some(self.preset_save_name.clone()),
                                 );
                                 self.show_preset_save_modal = false;
                             }

@@ -1,0 +1,203 @@
+use std::collections::BTreeMap;
+
+use serde::{Deserialize, Serialize};
+use utoipa::ToSchema;
+
+use crate::organ_state::OrganState;
+
+/// The highest number that three digits can call.
+pub const MAX_NUMBER: u16 = 999;
+
+/// A saved registration.
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(default)]
+pub struct Combination {
+    pub name: String,
+    /// Comes from an older version, which saved only the stops
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub has_only_stops: bool,
+    #[serde(flatten)]
+    pub state: OrganState,
+}
+
+/// The combinations of an organ. Generals are shortcuts to the numbers from 1.
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(default)]
+pub struct Combinations {
+    pub numbered: BTreeMap<u16, Combination>,
+    /// Only for the stops and couplers of one keyboard, by the ID of the keyboard and
+    /// the number of the button
+    pub divisionals: BTreeMap<String, BTreeMap<u8, Combination>>,
+    /// Number of buttons if the player has changed it. Otherwise the organ's console decides.
+    pub general_count: Option<u8>,
+    pub divisional_counts: BTreeMap<String, u8>, // By the ID of the keyboard
+}
+
+/// A button of the console that has to do with combinations.
+#[derive(Serialize, Deserialize, ToSchema, Clone, Debug, PartialEq, Eq)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum ConsoleButton {
+    /// Saves on the button that is pressed next instead of calling it
+    Set,
+    Previous,
+    Next,
+    Cancel,    // Everything off
+    Backspace, // Erases the last typed digit
+    Digit {
+        digit: u8,
+    },
+    Number {
+        number: u16,
+    },
+    Divisional {
+        keyboard: String,
+        number: u8,
+    },
+    /// Switches the coupler on or off
+    Coupler {
+        id: String,
+    },
+}
+
+/// The combination that a function key calls.
+pub fn preset_button(slot: usize) -> ConsoleButton {
+    ConsoleButton::Number {
+        number: slot as u16 + 1,
+    }
+}
+
+impl std::fmt::Display for ConsoleButton {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        match self {
+            Self::Digit { digit } => write!(f, "{}", digit),
+            Self::Number { number } => write!(f, "{:03}", number),
+            Self::Coupler { id } => write!(f, "Coupler {}", id),
+            Self::Divisional { keyboard, number } => write!(f, "{} {}", keyboard, number),
+            other => write!(f, "{:?}", other),
+        }
+    }
+}
+
+impl Combinations {
+    /// The next saved number, or the first one if there is none before.
+    pub fn find_next(&self, current: Option<u16>) -> Option<u16> {
+        let is_after = |number: &u16| current.is_none_or(|current| *number > current);
+        self.numbered.keys().copied().find(is_after)
+    }
+
+    /// The number for a new combination after the current one, or after all if there is none.
+    pub fn find_free(&self, current: Option<u16>) -> Option<u16> {
+        let last = || self.numbered.keys().next_back().copied();
+        let first = current.or_else(last).map_or(1, |number| number + 1);
+        let mut numbers = (first..=MAX_NUMBER).chain(1..first.min(MAX_NUMBER));
+        numbers.find(|number| !self.numbered.contains_key(number))
+    }
+
+    pub fn find_previous(&self, current: Option<u16>) -> Option<u16> {
+        let current = current?;
+        self.numbered.range(..current).next_back().map(|(n, _)| *n)
+    }
+}
+
+/// Collects the digits of a number that is typed on the buttons 0 to 9.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct TypedNumber(Vec<u8>);
+
+impl TypedNumber {
+    /// Returns the number once it has three digits, and starts again.
+    pub fn push(&mut self, digit: u8) -> Option<u16> {
+        self.0.push(digit.min(9));
+        if self.0.len() < 3 {
+            return None;
+        }
+        let digits = std::mem::take(&mut self.0);
+        Some(
+            digits
+                .iter()
+                .fold(0, |number, &d| number * 10 + u16::from(d)),
+        )
+    }
+
+    pub fn erase_last(&mut self) {
+        self.0.pop();
+    }
+
+    pub fn digits(&self) -> &[u8] {
+        &self.0
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn new_combinations_never_replace_others() {
+        let mut saved = Combinations::default();
+        assert_eq!(saved.find_free(None), Some(1));
+        for number in [1, 2, 4] {
+            saved.numbered.insert(number, Combination::default());
+        }
+        assert_eq!(saved.find_free(None), Some(5));
+        assert_eq!(saved.find_free(Some(1)), Some(3));
+        assert_eq!(saved.find_free(Some(MAX_NUMBER)), Some(3));
+    }
+
+    #[test]
+    fn steps_through_the_saved_numbers() {
+        let mut combinations = Combinations::default();
+        assert_eq!(combinations.find_next(None), None);
+        for number in [1, 5, 23] {
+            combinations.numbered.insert(number, Combination::default());
+        }
+        assert_eq!(combinations.find_next(None), Some(1));
+        assert_eq!(combinations.find_next(Some(1)), Some(5));
+        assert_eq!(combinations.find_next(Some(7)), Some(23));
+        assert_eq!(combinations.find_next(Some(23)), None);
+        assert_eq!(combinations.find_previous(Some(23)), Some(5));
+        assert_eq!(combinations.find_previous(Some(1)), None);
+        assert_eq!(combinations.find_previous(None), None);
+    }
+
+    #[test]
+    fn three_digits_make_a_number() {
+        let mut typed = TypedNumber::default();
+        assert_eq!((typed.push(0), typed.push(2)), (None, None));
+        assert_eq!(typed.digits(), [0, 2]);
+        assert_eq!(typed.push(3), Some(23));
+        assert!(typed.digits().is_empty());
+        assert_eq!([9, 9, 9].map(|d| typed.push(d))[2], Some(MAX_NUMBER));
+    }
+
+    #[test]
+    fn finds_a_free_number_before_the_last_one() {
+        let mut combinations = Combinations::default();
+        combinations.numbered.insert(MAX_NUMBER, Combination::default());
+        assert_eq!(combinations.find_free(None), Some(1));
+        assert_eq!(combinations.find_free(Some(MAX_NUMBER)), Some(1));
+        combinations.numbered.insert(1, Combination::default());
+        assert_eq!(combinations.find_free(Some(MAX_NUMBER)), Some(2));
+    }
+
+    #[test]
+    fn combinations_survive_saving() {
+        let mut combinations = Combinations::default();
+        let combination = Combination {
+            name: "Plenum".to_string(),
+            has_only_stops: false,
+            state: OrganState {
+                stop_count: 48,
+                enclosures: BTreeMap::from([("001".to_string(), 64)]),
+                ..Default::default()
+            },
+        };
+        combinations.numbered.insert(23, combination.clone());
+        let manual = combinations.divisionals.entry("001".into()).or_default();
+        manual.insert(2, combination);
+        let json = serde_json::to_string(&combinations).unwrap();
+        assert_eq!(
+            serde_json::from_str::<Combinations>(&json).unwrap(),
+            combinations
+        );
+    }
+}

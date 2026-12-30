@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import { attempt, notify, notifyError } from './actions'
-import { api, type LearnTarget, type Mode, type PlayerProgress } from './api'
+import { api, type ConsoleButton, type LearnTarget, type Mode, type PlayerProgress } from './api'
 import { setTranslations, t } from './i18n'
 import { setHeldNotes } from './notes'
 import { queryClient, setActiveChannels, setActiveCouplers, setEnclosurePosition, setPlayerProgress } from './queries'
@@ -12,7 +12,7 @@ type ServerMessage =
   | { type: 'EnclosureChanged'; id: string; position: number }
   | { type: 'CommandDone' }
   | { type: 'CommandFailed'; reason: string }
-  | { type: 'PresetsChanged' }
+  | { type: 'CombinationsChanged' }
   | { type: 'TremulantsChanged' }
   | { type: 'KeyboardsChanged' }
   | { type: 'AudioChanged' }
@@ -30,6 +30,7 @@ type Command =
   | { type: 'SetStop'; index: number; active: boolean; channel: number | null }
   | { type: 'SetCoupler' | 'SetTremulant'; id: string; active: boolean }
   | { type: 'SetEnclosure'; id: string; position: number }
+  | { type: 'PressButton'; button: ConsoleButton }
 
 interface State {
   status: 'connecting' | 'connected' | 'reconnecting'
@@ -147,8 +148,8 @@ const handleMessage = (message: ServerMessage) => {
       notifyError('err_update_fmt', message.reason)
       void refetchAll()
       break
-    case 'PresetsChanged':
-      void refresh('presets')
+    case 'CombinationsChanged':
+      void refresh('combinations')
       break
     case 'TremulantsChanged':
       void refresh('tremulants')

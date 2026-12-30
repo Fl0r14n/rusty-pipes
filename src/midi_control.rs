@@ -5,6 +5,7 @@ use std::fs::File;
 use std::io::{BufReader, BufWriter};
 use std::path::PathBuf;
 
+use crate::combinations::ConsoleButton;
 use crate::config::MidiEventSpec;
 use crate::midi_file::SavedFileRoutes;
 use crate::midi_keyboards::{KeyboardInput, KeyboardInputs, PedalInput, PedalInputs};
@@ -15,6 +16,13 @@ use crate::organ::Organ;
 pub struct StopChannelControl {
     pub enable_event: Option<MidiEventSpec>,
     pub disable_event: Option<MidiEventSpec>,
+}
+
+/// A button of the combinations with the MIDI event that presses it.
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct LearnedButton {
+    pub button: ConsoleButton,
+    pub event: MidiEventSpec,
 }
 
 /// Unified action type returned when checking events
@@ -29,9 +37,7 @@ pub enum ControlAction {
         id: String,
         active: bool,
     },
-    LoadPreset {
-        slot_index: usize,
-    },
+    PressButton(ConsoleButton),
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
@@ -43,9 +49,12 @@ pub struct MidiControlMap {
     #[serde(default)]
     pub tremulants: HashMap<String, StopChannelControl>,
 
-    // Map<PresetSlotIndex, Trigger> (0-11)
+    /// Older versions had 12 presets (0-11), which are now the combinations 1 to 12
+    #[serde(default, skip_serializing)]
+    presets: HashMap<usize, Option<MidiEventSpec>>,
+
     #[serde(default)]
-    pub presets: HashMap<usize, Option<MidiEventSpec>>,
+    pub buttons: Vec<LearnedButton>,
 
     #[serde(default)]
     pub keyboards: KeyboardInputs,
@@ -64,6 +73,7 @@ impl MidiControlMap {
             stops: HashMap::new(),
             tremulants: HashMap::new(),
             presets: HashMap::new(),
+            buttons: Vec::new(),
             keyboards: KeyboardInputs::new(),
             swell_pedals: PedalInputs::new(),
             files: BTreeMap::new(),
@@ -92,8 +102,8 @@ impl MidiControlMap {
         if path.exists() {
             if let Ok(file) = File::open(&path) {
                 let reader = BufReader::new(file);
-                if let Ok(map) = serde_json::from_reader(reader) {
-                    return map;
+                if let Ok(map) = serde_json::from_reader::<_, Self>(reader) {
+                    return map.move_presets_to_buttons();
                 }
             }
         }
@@ -173,8 +183,33 @@ impl MidiControlMap {
         }
     }
 
-    pub fn learn_preset(&mut self, slot_index: usize, event: MidiEventSpec) {
-        self.presets.insert(slot_index, Some(event));
+    fn move_presets_to_buttons(mut self) -> Self {
+        for (slot, event) in std::mem::take(&mut self.presets) {
+            if let Some(event) = event {
+                self.learn_button(
+                    ConsoleButton::Number {
+                        number: slot as u16 + 1,
+                    },
+                    event,
+                );
+            }
+        }
+        self
+    }
+
+    pub fn learn_button(&mut self, button: ConsoleButton, event: MidiEventSpec) {
+        self.clear_button(&button);
+        self.buttons.retain(|learned| learned.event != event);
+        self.buttons.push(LearnedButton { button, event });
+    }
+
+    pub fn clear_button(&mut self, button: &ConsoleButton) {
+        self.buttons.retain(|learned| learned.button != *button);
+    }
+
+    pub fn find_button_event(&self, button: &ConsoleButton) -> Option<&MidiEventSpec> {
+        let mut buttons = self.buttons.iter();
+        Some(&buttons.find(|learned| learned.button == *button)?.event)
     }
 
     /// An input can only play one keyboard, so it's taken away from any other one.
@@ -197,10 +232,6 @@ impl MidiControlMap {
 
     pub fn clear_tremulant(&mut self, trem_id: &str) {
         self.tremulants.remove(trem_id);
-    }
-
-    pub fn clear_preset(&mut self, slot_index: usize) {
-        self.presets.remove(&slot_index);
     }
 
     pub fn clear_keyboard(&mut self, internal_channel: u8) {
@@ -255,14 +286,9 @@ impl MidiControlMap {
             }
         }
 
-        // Check Presets
-        for (slot, trigger_opt) in &self.presets {
-            if let Some(trigger) = trigger_opt {
-                if trigger == incoming {
-                    actions.push(ControlAction::LoadPreset { slot_index: *slot });
-                }
-            }
-        }
+        let buttons = self.buttons.iter();
+        let pressed = buttons.filter(|learned| learned.event == *incoming);
+        actions.extend(pressed.map(|learned| ControlAction::PressButton(learned.button.clone())));
 
         actions
     }
@@ -271,6 +297,24 @@ impl MidiControlMap {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn old_preset_triggers_call_combinations() {
+        let json = r#"{"stops":{},"presets":{"2":{"Note":{"channel":0,"note":36,"is_note_off":false}},"5":null}}"#;
+        let map: MidiControlMap = serde_json::from_str(json).unwrap();
+        let map = map.move_presets_to_buttons();
+        let event = MidiEventSpec::Note {
+            channel: 0,
+            note: 36,
+            is_note_off: false,
+        };
+        let actions = map.check_event(&event);
+        let [ControlAction::PressButton(button)] = actions.as_slice() else {
+            panic!("One button should be pressed");
+        };
+        assert_eq!(*button, ConsoleButton::Number { number: 3 });
+        assert_eq!(map.buttons.len(), 1);
+    }
+
     #[test]
     fn learned_stops_move_to_their_keyboards_completely() {
         let manual = |id: &str| crate::organ::Manual {

@@ -45,7 +45,8 @@ pub enum WsMessage {
     RecordingFailed {
         reason: String,
     },
-    PresetsChanged,
+    /// Combinations, their buttons or what is typed
+    CombinationsChanged,
     TremulantsChanged,
     KeyboardsChanged,
     AudioChanged,
@@ -156,6 +157,10 @@ pub enum TuiMessage {
     MidiNoteOff(u8, u8, u8),
     /// (channel)
     MidiChannelNotesOff(u8),
+    /// Notes of a MIDI file, which never press a learned button. (note, velocity, channel)
+    FileNoteOn(u8, u8, u8),
+    /// (note, channel)
+    FileNoteOff(u8, u8),
     MidiPlaybackFinished,
     MidiProgress(f32, u32, u32),
     /// Takes the positions to jump to, in seconds

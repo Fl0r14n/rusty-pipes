@@ -50,6 +50,8 @@ export const listDivisions = (stops: Stop[], couplers: Coupler[]) => {
   return [...divisions.values()]
 }
 
+export const formatNumber = (number: number) => String(number).padStart(3, '0')
+
 export const isStopOn = ({ active_channels, channel }: Stop) =>
   channel === null ? active_channels.length > 0 : active_channels.includes(channel)
 

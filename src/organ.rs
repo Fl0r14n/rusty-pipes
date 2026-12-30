@@ -28,6 +28,8 @@ pub struct Organ {
     pub manuals: Vec<Manual>,         // Sorted by ID, the pedal comes first
     pub couplers: Vec<Coupler>,
     pub enclosures: Vec<Enclosure>,
+    /// The generals on the console, as they are labelled there
+    pub general_labels: Vec<String>,
     pub switches: HashMap<String, Switch>, // Keyed by switch ID (e.g. "001")
     pub base_path: PathBuf,                // The directory containing the .organ file
     pub cache_path: PathBuf,               // The directory for cached converted samples
@@ -61,6 +63,7 @@ pub struct Manual {
     pub is_pedal: bool,
     pub first_midi_note: u8,
     pub key_count: usize,
+    pub divisional_count: u8, // On the console
 }
 
 impl Manual {

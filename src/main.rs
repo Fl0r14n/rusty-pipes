@@ -23,6 +23,7 @@ mod audio_convolver;
 mod audio_event;
 mod audio_loader;
 mod audio_recorder;
+mod combinations;
 mod config;
 mod gui;
 mod gui_config;

@@ -79,7 +79,31 @@ pub fn web_translations() -> Value {
     s.insert("status_connected".into(), t!("web.status_connected").into());
 
     // Tabs
-    s.insert("tab_presets".into(), t!("web.tab_presets").into());
+    s.insert("combinations_title".into(), t!("web.combinations_title").into());
+    s.insert("generals".into(), t!("web.generals").into());
+    s.insert("divisionals".into(), t!("web.divisionals").into());
+    s.insert("generals_add".into(), t!("web.generals_add").into());
+    s.insert("divisionals_add".into(), t!("web.divisionals_add").into());
+    s.insert("button_count".into(), t!("web.button_count").into());
+    s.insert("combination_set".into(), t!("web.combination_set").into());
+    s.insert(
+        "combination_set_hint".into(),
+        t!("web.combination_set_hint").into(),
+    );
+    s.insert(
+        "combination_previous".into(),
+        t!("web.combination_previous").into(),
+    );
+    s.insert("combination_next".into(), t!("web.combination_next").into());
+    s.insert(
+        "combination_cancel".into(),
+        t!("web.combination_cancel").into(),
+    );
+    s.insert(
+        "combination_delete".into(),
+        t!("web.combination_delete").into(),
+    );
+    s.insert("combination_name".into(), t!("web.combination_name").into());
     s.insert("tab_stops".into(), t!("web.tab_stops").into());
     s.insert(
         "tab_stops_couplers".into(),
@@ -98,7 +122,6 @@ pub fn web_translations() -> Value {
     );
 
     // Play view
-    s.insert("presets_hint".into(), t!("web.presets_hint").into());
     s.insert(
         "stops_channel_label".into(),
         t!("web.stops_channel_label").into(),
@@ -265,7 +288,7 @@ pub fn web_translations() -> Value {
         t!("web.config_organ_badge_selected").into(),
     );
 
-    // Config: audio tab — reuse desktop labels where appropriate
+    // Config: audio tab — reuses desktop labels where appropriate
     s.insert(
         "config_audio_device_heading".into(),
         t!("web.config_audio_device_heading").into(),
@@ -361,26 +384,16 @@ pub fn web_translations() -> Value {
     );
     s.insert("midi_modal_done".into(), t!("midi_config.btn_done").into());
 
-    // Modal — save preset (reuse desktop labels)
-    s.insert(
-        "modal_save_preset_title".into(),
-        t!("gui.btn_save").into(),
-    );
-    s.insert(
-        "modal_save_preset_slot_label".into(),
-        t!("web.modal_save_preset_slot_label").into(),
-    );
-    s.insert(
-        "modal_save_preset_placeholder".into(),
-        t!("web.modal_save_preset_placeholder").into(),
-    );
+    // Modal
     s.insert("modal_btn_cancel".into(), t!("gui.btn_cancel").into());
     s.insert("modal_btn_save".into(), t!("gui.btn_save").into());
     s.insert("modal_btn_close".into(), t!("web.modal_btn_close").into());
 
     // Modal — preset actions
-    s.insert("preset_action_load".into(), t!("web.preset_action_load").into());
-    s.insert("preset_action_save".into(), t!("web.preset_action_save").into());
+    s.insert(
+        "preset_action_load".into(),
+        t!("web.preset_action_load").into(),
+    );
     s.insert(
         "preset_action_learn".into(),
         t!("web.preset_action_learn").into(),
@@ -389,7 +402,6 @@ pub fn web_translations() -> Value {
         "preset_action_clear".into(),
         t!("web.preset_action_clear").into(),
     );
-    s.insert("preset_empty".into(), t!("web.preset_empty").into());
 
     // Modal — stop actions
     s.insert("modal_stop_title".into(), t!("web.modal_stop_title").into());
@@ -493,14 +505,6 @@ pub fn web_translations() -> Value {
         t!("web.midi_modal_input_fmt").into(),
     );
     s.insert(
-        "modal_preset_title_fmt".into(),
-        t!("web.modal_preset_title_fmt").into(),
-    );
-    s.insert(
-        "modal_preset_title_named_fmt".into(),
-        t!("web.modal_preset_title_named_fmt").into(),
-    );
-    s.insert(
         "config_midi_summary_simple_fmt".into(),
         t!("web.config_midi_summary_simple_fmt").into(),
     );
@@ -509,7 +513,6 @@ pub fn web_translations() -> Value {
         t!("web.config_midi_summary_complex_fmt").into(),
     );
     s.insert("toast_loaded_fmt".into(), t!("web.toast_loaded_fmt").into());
-    s.insert("toast_saved_fmt".into(), t!("web.toast_saved_fmt").into());
     s.insert(
         "toast_cleared_stop_fmt".into(),
         t!("web.toast_cleared_stop_fmt").into(),
@@ -538,10 +541,6 @@ pub fn web_translations() -> Value {
     s.insert(
         "config_selected_fmt".into(),
         t!("web.config_selected_fmt").into(),
-    );
-    s.insert(
-        "preset_empty_indicator".into(),
-        t!("web.preset_empty").into(),
     );
 
     // Error toasts
