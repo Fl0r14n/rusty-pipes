@@ -14,7 +14,7 @@ struct LoadingApp {
 }
 
 impl App for LoadingApp {
-    fn update(&mut self, ctx: &egui::Context, _frame: &mut Frame) {
+    fn logic(&mut self, ctx: &egui::Context, _frame: &mut Frame) {
         // Check for progress updates
         while let Ok((progress, status)) = self.progress_rx.try_recv() {
             self.progress = progress;
@@ -27,7 +27,12 @@ impl App for LoadingApp {
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
         }
 
-        egui::CentralPanel::default().show(ctx, |ui| {
+        // Tell eframe to keep redrawing this window to poll for updates
+        ctx.request_repaint();
+    }
+
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut Frame) {
+        egui::CentralPanel::default().show(ui, |ui| {
             ui.vertical_centered(|ui| {
                 ui.add_space(10.0);
                 ui.label(
@@ -45,9 +50,6 @@ impl App for LoadingApp {
                 ui.add_space(20.0);
             });
         });
-
-        // Tell eframe to keep redrawing this window to poll for updates
-        ctx.request_repaint();
     }
 }
 

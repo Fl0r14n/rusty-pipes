@@ -13,10 +13,13 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, mpsc};
 use std::time::UNIX_EPOCH;
-use symphonia::core::audio::{AudioBufferRef, Signal};
-use symphonia::core::codecs::{CodecParameters, Decoder, DecoderOptions};
-use symphonia::core::formats::{FormatOptions, FormatReader, Packet};
+use symphonia::core::audio::{Audio, GenericAudioBufferRef};
+use symphonia::core::codecs::CodecParameters;
+use symphonia::core::codecs::audio::{AudioCodecParameters, AudioDecoder, AudioDecoderOptions};
+use symphonia::core::formats::{FormatOptions, FormatReader};
 use symphonia::core::io::MediaSourceStream;
+use symphonia::core::packet::PacketRef;
+use symphonia::core::units::{Duration, Timestamp};
 use symphonia::default::codecs::FlacDecoder;
 use symphonia::default::formats::FlacReader;
 
@@ -35,10 +38,9 @@ const CACHE_MAGIC: &[u8; 4] = b"RPF2";
 /// A whole sample, compressed without loss.
 pub struct FlacSample {
     flac: Box<[u8]>,
-    /// Where each block starts in `flac`, followed by the end of the last one. Symphonia can
-    /// also search for blocks, but version 0.5 doesn't always find the first and last ones.
+    /// Where each block starts in `flac`, followed by the end of the last one.
     block_offsets: Box<[u32]>,
-    codec_params: CodecParameters,
+    codec_params: AudioCodecParameters,
     total_frames: usize,
 }
 
@@ -49,8 +51,11 @@ impl FlacSample {
             .get(1)
             .and_then(|end| flac.get(..*end as usize))
             .ok_or_else(|| anyhow!("Invalid FLAC blocks"))?;
-        let codec_params = open_flac(start)?.tracks()[0].codec_params.clone();
-        let total_frames = codec_params.n_frames.unwrap_or(0) as usize;
+        let track = open_flac(start)?.tracks()[0].clone();
+        let Some(CodecParameters::Audio(codec_params)) = track.codec_params else {
+            return Err(anyhow!("No FLAC parameters"));
+        };
+        let total_frames = track.num_frames.unwrap_or(0) as usize;
         let is_valid = total_frames > 0
             && block_offsets.len() == total_frames.div_ceil(BLOCK_FRAMES as usize) + 1
             && block_offsets.is_sorted()
@@ -70,8 +75,8 @@ impl FlacSample {
     fn index(flac: Vec<u8>) -> Result<Self> {
         let mut reader = open_flac(&flac)?;
         let mut sizes = Vec::new();
-        while let Ok(packet) = reader.next_packet() {
-            sizes.push(packet.buf().len());
+        while let Some(packet) = reader.next_packet()? {
+            sizes.push(packet.data.len());
         }
         // The blocks are at the end, without gaps
         let mut offset = flac
@@ -92,9 +97,9 @@ impl FlacSample {
     }
 }
 
-fn open_flac(flac: &[u8]) -> Result<FlacReader> {
+fn open_flac(flac: &[u8]) -> Result<FlacReader<'static>> {
     let source = MediaSourceStream::new(Box::new(Cursor::new(flac.to_vec())), Default::default());
-    let reader = FlacReader::try_new(source, &FormatOptions::default())?;
+    let reader = FlacReader::try_new(source, FormatOptions::default())?;
     if reader.tracks().is_empty() {
         return Err(anyhow!("No FLAC track"));
     }
@@ -138,7 +143,7 @@ pub struct FlacFrameReader {
 impl FlacFrameReader {
     /// Starts at the given frame.
     pub fn new(sample: Arc<FlacSample>, start_frame: usize) -> Result<Self> {
-        let decoder = FlacDecoder::try_new(&sample.codec_params, &DecoderOptions::default())?;
+        let decoder = FlacDecoder::try_new(&sample.codec_params, &AudioDecoderOptions::default())?;
         let mut reader = Self {
             sample,
             decoder,
@@ -187,27 +192,23 @@ impl FlacFrameReader {
         };
         let start_frame = block_index * BLOCK_FRAMES as usize;
         let frames = (sample.total_frames - start_frame).min(BLOCK_FRAMES as usize);
-        let packet = Packet::new_from_slice(
+        let packet = PacketRef::new(
             0,
-            start_frame as u64,
-            frames as u64,
+            Timestamp::new(start_frame as i64),
+            Duration::new(frames as u64),
             &sample.flac[start as usize..end as usize],
         );
 
         // The decoder scales all bit depths to 32 bits
-        let AudioBufferRef::S32(buffer) = self.decoder.decode(&packet)? else {
+        let GenericAudioBufferRef::S32(buffer) = self.decoder.decode_ref(&packet)? else {
             return Err(anyhow!("Unexpected FLAC sample format"));
         };
         if buffer.frames() != frames {
             return Err(anyhow!("Unexpected length of FLAC block {}", block_index));
         }
         let to_f32 = |sample: &i32| *sample as f32 / 2147483648.0;
-        let left = buffer.chan(0);
-        let right = if buffer.spec().channels.count() == 1 {
-            left
-        } else {
-            buffer.chan(1)
-        };
+        let left = buffer.plane(0).ok_or_else(|| anyhow!("No FLAC channel"))?;
+        let right = buffer.plane(1).unwrap_or(left);
         self.block
             .extend(left.iter().zip(right).map(|(l, r)| [to_f32(l), to_f32(r)]));
         self.block_index = block_index;

@@ -12,8 +12,7 @@ use std::sync::mpsc;
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
-// The texts are in the crate "locales-lib". The path only keeps them from being built in here again.
-rust_i18n::i18n!("locales-lib/none", backend = rusty_pipes_locales::Locales);
+rust_i18n::i18n!("locales");
 
 mod api_rest;
 mod app;

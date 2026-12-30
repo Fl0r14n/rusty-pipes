@@ -7,10 +7,11 @@ use rubato::{
 };
 use std::fs::{self, File};
 use std::io::{BufReader, BufWriter, Cursor, Read, Seek, SeekFrom, Write};
-use std::path::{Path, PathBuf};
-use symphonia::core::audio::SampleBuffer;
+use std::path::{Component, Path, PathBuf};
+use symphonia::core::codecs::audio::AudioCodecParameters;
+use symphonia::core::formats::probe::Hint;
+use symphonia::core::formats::{FormatReader, TrackType};
 use symphonia::core::io::MediaSourceStream;
-use symphonia::core::probe::Hint;
 
 use crate::wav::{IsWavPackError, OtherChunk, WavFmt, WavSampleReader, parse_smpl_chunk};
 
@@ -269,10 +270,10 @@ fn scale_cue_chunk_markers(cue_data: &mut Vec<u8>, ratio: f64) -> Result<()> {
 
 // --- WAVPACK SUPPORT ---
 
-/// Fast probe to get metadata without decoding the whole file.
-fn peek_wavpack_info(path: &Path) -> Result<(u32, u16, u16, bool)> {
-    let src = File::open(path)
-        .with_context(|| format!("Failed to open WavPack file for peeking: {:?}", path))?;
+/// Opens a WavPack file. Returns its reader, the ID and the parameters of its audio track.
+fn open_wavpack(path: &Path) -> Result<(Box<dyn FormatReader>, u32, AudioCodecParameters)> {
+    let src =
+        File::open(path).with_context(|| format!("Failed to open WavPack file: {:?}", path))?;
     let mss = MediaSourceStream::new(Box::new(src), Default::default());
 
     let mut hint = Hint::new();
@@ -280,18 +281,28 @@ fn peek_wavpack_info(path: &Path) -> Result<(u32, u16, u16, bool)> {
         hint.with_extension(&ext.to_string_lossy());
     }
 
-    let probed = symphonia::default::get_probe()
-        .format(&hint, mss, &Default::default(), &Default::default())
+    let format = symphonia::default::get_probe()
+        .probe(&hint, mss, Default::default(), Default::default())
         .with_context(|| format!("Failed to probe WavPack format: {:?}", path))?;
-
-    let format = probed.format;
     let track = format
-        .default_track()
+        .default_track(TrackType::Audio)
         .ok_or_else(|| anyhow!("No default track in WavPack file"))?;
-    let params = track.codec_params.clone();
+    let track_id = track.id;
+    let params = track
+        .codec_params
+        .as_ref()
+        .and_then(|params| params.audio())
+        .cloned()
+        .ok_or_else(|| anyhow!("Unknown codec in WavPack file"))?;
+    Ok((format, track_id, params))
+}
+
+/// Fast probe to get metadata without decoding the whole file.
+fn peek_wavpack_info(path: &Path) -> Result<(u32, u16, u16, bool)> {
+    let (_, _, params) = open_wavpack(path)?;
 
     let sample_rate = params.sample_rate.unwrap_or(48000);
-    let channels = params.channels.map_or(2, |c| c.count() as u16);
+    let channels = params.channels.as_ref().map_or(2, |c| c.count() as u16);
     let bits_per_sample = params.bits_per_sample.unwrap_or(24) as u16;
 
     // WavPack decodes to float in our pipeline, but source might be integer.
@@ -304,40 +315,22 @@ fn peek_wavpack_info(path: &Path) -> Result<(u32, u16, u16, bool)> {
 /// Uses Symphonia to read audio data. This supports WavPack and others.
 /// Returns (Interleaved Samples, Sample Rate, Channel Count, BitsPerSample)
 fn read_wavpack_file(path: &Path) -> Result<(Vec<Vec<f32>>, u32, u16, u16)> {
-    let src = File::open(path)?;
-    let mss = MediaSourceStream::new(Box::new(src), Default::default());
-
-    let mut hint = Hint::new();
-    if let Some(ext) = path.extension() {
-        hint.with_extension(&ext.to_string_lossy());
-    }
-
-    let probed = symphonia::default::get_probe().format(
-        &hint,
-        mss,
-        &Default::default(),
-        &Default::default(),
-    )?;
-    let mut format = probed.format;
-
-    let track = format
-        .default_track()
-        .ok_or_else(|| anyhow!("No default track in WavPack file"))?;
-    let track_id = track.id;
-    let params = track.codec_params.clone();
+    let (mut format, track_id, params) = open_wavpack(path)?;
 
     let sample_rate = params.sample_rate.unwrap_or(48000);
-    let channels = params.channels.map_or(2, |c| c.count() as u16);
+    let channels = params.channels.as_ref().map_or(2, |c| c.count() as u16);
     // WavPack bits_per_sample might be None, default to 24 for safety if unknown
     let bits_per_sample = params.bits_per_sample.unwrap_or(24) as u16;
 
-    let mut decoder = symphonia::default::get_codecs().make(&params, &Default::default())?;
+    let mut decoder =
+        symphonia::default::get_codecs().make_audio_decoder(&params, &Default::default())?;
 
     let mut output_waves = vec![Vec::new(); channels as usize];
 
     loop {
         let packet = match format.next_packet() {
-            Ok(packet) => packet,
+            Ok(Some(packet)) => packet,
+            Ok(None) => break,
             Err(symphonia::core::errors::Error::IoError(e)) => {
                 // Check if it's an unexpected EOF vs a normal one
                 if e.kind() == std::io::ErrorKind::UnexpectedEof {
@@ -359,18 +352,15 @@ fn read_wavpack_file(path: &Path) -> Result<(Vec<Vec<f32>>, u32, u16, u16)> {
             Err(e) => return Err(anyhow!("Symphonia decode error in {:?}: {}", path, e)),
         };
 
-        if packet.track_id() != track_id {
+        if packet.track_id != track_id {
             continue;
         }
 
         match decoder.decode(&packet) {
             Ok(decoded) => {
-                let spec = *decoded.spec();
-                let duration = decoded.capacity() as u64;
-                let mut sample_buf = SampleBuffer::<f32>::new(duration, spec);
-                sample_buf.copy_interleaved_ref(decoded);
+                let mut samples: Vec<f32> = Vec::new();
+                decoded.copy_to_vec_interleaved(&mut samples);
 
-                let samples = sample_buf.samples();
                 // De-interleave
                 for (i, sample) in samples.iter().enumerate() {
                     let ch = i % (channels as usize);
@@ -479,6 +469,24 @@ pub fn load_sample_as_f32(
     }
 }
 
+/// The folder for the converted version of a sample. It is always inside the cache, even if the
+/// organ definition has absolute paths or `..` in them.
+fn folder_in_cache(cache_dir: &Path, relative_path: &Path) -> PathBuf {
+    let mut folder = cache_dir.to_path_buf();
+    for component in relative_path
+        .parent()
+        .into_iter()
+        .flat_map(Path::components)
+    {
+        match component {
+            Component::Normal(name) => folder.push(name),
+            Component::ParentDir => folder.push("_parent"),
+            _ => {}
+        }
+    }
+    folder
+}
+
 /// Checks and processes audio file. Supports WavPack input, always outputs WAV to cache.
 pub fn process_sample_file(
     relative_path: &Path,
@@ -558,11 +566,7 @@ pub fn process_sample_file(
         original_stem, target_sample_rate, pitch_tuning_cents, target_bits
     );
 
-    let parent_in_cache = if let Some(parent) = relative_path.parent() {
-        cache_dir.join(parent)
-    } else {
-        cache_dir.to_path_buf()
-    };
+    let parent_in_cache = folder_in_cache(cache_dir, relative_path);
 
     let cache_full_path = parent_in_cache.join(new_file_name);
 
@@ -621,7 +625,7 @@ pub fn process_sample_file(
         // Configure Async Resampler
         let params = SincInterpolationParameters {
             sinc_len: 64,
-            f_cutoff: 0.95,
+            f_cutoff: Some(0.95),
             interpolation: SincInterpolationType::Linear,
             oversampling_factor: 160,
             window: WindowFunction::BlackmanHarris,
@@ -818,23 +822,7 @@ pub fn load_sample_head(
         Err(e) if e.is::<IsWavPackError>() => {
             // --- WAVPACK PATH ---
             // Use Symphonia, but stop early
-            let src = File::open(path)?;
-            let mss = MediaSourceStream::new(Box::new(src), Default::default());
-            let mut hint = Hint::new();
-            if let Some(ext) = path.extension() {
-                hint.with_extension(&ext.to_string_lossy());
-            }
-
-            let probed = symphonia::default::get_probe().format(
-                &hint,
-                mss,
-                &Default::default(),
-                &Default::default(),
-            )?;
-            let mut format = probed.format;
-            let track = format.default_track().ok_or_else(|| anyhow!("No track"))?;
-            let track_id = track.id;
-            let params = track.codec_params.clone();
+            let (mut format, track_id, params) = open_wavpack(path)?;
 
             let sample_rate = params.sample_rate.unwrap_or(48000);
             if sample_rate != target_sample_rate {
@@ -846,26 +834,24 @@ pub fn load_sample_head(
             }
 
             let mut decoder =
-                symphonia::default::get_codecs().make(&params, &Default::default())?;
+                symphonia::default::get_codecs()
+        .make_audio_decoder(&params, &Default::default())?;
             let mut interleaved_stereo = Vec::with_capacity(max_frames * 2);
-            let source_channels = params.channels.map_or(2, |c| c.count());
+            let source_channels = params.channels.as_ref().map_or(2, |c| c.count());
 
             // Decode loop
             while interleaved_stereo.len() < max_frames * 2 {
                 let packet = match format.next_packet() {
-                    Ok(p) => p,
-                    Err(_) => break, // EOF
+                    Ok(Some(p)) => p,
+                    Ok(None) | Err(_) => break,
                 };
-                if packet.track_id() != track_id {
+                if packet.track_id != track_id {
                     continue;
                 }
 
                 if let Ok(decoded) = decoder.decode(&packet) {
-                    let spec = *decoded.spec();
-                    let duration = decoded.capacity() as u64;
-                    let mut sample_buf = SampleBuffer::<f32>::new(duration, spec);
-                    sample_buf.copy_interleaved_ref(decoded);
-                    let samples = sample_buf.samples();
+                    let mut samples: Vec<f32> = Vec::new();
+                    decoded.copy_to_vec_interleaved(&mut samples);
 
                     // Process these samples into our output
                     // samples is interleaved source data
@@ -970,11 +956,7 @@ pub fn try_extract_release_sample(
         original_stem, target_sample_rate, pitch_tuning_cents, target_bits
     );
 
-    let parent_in_cache = if let Some(parent) = relative_path.parent() {
-        cache_dir.join(parent)
-    } else {
-        cache_dir.to_path_buf()
-    };
+    let parent_in_cache = folder_in_cache(cache_dir, relative_path);
     let cache_full_path = parent_in_cache.join(new_file_name);
 
     if cache_full_path.exists() {
@@ -1027,7 +1009,7 @@ pub fn try_extract_release_sample(
         // Setup Async Resampler
         let params = SincInterpolationParameters {
             sinc_len: 64,
-            f_cutoff: 0.95,
+            f_cutoff: Some(0.95),
             interpolation: SincInterpolationType::Linear,
             oversampling_factor: 160,
             window: WindowFunction::BlackmanHarris,
@@ -1133,4 +1115,21 @@ pub fn try_extract_release_sample(
     writer.flush()?;
 
     Ok(Some(cache_full_path))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn converted_samples_stay_in_the_cache() {
+        let folder = |path: &str| folder_in_cache(Path::new("/cache"), Path::new(path));
+        assert_eq!(folder("Pedal/001.wav"), Path::new("/cache/Pedal"));
+        assert_eq!(folder("001.wav"), Path::new("/cache"));
+        assert_eq!(
+            folder("../Pedal/001.wav"),
+            Path::new("/cache/_parent/Pedal")
+        );
+        assert_eq!(folder("/home/001.wav"), Path::new("/cache/home"));
+    }
 }

@@ -255,17 +255,17 @@ impl ConfigApp {
 }
 
 impl App for ConfigApp {
-    fn update(&mut self, ctx: &egui::Context, _frame: &mut Frame) {
+    /// Also runs while the window is hidden, unlike `ui`.
+    fn logic(&mut self, ctx: &egui::Context, _frame: &mut Frame) {
         // Wake up periodically so we can detect web-driven start/quit
         // requests and incoming shared-state mutations even when the user
         // isn't interacting with the GUI.
         ctx.request_repaint_after(Duration::from_millis(100));
 
-        // --- Lock shared state for this frame ---
-        // Clone the Arc so the guard's lifetime ties to a local, freeing
-        // `self` for other field accesses inside this method.
         let shared = self.shared.clone();
         let mut shared_guard = shared.lock().unwrap();
+
+        shared_guard.poll_midi_ports();
 
         // --- Handle web-driven Start/Quit ---
         if let Some(rc) = shared_guard.web_start_request.take() {
@@ -278,10 +278,16 @@ impl App for ConfigApp {
             shared_guard.web_quit_request = false;
             *self.is_finished.lock().unwrap() = true;
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
-            return;
         }
+    }
 
-        shared_guard.poll_midi_ports();
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut Frame) {
+        let ctx = &ui.ctx().clone();
+        // --- Lock shared state for this frame ---
+        // Clone the Arc so the guard's lifetime ties to a local, freeing
+        // `self` for other field accesses inside this method.
+        let shared = self.shared.clone();
+        let mut shared_guard = shared.lock().unwrap();
 
         // --- Detect external mutations and sync mirrored indices ---
         if shared_guard.revision != self.last_seen_revision {
@@ -304,7 +310,7 @@ impl App for ConfigApp {
         let mut start_clicked = false;
         let mut quit_clicked = false;
 
-        egui::CentralPanel::default().show(ctx, |ui| {
+        egui::CentralPanel::default().show(ui, |ui| {
             egui::ScrollArea::vertical()
                 .auto_shrink([false, false])
                 .show(ui, |ui| {
