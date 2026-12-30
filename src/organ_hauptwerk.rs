@@ -72,6 +72,12 @@ struct XmlKeyboard {
         default = "default_string"
     )]
     primary_division_id: String,
+    /// Which of the player's keyboards it is meant for, 1 = pedal
+    #[serde(
+        rename = "DefaultInputOutputKeyboardAsgnCode",
+        default = "default_string"
+    )]
+    assignment_code: String,
 }
 
 /// Connects the keys of a keyboard to a division or to another keyboard.
@@ -1818,7 +1824,7 @@ fn read_manuals(
             .first()
             .map_or(&keyboard.primary_division_id, |a| &a.dest_division_id);
         manuals.push(Manual {
-            is_pedal: is_pedal_division(own_division),
+            is_pedal: keyboard.assignment_code == "1" || is_pedal_division(own_division),
             first_midi_note: actions
                 .first()
                 .and_then(|a| u8::try_from(a.first_midi_note).ok())
@@ -1913,6 +1919,20 @@ mod tests {
         assert_eq!(manual_of_division["20"], "2");
         assert_eq!(manual_of_division["10"], "1");
         assert!(!manual_of_division.contains_key("40"));
+    }
+
+    #[test]
+    fn knows_the_pedalboard_by_its_code() {
+        let code = |n: u8| {
+            format!("<DefaultInputOutputKeyboardAsgnCode>{n}</DefaultInputOutputKeyboardAsgnCode>")
+        };
+        let keyboards = vec![
+            parse_keyboard(1, "I Manual", &code(2)),
+            parse_keyboard(2, "Ped", &code(1)),
+        ];
+        let (manuals, _) = read_manuals(keyboards, &[], |_| false);
+        let summary = manuals.iter().map(|m| (m.name.as_str(), m.is_pedal));
+        assert!(summary.eq([("Ped", true), ("I Manual", false)]));
     }
 
     #[test]
