@@ -5142,6 +5142,7 @@ dependencies = [
  "ringbuf",
  "rubato",
  "rust-i18n",
+ "rusty-pipes-locales",
  "serde",
  "serde_json",
  "simplelog",
@@ -5152,6 +5153,13 @@ dependencies = [
  "utoipa-swagger-ui",
  "walkdir",
  "zip 8.2.0",
+]
+
+[[package]]
+name = "rusty-pipes-locales"
+version = "0.1.0"
+dependencies = [
+ "rust-i18n",
 ]
 
 [[package]]

@@ -49,6 +49,7 @@ futures-util = { version = "0.3", default-features = false }
 utoipa = { version = "5.4", features = ["actix_extras"] }
 utoipa-swagger-ui = { version = "9.0", features = ["actix-web"] }
 rust-i18n = "3"
+rusty-pipes-locales = { path = "locales-lib" }
 audioadapter = "2.0"
 audioadapter-buffers = "2.0"
 bytemuck = "1.25.0"
@@ -60,6 +61,9 @@ actix-files = { version = "0.6", default-features = false }
 
 [features]
 hotpath = ["dep:hotpath", "hotpath/hotpath"]
+
+[profile.release.package.rusty-pipes-locales]
+opt-level = 0
 
 [profile.release]
 lto = true
