@@ -247,7 +247,7 @@ pub struct Tremulant {
 
 /// Represents a single pipe with its attack and release samples.
 #[allow(dead_code)]
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct Pipe {
     pub attack_sample_path: PathBuf,
     pub gain_db: f32,
@@ -257,7 +257,7 @@ pub struct Pipe {
 }
 
 /// Represents a release sample and its trigger condition.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct ReleaseSample {
     pub path: PathBuf,
     /// Max key press time in ms. -1 means "default".
