@@ -25,6 +25,9 @@ pub struct ConsoleSettings {
     /// organ has them. Only for the eye, the channels stay.
     pub order: Vec<String>,
     pub pedals: Vec<AddedPedal>,
+    /// The crescendo pedals of the organ were added, so that removed ones stay away
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub has_crescendos: bool,
     /// IDs of the swell pedals and added ones from left to right, empty for the usual order
     pub pedal_order: Vec<String>,
 }
@@ -44,6 +47,14 @@ impl AddedManual {
 }
 
 impl ConsoleSettings {
+    /// Takes over the crescendo pedals of the organ once. From then on they are the player's.
+    pub fn add_crescendos(&mut self, organ: &Organ) {
+        if !self.has_crescendos && !organ.crescendos.is_empty() {
+            self.pedals.extend(organ.crescendos.iter().cloned());
+            self.has_crescendos = true;
+        }
+    }
+
     /// The keyboards for the end of the organ's own ones.
     pub fn to_manuals(&self, organ: &Organ) -> Vec<Manual> {
         let to_manual = |(slot, added): (usize, &Option<AddedManual>)| {

@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use crate::organ::Organ;
 use crate::organ_state::SavedStop;
 
-pub const MAX_STEPS: u8 = 32;
+pub const MAX_STEPS: u8 = 60;
 
 /// A crescendo pedal that the player has added to the organ. The further it is open, the
 /// later the step that plays together with the stops that are on.
@@ -72,6 +72,12 @@ impl AddedPedal {
     pub fn find_step(&self, position: u8) -> Option<u8> {
         let step = (u16::from(position.min(127)) * u16::from(self.step_count)).div_ceil(127);
         (step > 0).then_some(step as u8)
+    }
+
+    /// The position that is as far as a step goes.
+    pub fn position_of(&self, step: u8) -> u8 {
+        let step = u16::from(step.min(self.step_count));
+        (step * 127 / u16::from(self.step_count.max(1))) as u8
     }
 
     /// The stops with their steps. Those that the organ doesn't have anymore are left out.
@@ -220,6 +226,21 @@ mod tests {
         AddedPedal {
             step_count,
             ..Default::default()
+        }
+    }
+
+    #[test]
+    fn reaches_every_step_by_its_position() {
+        for step_count in 1..=MAX_STEPS {
+            let pedal = AddedPedal {
+                step_count,
+                ..Default::default()
+            };
+            assert_eq!(pedal.position_of(0), 0);
+            for step in 1..=step_count {
+                assert_eq!(pedal.find_step(pedal.position_of(step)), Some(step));
+            }
+            assert_eq!(pedal.position_of(step_count + 1), 127);
         }
     }
 

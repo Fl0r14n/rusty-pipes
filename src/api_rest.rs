@@ -21,7 +21,7 @@ use crate::app_state::{
     describe_pedal_input,
 };
 use crate::audio::get_supported_sample_rates;
-use crate::combinations::ConsoleButton;
+use crate::combinations::{ConsoleButton, MAX_BUTTONS};
 use crate::config::{
     self, ConfigShared, MidiDeviceConfig, MidiEventSpec, MidiMappingMode, OrganProfile,
     load_organ_library,
@@ -104,9 +104,6 @@ pub struct PresetSlotResponse {
     /// True if this slot was the most recently recalled preset.
     is_last_loaded: bool,
 }
-
-/// Most generals, or divisionals of one keyboard
-const MAX_BUTTONS: u8 = 20;
 
 #[derive(Serialize, ToSchema)]
 pub struct CombinationResponse {

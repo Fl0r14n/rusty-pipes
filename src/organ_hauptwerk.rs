@@ -15,6 +15,9 @@ use crate::organ::{
     ConversionTask, CoupleThrough, Coupler, Enclosure, Manual, Organ, Pipe, Rank, ReleaseSample,
     Stop, SwitchFunction, SwitchLogic,
 };
+use crate::organ_combinations::{
+    CombinationReader, Stage, XmlCombination, XmlCombinationElement, XmlControl,
+};
 use crate::organ_knobs::Knob;
 use crate::wav_converter;
 
@@ -202,6 +205,12 @@ struct XmlSwitchLinkage {
     source_id: String,
     #[serde(rename = "DestSwitchID", default)]
     destination_id: String,
+    /// "N" = the opposite of the source
+    #[serde(rename = "SourceSwitchLinkIfEngaged", default)]
+    link_if_engaged: String,
+    /// 1 = turns the destination on
+    #[serde(rename = "EngageLinkActionCode", default)]
+    action_code: String,
 }
 
 /// A switch that follows a control, for example to start a stop with a delay.
@@ -209,6 +218,8 @@ struct XmlSwitchLinkage {
 struct XmlStageSwitch {
     #[serde(rename = "ContinuousControlID", default)]
     control_id: String,
+    #[serde(rename = "ContinuousControlValue", default)]
+    value: String,
     #[serde(rename = "ControlledSwitchID", default)]
     switch_id: String,
 }
@@ -517,6 +528,9 @@ pub fn load_hauptwerk(
     let mut xml_switch_linkages: Vec<XmlSwitchLinkage> = Vec::new();
     let mut xml_stage_switches: Vec<XmlStageSwitch> = Vec::new();
     let mut xml_control_linkages: Vec<XmlControlLinkage> = Vec::new();
+    let mut xml_controls: Vec<XmlControl> = Vec::new();
+    let mut xml_combinations: Vec<XmlCombination> = Vec::new();
+    let mut xml_combination_elements: Vec<XmlCombinationElement> = Vec::new();
     let mut organ_defined_name = String::new();
 
     let mut buf = Vec::new();
@@ -684,6 +698,27 @@ pub fn load_hauptwerk(
                         if let Ok(raw) = read_element_raw(&mut reader, e, tag_name) {
                             if let Ok(parsed) = parse_snippet(&raw) {
                                 xml_control_linkages.push(parsed);
+                            }
+                        }
+                    }
+                    "ContinuousControl" if current_object_type == "ContinuousControl" => {
+                        if let Ok(raw) = read_element_raw(&mut reader, e, tag_name) {
+                            if let Ok(parsed) = parse_snippet(&raw) {
+                                xml_controls.push(parsed);
+                            }
+                        }
+                    }
+                    "Combination" if current_object_type == "Combination" => {
+                        if let Ok(raw) = read_element_raw(&mut reader, e, tag_name) {
+                            if let Ok(parsed) = parse_snippet(&raw) {
+                                xml_combinations.push(parsed);
+                            }
+                        }
+                    }
+                    "CombinationElement" if current_object_type == "CombinationElement" => {
+                        if let Ok(raw) = read_element_raw(&mut reader, e, tag_name) {
+                            if let Ok(parsed) = parse_snippet(&raw) {
+                                xml_combination_elements.push(parsed);
                             }
                         }
                     }
@@ -1286,6 +1321,9 @@ pub fn load_hauptwerk(
         }
     }
 
+    let to_ids = |xs: &XmlStop| (xs.id.clone(), xs.switch_id.clone());
+    let switch_of_stop: HashMap<String, String> = xml_stops.iter().map(to_ids).collect();
+
     let mut stops_filtered = 0;
     let mut stops_map: HashMap<String, Stop> = HashMap::new();
 
@@ -1506,6 +1544,35 @@ pub fn load_hauptwerk(
 
     organ.stops = stops;
     organ.ranks = ranks_map;
+
+    let mut links: HashMap<&str, Vec<&str>> = HashMap::new();
+    for link in &xml_switch_linkages {
+        if link.link_if_engaged != "N" && matches!(link.action_code.as_str(), "" | "1") {
+            let destinations = links.entry(&link.source_id).or_default();
+            destinations.push(&link.destination_id);
+        }
+    }
+    let stages = xml_stage_switches.iter().map(|stage| Stage {
+        control_id: &stage.control_id,
+        value: &stage.value,
+        switch_id: &stage.switch_id,
+    });
+    let stages: Vec<_> = stages.collect();
+    let combinations = CombinationReader::new(
+        &organ,
+        &xml_combinations,
+        &xml_combination_elements,
+        &switch_of_stop,
+        &links,
+    );
+    let crescendos = combinations.read_crescendos(&stages, &xml_controls);
+    let fixed = combinations.read_fixed();
+    // They have names instead of numbers on the console
+    let first = organ.general_labels.len() + 1;
+    let numbers = (first..).take(fixed.len());
+    organ.general_labels.extend(numbers.map(|n| n.to_string()));
+    organ.fixed_combinations = fixed;
+    organ.crescendos = crescendos;
 
     log::debug!(
         "Final maps: {} stops, {} ranks.",
