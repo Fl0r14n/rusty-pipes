@@ -26,6 +26,7 @@ use std::{
 
 use crate::app::{AppMessage, MainLoopAction};
 use crate::app_state::AppState;
+use crate::combinations::preset_button;
 use crate::config::{MidiEventSpec, load_organ_library};
 use crate::input::MusicCommand;
 use crate::tui_keyboards::{KeyboardsTuiState, draw_keyboards};
@@ -580,7 +581,10 @@ pub fn run_tui_loop(
                                                             .app_state
                                                             .lock()
                                                             .unwrap()
-                                                            .recall_preset(slot, &audio_tx);
+                                                            .press_button(
+                                                                preset_button(slot),
+                                                                &audio_tx,
+                                                            );
                                                     }
                                                 }
                                                 _ => {}
@@ -678,7 +682,7 @@ pub fn run_tui_loop(
                                                 {
                                                     let slot = (n - 1) as usize;
                                                     let current_name =
-                                                        tui_state.app_state.lock().unwrap().presets
+                                                        tui_state.app_state.lock().unwrap().list_function_keys()
                                                             [slot]
                                                             .as_ref()
                                                             .map_or_else(
@@ -689,7 +693,7 @@ pub fn run_tui_loop(
                                                                 )
                                                                     .to_string()
                                                                 },
-                                                                |p| p.name.clone(),
+                                                                |name| name.clone(),
                                                             );
                                                     tui_state.mode =
                                                         AppMode::PresetSaveName(slot, current_name);
@@ -702,7 +706,10 @@ pub fn run_tui_loop(
                                                         .app_state
                                                         .lock()
                                                         .unwrap()
-                                                        .recall_preset((n - 1) as usize, &audio_tx)
+                                                        .press_button(
+                                                            preset_button(n as usize - 1),
+                                                            &audio_tx,
+                                                        )
                                                     {
                                                         tui_state
                                                             .app_state
@@ -760,7 +767,10 @@ pub fn run_tui_loop(
                                                     .app_state
                                                     .lock()
                                                     .unwrap()
-                                                    .save_preset(*slot, name_buffer.clone());
+                                                    .save_combination(
+                                                        *slot as u16 + 1,
+                                                        Some(name_buffer.clone()),
+                                                    );
                                             }
                                             tui_state.mode = AppMode::MainApp;
                                         }
@@ -1022,6 +1032,11 @@ fn draw_main_app_ui(frame: &mut Frame, app_state: &mut AppState, tui_state: &mut
                     .bg(Color::Red)
                     .add_modifier(Modifier::BOLD),
             )
+    } else if app_state.is_setting {
+        // Set may have been pressed on another device
+        Paragraph::new(t!("web.combination_set_hint").to_string())
+            .alignment(Alignment::Center)
+            .style(Style::default().fg(Color::Black).bg(Color::Yellow))
     } else {
         let status = t!(
             "tui.status_bar_fmt",
@@ -1222,14 +1237,13 @@ fn draw_presets_view(
     app_state: &AppState,
     list_state: &mut ListState,
 ) {
+    let names = app_state.list_function_keys();
     let items: Vec<ListItem> = (0..12)
         .map(|i| {
-            let preset_name = app_state.presets[i]
-                .as_ref()
-                .map(|p| p.name.clone())
-                .unwrap_or_else(|| "Empty".to_string());
+            let preset_name = names[i].clone().unwrap_or_else(|| "Empty".to_string());
 
-            let learned = app_state.midi_control_map.presets.contains_key(&i);
+            let map = &app_state.midi_control_map;
+            let learned = map.find_button_event(&preset_button(i)).is_some();
             let learned_mark = if learned { " (M)" } else { "" };
 
             let content = format!("F{:<2}: {}{}", i + 1, preset_name, learned_mark);

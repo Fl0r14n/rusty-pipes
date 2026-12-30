@@ -327,7 +327,19 @@ web:
   status_reconnecting_fmt: "Reconnecting in %{secs}s…"
 
   # Play-mode tabs
-  tab_presets: "Presets"
+  combinations_title: "Combinations"
+  generals: "Generals"
+  divisionals: "Divisionals"
+  generals_add: "Add generals"
+  divisionals_add: "Add divisionals"
+  button_count: "Number of buttons (0 for none)"
+  combination_set: "Set"
+  combination_set_hint: "The next button saves"
+  combination_previous: "Previous"
+  combination_next: "Next"
+  combination_cancel: "Clear"
+  combination_delete: "Delete combination"
+  combination_name: "Name of the combination"
   tab_stops: "Stops"
   tab_stops_couplers: "Stops & couplers"
   tab_tremulants: "Tremulants"
@@ -342,7 +354,6 @@ web:
   config_tab_advanced: "Advanced"
 
   # Panel headers / hints
-  presets_hint: "Tap a preset to load. Long-press (or right-click) to save or learn a MIDI trigger."
   stops_channel_label: "Channel:"
   stops_channel_hint: "All toggle actions affect this channel."
   stops_own_keyboard_hint: "One click turns a stop on for its keyboard."
@@ -451,22 +462,15 @@ web:
   midi_modal_input_fmt: "In %{num}"
   midi_modal_done: "Done"
 
-  # Modal: save preset
-  modal_save_preset_title: "Save Preset"
-  modal_save_preset_slot_label: "Slot"
-  modal_save_preset_placeholder: "Preset name"
+  # Modal
   modal_btn_cancel: "Cancel"
   modal_btn_save: "Save"
   modal_btn_close: "Close"
 
-  # Modal: preset actions
-  modal_preset_title_fmt: "Preset F%{num}"
-  modal_preset_title_named_fmt: "Preset F%{num} — %{name}"
+  # Buttons
   preset_action_load: "Load"
-  preset_action_save: "Save current to this slot…"
   preset_action_learn: "MIDI Learn trigger"
   preset_action_clear: "Clear MIDI binding"
-  preset_empty: "(empty)"
 
   # Modal: stop actions
   modal_stop_title: "Stop"
@@ -489,7 +493,6 @@ web:
 
   # Toasts
   toast_loaded_fmt: "Loaded %{name}"
-  toast_saved_fmt: "Saved as %{name}"
   toast_panic: "All notes stopped"
   toast_loading_organ: "Loading organ…"
   toast_reloading: "Reloading…"

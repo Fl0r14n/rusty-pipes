@@ -6,7 +6,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use anyhow::Result;
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
 
 use crate::organ::Organ;
 
@@ -50,56 +50,68 @@ impl SavedStop {
 
 impl OrganState {
     pub fn get_file_path(organ_id: &str) -> PathBuf {
-        let config_path = confy::get_configuration_file_path("rusty-pipes", "settings")
-            .expect("Could not get configuration file path");
-        let parent = config_path.parent().expect("Could not get config parent");
-        parent.join(format!("{}.state.json", organ_id))
+        get_organ_file_path(organ_id, "state")
     }
 
     /// Returns the default state if nothing was saved yet or the file is damaged.
     pub fn load(path: &Path) -> Self {
-        if !path.exists() {
-            return Self::default();
-        }
-        fs::read_to_string(path)
-            .map_err(anyhow::Error::from)
-            .and_then(|json| Ok(serde_json::from_str(&json)?))
-            .unwrap_or_else(|e| {
-                log::warn!("Could not read the organ state from {:?}: {}", path, e);
-                Self::default()
-            })
+        load_json(path).unwrap_or_default()
     }
+}
 
-    /// Replaces the file in one step, so that it is never half written.
-    fn save(&self, path: &Path) -> Result<()> {
-        let temp_path = path.with_extension("json.tmp");
-        fs::write(&temp_path, serde_json::to_string_pretty(self)?)?;
-        fs::rename(&temp_path, path)?;
-        Ok(())
+/// The path of a file with settings of one organ.
+pub fn get_organ_file_path(organ_id: &str, kind: &str) -> PathBuf {
+    let config_path = confy::get_configuration_file_path("rusty-pipes", "settings")
+        .expect("Could not get configuration file path");
+    let parent = config_path.parent().expect("Could not get config parent");
+    parent.join(format!("{}.{}.json", organ_id, kind))
+}
+
+/// Returns None if nothing was saved yet or the file is damaged. Then a copy of it is kept.
+pub fn load_json<T: DeserializeOwned>(path: &Path) -> Option<T> {
+    if !path.exists() {
+        return None;
     }
+    fs::read_to_string(path)
+        .map_err(anyhow::Error::from)
+        .and_then(|json| Ok(serde_json::from_str(&json)?))
+        .inspect_err(|e| {
+            log::warn!("Could not read {:?}: {}", path, e);
+            // The next save replaces the file
+            let _ = fs::copy(path, path.with_extension("json.damaged"));
+        })
+        .ok()
+}
+
+/// Replaces the file in one step, so that it is never half written.
+fn save_json<T: Serialize>(value: &T, path: &Path) -> Result<()> {
+    let temp_path = path.with_extension("json.tmp");
+    fs::write(&temp_path, serde_json::to_string_pretty(value)?)?;
+    fs::rename(&temp_path, path)?;
+    Ok(())
 }
 
 /// Time between two saves. A swell pedal changes the state many times per second.
 const SAVE_INTERVAL: Duration = Duration::from_millis(200);
 
-enum WriterMessage {
-    Save(OrganState),
+enum WriterMessage<T> {
+    Save(T),
     Flush(Sender<()>),
 }
 
-/// Saves the state on a thread of its own, which keeps disk access away from the
+/// Saves a file on a thread of its own, which keeps disk access away from the
 /// threads that handle notes.
-pub struct OrganStateWriter(Sender<WriterMessage>);
+pub struct BackgroundWriter<T>(Sender<WriterMessage<T>>);
 
-impl OrganStateWriter {
+impl<T: Serialize + Send + 'static> BackgroundWriter<T> {
     pub fn start(path: PathBuf) -> Self {
         let (tx, rx) = mpsc::channel();
         thread::spawn(move || run_writer(&rx, &path));
         Self(tx)
     }
 
-    pub fn save(&self, state: OrganState) {
-        let _ = self.0.send(WriterMessage::Save(state));
+    pub fn save(&self, value: T) {
+        let _ = self.0.send(WriterMessage::Save(value));
     }
 
     /// Waits until everything is saved, but not forever.
@@ -112,8 +124,8 @@ impl OrganStateWriter {
 
 /// Saves the first change at once and later ones after a pause. Only the newest
 /// state matters. Ends when the sender is dropped.
-fn run_writer(rx: &Receiver<WriterMessage>, path: &Path) {
-    let mut unsaved: Option<OrganState> = None;
+fn run_writer<T: Serialize>(rx: &Receiver<WriterMessage<T>>, path: &Path) {
+    let mut unsaved: Option<T> = None;
     let mut next_save = Instant::now();
     loop {
         let message = if unsaved.is_some() {
@@ -134,8 +146,8 @@ fn run_writer(rx: &Receiver<WriterMessage>, path: &Path) {
             Err(_) => {}
         }
         if let Some(state) = unsaved.take() {
-            if let Err(e) = state.save(path) {
-                log::error!("Failed to save the organ state to {:?}: {}", path, e);
+            if let Err(e) = save_json(&state, path) {
+                log::error!("Failed to save {:?}: {}", path, e);
             }
             next_save = Instant::now() + SAVE_INTERVAL;
         }
@@ -203,7 +215,7 @@ mod tests {
             enclosures: BTreeMap::from([("001".to_string(), 64)]),
             tremulants: BTreeSet::from(["001".to_string()]),
         };
-        state.save(&path).unwrap();
+        save_json(&state, &path).unwrap();
         assert_eq!(OrganState::load(&path), state);
 
         // Fields that a different version doesn't write are allowed to be missing
@@ -219,7 +231,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("rusty-pipes-writer-{}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();
         let path = dir.join("organ.state.json");
-        let writer = OrganStateWriter::start(path.clone());
+        let writer = BackgroundWriter::start(path.clone());
         for stop_count in 1..=50 {
             writer.save(OrganState {
                 stop_count,

@@ -7,7 +7,9 @@ import { useHeldNotes } from '../lib/notes'
 import { useEnclosures, useKeyboards } from '../lib/queries'
 import { KeyboardPicture } from '../molecules/KeyboardPicture'
 import { PedalPicture } from '../molecules/PedalPicture'
+import { Divisionals } from './Divisionals'
 import { EntryList } from './EntryList'
+import { Generals } from './Generals'
 
 const describeInput = ({ input_device, input_channel }: Keyboard) => {
   if (input_device === null) return t('keyboards_not_assigned')
@@ -38,6 +40,7 @@ const toKeyboardEntry = (keyboard: Keyboard) => ({
   detail: describeInput(keyboard),
   icon: <ColorMark channels={[keyboard.channel]} />,
   picture: <PlayedKeyboard keyboard={keyboard} />,
+  buttons: <Divisionals channel={keyboard.channel} keyboardName={keyboard.name} />,
   onSelect: () => startLearning({ target: 'keyboard', channel: keyboard.channel }),
   removal:
     keyboard.input_device === null
@@ -66,7 +69,8 @@ export const KeyboardsSection = () => {
   const { manuals, pedalboards } = arrangeKeyboards(keyboards)
   return (
     <div className="flex flex-col gap-2">
-      <EntryList empty={keyboards.length === 0 && t('keyboards_none')} entries={manuals.map(toKeyboardEntry)} />
+      <EntryList isGrouped empty={keyboards.length === 0 && t('keyboards_none')} entries={manuals.map(toKeyboardEntry)} />
+      <Generals />
       <EntryList isRow entries={enclosures.map(toPedalEntry)} />
       <EntryList entries={pedalboards.map(toKeyboardEntry)} />
     </div>

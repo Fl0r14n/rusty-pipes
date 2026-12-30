@@ -10,12 +10,39 @@ export interface Stop {
   is_key_noise: boolean
 }
 
-export interface Preset {
-  slot: number
-  name: string | null
-  occupied: boolean
-  is_last_loaded: boolean
+export interface Combination {
+  number: number
+  name: string
 }
+
+export interface Divisionals {
+  /** ID of the keyboard */
+  keyboard: string
+  channel: number
+  count: number
+  saved: number[]
+  current: number | null
+  /** Since the current one was called or saved */
+  is_changed: boolean
+}
+
+export interface Combinations {
+  combinations: Combination[]
+  divisionals: Divisionals[]
+  current: number | null
+  is_changed: boolean
+  is_setting: boolean
+  typed_digits: number[]
+  /** Labels of the buttons, the first one calls number 1 */
+  generals: string[]
+}
+
+export type ConsoleButton =
+  | { kind: 'set' | 'previous' | 'next' | 'cancel' | 'backspace' }
+  | { kind: 'digit'; digit: number }
+  | { kind: 'number'; number: number }
+  | { kind: 'divisional'; keyboard: string; number: number }
+  | { kind: 'coupler'; id: string }
 
 export interface Coupler {
   id: string
@@ -153,7 +180,7 @@ export interface Translations {
 export type LearnTarget =
   | { target: 'stop'; stop_index: number; channel: number; is_enable: boolean }
   | { target: 'tremulant'; tremulant_id: string; is_enable: boolean }
-  | { target: 'preset'; preset_slot: number }
+  | { target: 'button'; button: ConsoleButton }
   | { target: 'keyboard'; channel: number }
   | { target: 'enclosure'; enclosure_id: string }
 
@@ -175,7 +202,7 @@ const request = async <T>(method: string, path: string, body?: unknown) => {
 
 const get = <T>(path: string) => request<T>('GET', path)
 const post = (path: string, body?: unknown) => request<unknown>('POST', path, body)
-const remove = (path: string) => request<unknown>('DELETE', path)
+const remove = (path: string, body?: unknown) => request<unknown>('DELETE', path, body)
 
 export const api = {
   mode: () => get<{ mode: Mode }>('/mode'),
@@ -188,9 +215,12 @@ export const api = {
   stops: () => get<Stop[]>('/stops'),
   setStop: (index: number, active: boolean) => post(`/stops/${index}`, { active }),
   setStopChannel: (index: number, channel: number, active: boolean) => post(`/stops/${index}/channels/${channel}`, { active }),
-  presets: () => get<Preset[]>('/presets'),
-  loadPreset: (slot: number) => post(`/presets/${slot}/load`),
-  savePreset: (slot: number, name: string) => post(`/presets/${slot}/save`, { name }),
+  combinations: () => get<Combinations>('/combinations'),
+  pressButton: (button: ConsoleButton) => post('/buttons/press', button),
+  setGeneralCount: (count: number) => post('/combinations/generals', { count }),
+  setDivisionalCount: (keyboard: string, count: number) => post(`/combinations/divisionals/${encodeURIComponent(keyboard)}`, { count }),
+  renameCombination: (number: number, name: string) => post(`/combinations/${number}`, { name }),
+  deleteCombination: (number: number) => remove(`/combinations/${number}`),
   couplers: () => get<Coupler[]>('/couplers'),
   setCoupler: (id: string, active: boolean) => post(`/couplers/${encodeURIComponent(id)}`, { active }),
   enclosures: () => get<Enclosure[]>('/enclosures'),
@@ -228,7 +258,7 @@ export const api = {
   cancelLearning: () => post('/midi-learn/cancel'),
   clearStopBinding: (index: number, channel: number) => remove(`/midi-bindings/stop/${index}/${channel}`),
   clearTremulantBinding: (id: string) => remove(`/midi-bindings/tremulant/${encodeURIComponent(id)}`),
-  clearPresetBinding: (slot: number) => remove(`/midi-bindings/preset/${slot}`),
+  clearButtonBinding: (button: ConsoleButton) => remove('/midi-bindings/button', button),
   clearKeyboardBinding: (channel: number) => remove(`/midi-bindings/keyboard/${channel}`),
 
   config: () => get<Config>('/config'),

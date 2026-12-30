@@ -166,6 +166,16 @@ struct XmlEnclosure {
     name: String,
 }
 
+#[derive(Debug, Deserialize)]
+struct XmlSwitch {
+    #[serde(rename = "Name", default)]
+    name: String,
+    #[serde(rename = "Latching", default)]
+    latching: String,
+    #[serde(rename = "Clickable", default)]
+    clickable: String,
+}
+
 #[derive(Debug, Deserialize, PartialEq)]
 struct XmlEnclosurePipe {
     #[serde(rename = "EnclosureID")]
@@ -457,6 +467,7 @@ pub fn load_hauptwerk(
     let mut xml_key_actions: Vec<XmlKeyAction> = Vec::new();
     let mut xml_enclosures: Vec<XmlEnclosure> = Vec::new();
     let mut xml_enclosure_pipes: Vec<XmlEnclosurePipe> = Vec::new();
+    let mut xml_switches: Vec<XmlSwitch> = Vec::new();
     let mut organ_defined_name = String::new();
 
     let mut buf = Vec::new();
@@ -585,6 +596,13 @@ pub fn load_hauptwerk(
                         if let Ok(raw) = read_element_raw(&mut reader, e, tag_name) {
                             if let Ok(p) = parse_snippet(&raw) {
                                 xml_enclosure_pipes.push(p);
+                            }
+                        }
+                    }
+                    "Switch" if current_object_type == "Switch" => {
+                        if let Ok(raw) = read_element_raw(&mut reader, e, tag_name) {
+                            if let Ok(s) = parse_snippet(&raw) {
+                                xml_switches.push(s);
                             }
                         }
                     }
@@ -850,6 +868,7 @@ pub fn load_hauptwerk(
             get_division_prefix(division_id) == "P"
         });
     organ.couplers = read_couplers(&xml_key_actions, &manual_of_division);
+    organ.general_labels = read_general_labels(&xml_switches);
     organ.manuals = manuals;
 
     let mut stop_to_ranks_map: HashMap<String, Vec<String>> = HashMap::new();
@@ -1504,6 +1523,29 @@ fn read_couplers(
     couplers
 }
 
+/// The format has no generals, only push buttons with names like "61. Piston A". The same
+/// one for the hand and the foot counts once.
+fn read_general_labels(switches: &[XmlSwitch]) -> Vec<String> {
+    const WORDS: [&str; 6] = ["button", "piston", "general", "thumb", "toe", "foot"];
+    let label_of = |switch: &XmlSwitch| {
+        let number_end = switch.name.find(". ").map_or(0, |dot| dot + 2);
+        let has_number = switch.name[..number_end].starts_with(|c: char| c.is_ascii_digit());
+        let name = &switch.name[if has_number { number_end } else { 0 }..];
+        let (words, label) = name.trim().rsplit_once(' ')?;
+        let is_word = |word: &str| WORDS.contains(&word.to_lowercase().as_str());
+        let is_letter = label.len() == 1 && label.starts_with(|c: char| c.is_ascii_uppercase());
+        let is_label = is_letter || label.parse().is_ok_and(|n: u8| (1..=99).contains(&n));
+        let is_push_button = switch.clickable == "Y" && switch.latching == "N";
+        (is_push_button && is_label && words.split_whitespace().all(is_word))
+            .then(|| label.to_string())
+    };
+    let mut labels: Vec<String> = switches.iter().filter_map(label_of).collect();
+    // Numbers first, then letters
+    labels.sort_by_key(|label| (label.parse::<u8>().unwrap_or(u8::MAX), label.clone()));
+    labels.dedup();
+    labels
+}
+
 /// Returns the playable keyboards, the pedal first, and the keyboard of each division.
 fn read_manuals(
     keyboards: Vec<XmlKeyboard>,
@@ -1548,6 +1590,7 @@ fn read_manuals(
                 .unwrap_or(0),
             name: keyboard.name,
             id_str: keyboard.id.clone(),
+            divisional_count: 0,
         });
         hints.push((keyboard.primary_division_id, keyboard.id));
     }
@@ -1631,6 +1674,33 @@ mod tests {
         assert_eq!(manual_of_division["20"], "2");
         assert_eq!(manual_of_division["10"], "1");
         assert!(!manual_of_division.contains_key("40"));
+    }
+
+    #[test]
+    fn finds_generals_among_the_push_buttons() {
+        let switch = |name: &str, latching: &str| -> XmlSwitch {
+            parse_element(&format!(
+                "<Switch><Name>{name}</Name><Latching>{latching}</Latching>\
+                 <Clickable>Y</Clickable></Switch>"
+            ))
+        };
+        let mut switches: Vec<_> = [
+            "61. Piston B",
+            "62. Piston A",
+            "53. Piston III/P",
+            "59. Piston Previous",
+            "69. Button Setter",
+            "77. Button A",
+            "70. Button 10",
+            "71. Button 2",
+            "General 3",
+            "Hauptwerk 4",
+            "5",
+        ]
+        .map(|name| switch(name, "N"))
+        .into();
+        switches.push(switch("Button C", "Y"));
+        assert_eq!(read_general_labels(&switches), ["2", "3", "10", "A", "B"]);
     }
 
     #[test]

@@ -1,5 +1,6 @@
 use crate::{
     app::{AppMessage, TuiMessage, WsMessage},
+    combinations::{Combination, Combinations, ConsoleButton, MAX_NUMBER, TypedNumber},
     config::{LcdDisplayConfig, MidiDeviceConfig, MidiEventSpec, load_settings, save_settings},
     input::KeyboardLayout,
     midi,
@@ -12,7 +13,7 @@ use crate::{
     midi_recorder::MidiRecorder,
     organ::{Coupler, Organ, SwitchLogic},
     organ_couplers::{SoundingPipes, find_wanted_pipes},
-    organ_state::{OrganState, OrganStateWriter, SavedStop},
+    organ_state::{BackgroundWriter, OrganState, SavedStop, get_organ_file_path, load_json},
 };
 
 use tokio::sync::{broadcast, watch};
@@ -20,11 +21,9 @@ use tokio::sync::{broadcast, watch};
 use anyhow::{Result, anyhow};
 use midir::{MidiInput, MidiInputConnection, MidiInputPort, MidiOutputConnection};
 use rust_i18n::t;
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap, VecDeque},
-    fs::File,
-    io::{BufReader, BufWriter},
     path::{Path, PathBuf},
     sync::atomic::{AtomicBool, Ordering},
     sync::{Arc, Mutex, mpsc::Sender},
@@ -34,13 +33,13 @@ use std::{
 // --- Shared Constants & Types ---
 
 pub const PRESET_FILE_NAME: &str = "rusty-pipes.presets.json";
-#[derive(Serialize, Deserialize, Clone, Debug)]
-pub struct Preset {
-    pub name: String,
-    pub stop_channels: HashMap<usize, BTreeSet<u8>>,
+/// Older versions had 12 presets, which are now the combinations 1 to 12.
+#[derive(Deserialize)]
+struct Preset {
+    name: String,
+    stop_channels: HashMap<usize, BTreeSet<u8>>,
 }
-pub type PresetBank = [Option<Preset>; 12];
-pub type PresetConfig = HashMap<String, PresetBank>;
+type PresetConfig = HashMap<String, [Option<Preset>; 12]>;
 
 pub const MIDI_LOG_CAPACITY: usize = 10; // Max log lines
 
@@ -99,8 +98,17 @@ pub struct AppState {
     pub piano_roll_display_duration: Duration,
     /// Maps MIDI Channel (0-15) -> Map of active notes (0-127) -> velocity
     pub channel_active_notes: HashMap<u8, HashMap<u8, u8>>,
-    /// MIDI channel assignment presets
-    pub presets: PresetBank,
+    pub combinations: Combinations,
+    /// The number that was called or saved last
+    pub current_combination: Option<u16>,
+    /// The last divisional of each keyboard, by the ID of the keyboard
+    pub current_divisionals: BTreeMap<String, u8>,
+    /// As the web page knows it
+    changed_buttons: ChangedButtons,
+    /// Whether the next button saves instead of calling
+    pub is_setting: bool,
+    pub typed_number: TypedNumber,
+    combinations_writer: BackgroundWriter<Combinations>,
     pub gain: f32,
     pub polyphony: usize,
     pub last_underrun: Option<Instant>, // Store when the last buffer underrun occurred
@@ -139,9 +147,6 @@ pub struct AppState {
 
     // LCD Helpers
     pub last_recalled_preset_name: String,
-    /// 1-based slot of the most recently recalled preset, if any. Used by
-    /// the web UI to highlight the active preset tile.
-    pub last_recalled_preset_slot: Option<usize>,
     pub last_stop_change_name: String,
 
     pub midi_seek_tx: Option<Sender<u32>>, // Sends the position to jump to in seconds
@@ -165,7 +170,7 @@ pub struct AppState {
     /// ID of the organ in the library
     pub organ_id: String,
     /// Saves the registration in the background
-    organ_state_writer: OrganStateWriter,
+    organ_state_writer: BackgroundWriter<OrganState>,
 }
 
 /// A learn session driven by the REST API (web UI).
@@ -187,9 +192,7 @@ pub enum WebLearnTarget {
         id: String,
         is_enable: bool,
     },
-    Preset {
-        slot_index: usize,
-    },
+    Button(ConsoleButton),
     ConsolePart(ConsolePart),
 }
 
@@ -258,6 +261,18 @@ fn get_file_key(path: &Path) -> String {
     path.to_string_lossy().into_owned()
 }
 
+/// The buttons pressed last whose stops, couplers or tremulants were changed since then.
+#[derive(Debug, Default, PartialEq)]
+pub struct ChangedButtons {
+    pub is_combination: bool,
+    pub divisionals: BTreeSet<String>, // IDs of the keyboards
+}
+
+fn has_same_knob(coupler: &Coupler, other: &Coupler) -> bool {
+    let is_shared = matches!(coupler.control, SwitchLogic::Follows { .. });
+    other.id_str == coupler.id_str || (is_shared && other.control == coupler.control)
+}
+
 impl AppState {
     pub fn new(
         organ: Arc<Organ>,
@@ -266,12 +281,14 @@ impl AppState {
         polyphony: usize,
         keyboard_layout: KeyboardLayout,
     ) -> Result<Self> {
-        let presets = Self::load_presets(organ_id, &organ.name);
+        let combinations_path = get_organ_file_path(organ_id, "combinations");
+        let combinations =
+            load_json(&combinations_path).unwrap_or_else(|| Self::load_presets(organ_id, &organ));
         let mut midi_control_map = MidiControlMap::load(organ_id, &organ.name);
         midi_control_map.move_stops_to_keyboards(&organ);
         let keyboard_router = SharedKeyboardRouter::default();
         let enclosure_positions = vec![127; organ.enclosures.len()];
-        let organ_state_writer = OrganStateWriter::start(OrganState::get_file_path(organ_id));
+        let organ_state_writer = BackgroundWriter::start(OrganState::get_file_path(organ_id));
         let mut midi_log = VecDeque::with_capacity(MIDI_LOG_CAPACITY);
         // Initialize with empty lines
         for _ in 0..MIDI_LOG_CAPACITY - 1 {
@@ -288,7 +305,13 @@ impl AppState {
             finished_notes_display: VecDeque::new(),
             piano_roll_display_duration: Duration::from_secs(1), // Show 1 second of history
             channel_active_notes: HashMap::new(),
-            presets,
+            combinations,
+            current_combination: None,
+            current_divisionals: BTreeMap::new(),
+            changed_buttons: ChangedButtons::default(),
+            is_setting: false,
+            typed_number: TypedNumber::default(),
+            combinations_writer: BackgroundWriter::start(combinations_path),
             gain,
             polyphony,
             last_underrun: None,
@@ -317,7 +340,6 @@ impl AppState {
             midi_current_time_secs: 0,
             midi_total_time_secs: 0,
             last_recalled_preset_name: "None".to_string(),
-            last_recalled_preset_slot: None,
             last_stop_change_name: "None".to_string(),
             midi_seek_tx: None,
             last_sysex: None,
@@ -362,11 +384,92 @@ impl AppState {
     }
 
     /// Has to be called after every change of the stops, couplers or tremulants.
-    fn save_organ_state(&self) {
+    fn save_organ_state(&mut self) {
+        self.organ_state_writer.save(self.capture_state(None));
+        if self.find_changed_buttons() != self.changed_buttons {
+            self.broadcast_combinations();
+        }
+    }
+
+    fn broadcast_combinations(&mut self) {
+        self.changed_buttons = self.find_changed_buttons();
+        self.ws_broadcast(WsMessage::CombinationsChanged);
+    }
+
+    pub fn find_changed_buttons(&self) -> ChangedButtons {
+        let saved = &self.combinations;
+        let current = self.current_combination;
+        let combination = current.and_then(|number| saved.numbered.get(&number));
+        let is_divisional_changed = |keyboard: &String, number: &u8| {
+            let channel = self.organ.channel_of_manual(keyboard);
+            let divisional = saved.divisionals.get(keyboard).and_then(|d| d.get(number));
+            channel.is_some() && divisional.is_some_and(|d| !self.is_as_saved(d, channel))
+        };
+        let divisionals = self.current_divisionals.iter();
+        ChangedButtons {
+            is_combination: combination.is_some_and(|c| !self.is_as_saved(c, None)),
+            divisionals: divisionals
+                .filter(|(keyboard, number)| is_divisional_changed(keyboard, number))
+                .map(|(keyboard, _)| keyboard.clone())
+                .collect(),
+        }
+    }
+
+    /// Swell pedals don't count, they move all the time.
+    fn is_as_saved(&self, combination: &Combination, keyboard: Option<u8>) -> bool {
+        let Combination { state, has_only_stops, .. } = combination;
+        let organ = &self.organ;
+        let saved_stops: BTreeMap<usize, BTreeSet<u8>> = state
+            .stops
+            .iter()
+            .filter_map(|stop| Some((stop.find_in(organ, state.stop_count)?, &stop.channels)))
+            .filter(|(index, _)| self.is_stop_of(*index, keyboard))
+            .map(|(index, channels)| (index, organ.resolve_stop_channels(index, channels)))
+            .collect();
+        let active_stops = self.stop_channels.iter();
+        let active_stops: BTreeMap<usize, BTreeSet<u8>> = active_stops
+            .filter(|(index, channels)| !channels.is_empty() && self.is_stop_of(**index, keyboard))
+            .map(|(&index, channels)| (index, channels.clone()))
+            .collect();
+        if saved_stops != active_stops {
+            return false;
+        }
+        if *has_only_stops {
+            return true;
+        }
+        let is_known = |id: &&String| organ.couplers.iter().any(|c| c.id_str == **id);
+        let saved_couplers = state.couplers.iter().filter(is_known);
+        let active_couplers = self.active_couplers.iter();
+        let has_same_couplers = saved_couplers
+            .filter(|id| self.is_coupler_of(id, keyboard))
+            .eq(active_couplers.filter(|id| self.is_coupler_of(id, keyboard)));
+        let saved_tremulants = state.tremulants.iter();
+        let has_same_tremulants = saved_tremulants
+            .filter(|id| organ.tremulants.contains_key(*id))
+            .eq(self.active_tremulants.iter());
+        has_same_couplers && (keyboard.is_some() || has_same_tremulants)
+    }
+
+    /// Whether a stop belongs to the keyboard. Without one, all stops do.
+    fn is_stop_of(&self, stop_index: usize, keyboard: Option<u8>) -> bool {
+        keyboard.is_none_or(|channel| self.organ.list_stop_channels(stop_index).contains(&channel))
+    }
+
+    /// Couplers with a common knob belong to the keyboard of the first one.
+    fn is_coupler_of(&self, coupler_id: &str, keyboard: Option<u8>) -> bool {
+        let couplers = &self.organ.couplers;
+        let channel_of = |coupler: &Coupler| self.organ.channel_of_manual(&coupler.manual_id);
+        let coupler = couplers.iter().find(|c| c.id_str == coupler_id);
+        let first = coupler.and_then(|c| couplers.iter().find(|other| has_same_knob(c, other)));
+        keyboard.is_none() || first.and_then(channel_of) == keyboard
+    }
+
+    /// The registration as it is now, or only the stops and couplers of one keyboard.
+    fn capture_state(&self, keyboard: Option<u8>) -> OrganState {
         let mut stops: Vec<SavedStop> = self
             .stop_channels
             .iter()
-            .filter(|(_, channels)| !channels.is_empty())
+            .filter(|(index, channels)| !channels.is_empty() && self.is_stop_of(**index, keyboard))
             .filter_map(|(&index, channels)| {
                 Some(SavedStop {
                     index,
@@ -376,24 +479,87 @@ impl AppState {
             })
             .collect();
         stops.sort_by_key(|stop| stop.index);
-        self.organ_state_writer.save(OrganState {
+        let couplers = self.active_couplers.iter();
+        let mut state = OrganState {
             stop_count: self.organ.stops.len(),
             stops,
-            couplers: self.active_couplers.clone(),
-            enclosures: self
-                .organ
-                .enclosures
-                .iter()
+            couplers: couplers
+                .filter(|id| self.is_coupler_of(id, keyboard))
+                .cloned()
+                .collect(),
+            ..Default::default()
+        };
+        if keyboard.is_none() {
+            let enclosures = self.organ.enclosures.iter();
+            state.enclosures = enclosures
                 .zip(&self.enclosure_positions)
                 .map(|(enclosure, &position)| (enclosure.id_str.clone(), position))
-                .collect(),
-            tremulants: self.active_tremulants.clone(),
+                .collect();
+            state.tremulants = self.active_tremulants.clone();
+        }
+        state
+    }
+
+    /// Switches everything at once to a saved registration, or only the stops and couplers
+    /// of one keyboard. Pipes that play before and after it go on without a gap.
+    fn apply_state(
+        &mut self,
+        saved: &OrganState,
+        keyboard: Option<u8>,
+        audio_tx: &Sender<AppMessage>,
+    ) -> Result<()> {
+        let organ = Arc::clone(&self.organ);
+        let mut stop_channels = std::mem::take(&mut self.stop_channels);
+        stop_channels.retain(|&index, _| !self.is_stop_of(index, keyboard));
+        for stop in &saved.stops {
+            let Some(index) = stop.find_in(&organ, saved.stop_count) else {
+                log::warn!("Could not find the saved stop '{}'", stop.name);
+                continue;
+            };
+            if self.is_stop_of(index, keyboard) {
+                let channels = organ.resolve_stop_channels(index, &stop.channels);
+                stop_channels.insert(index, channels);
+            }
+        }
+        self.stop_channels = stop_channels;
+
+        let is_known = |id: &&String| organ.couplers.iter().any(|c| c.id_str == **id);
+        let mut couplers = std::mem::take(&mut self.active_couplers);
+        couplers.retain(|id| !self.is_coupler_of(id, keyboard));
+        let saved_couplers = saved.couplers.iter().filter(is_known);
+        couplers.extend(
+            saved_couplers
+                .filter(|id| self.is_coupler_of(id, keyboard))
+                .cloned(),
+        );
+        self.active_couplers = couplers;
+
+        if keyboard.is_none() {
+            for id in organ.tremulants.keys() {
+                let is_active = saved.tremulants.contains(id);
+                if is_active != self.active_tremulants.contains(id) {
+                    self.set_tremulant_active(id.clone(), is_active, audio_tx);
+                }
+            }
+            for (index, enclosure) in organ.enclosures.iter().enumerate() {
+                if let Some(&position) = saved.enclosures.get(&enclosure.id_str) {
+                    self.set_enclosure_position(index, position, audio_tx)?;
+                }
+            }
+        }
+        self.update_sound(audio_tx)?;
+        self.broadcast_stops();
+        self.ws_broadcast(WsMessage::CouplersChanged {
+            active: self.active_couplers.clone(),
         });
+        self.save_organ_state();
+        Ok(())
     }
 
     /// Has to be called before the organ is closed.
     pub fn flush_organ_state(&self) {
         self.organ_state_writer.flush();
+        self.combinations_writer.flush();
     }
 
     /// Push a hint to every connected web client. No-op if no broadcaster is
@@ -548,56 +714,35 @@ impl AppState {
         self.save_organ_state();
     }
 
-    /// Loads the MIDI channel mapping preset bank for the specified organ from the JSON file.
-    /// Older versions used the name of the organ instead of its ID.
-    fn load_presets(organ_id: &str, organ_name: &str) -> PresetBank {
-        let preset_path = get_preset_file_path();
-        File::open(preset_path)
-            .map_err(anyhow::Error::from) // Convert std::io::Error
-            .and_then(|file| {
-                // Read the entire config map
-                serde_json::from_reader(BufReader::new(file)).map_err(anyhow::Error::from)
-            })
-            .ok() // Convert Result to Option
-            .and_then(|config: PresetConfig| {
-                // Find the presets for this organ
-                config
-                    .get(&get_preset_key(organ_id))
-                    .or_else(|| config.get(organ_name))
-                    .cloned()
-            })
-            .unwrap_or_else(Default::default) // Return an empty bank [None; 12] if not found
-    }
-
-    /// Saves the entire configuration map back to the JSON file. Disk I/O happens
-    /// in a background thread so callers (typically holding the AppState mutex) don't
-    /// block the audio thread, REST handlers, or the UI.
-    fn save_all_presets_to_file(&self) -> Result<()> {
-        let preset_path = get_preset_file_path();
-        let preset_key = get_preset_key(&self.organ_id);
-        let presets = self.presets.clone();
-
-        std::thread::spawn(move || {
-            let mut config: PresetConfig = File::open(&preset_path)
-                .map_err(anyhow::Error::from)
-                .and_then(|file| {
-                    serde_json::from_reader(BufReader::new(file)).map_err(anyhow::Error::from)
-                })
-                .unwrap_or_default();
-
-            config.insert(preset_key, presets);
-
-            let result = File::create(&preset_path).and_then(|f| {
-                serde_json::to_writer_pretty(BufWriter::new(f), &config)
-                    .map_err(std::io::Error::other)
+    /// Reads the presets of older versions, which are saved for all organs in one file.
+    /// Even older ones used the name of the organ instead of its ID.
+    fn load_presets(organ_id: &str, organ: &Organ) -> Combinations {
+        let mut config: PresetConfig = load_json(&get_preset_file_path()).unwrap_or_default();
+        let presets = config
+            .remove(&get_preset_key(organ_id))
+            .or_else(|| config.remove(&organ.name));
+        let to_combination = |preset: Preset| {
+            let stops = preset.stop_channels.into_iter().filter_map(|(index, channels)| {
+                let name = organ.stops.get(index)?.name.clone();
+                Some(SavedStop { index, name, channels })
             });
-
-            if let Err(e) = result {
-                log::error!("Failed to save presets to {:?}: {}", preset_path, e);
+            Combination {
+                name: preset.name,
+                has_only_stops: true,
+                state: OrganState {
+                    stop_count: organ.stops.len(),
+                    stops: stops.filter(|stop| !stop.channels.is_empty()).collect(),
+                    ..Default::default()
+                },
             }
-        });
-
-        Ok(())
+        };
+        let numbered = (1..).zip(presets.into_iter().flatten());
+        Combinations {
+            numbered: numbered
+                .filter_map(|(number, preset)| Some((number, to_combination(preset?))))
+                .collect(),
+            ..Default::default()
+        }
     }
 
     /// Processes an incoming TuiMessage, updates state, and sends AppMessages.
@@ -651,8 +796,8 @@ impl AppState {
                         ControlAction::SetTremulant { id, active } => {
                             self.set_tremulant_active(id, active, audio_tx);
                         }
-                        ControlAction::LoadPreset { slot_index } => {
-                            let _ = self.recall_preset(slot_index, audio_tx);
+                        ControlAction::PressButton(button) => {
+                            self.press_learned_button(button, audio_tx);
                         }
                     }
                 }
@@ -685,13 +830,19 @@ impl AppState {
                         ControlAction::SetTremulant { id, active } => {
                             self.set_tremulant_active(id, active, audio_tx);
                         }
-                        ControlAction::LoadPreset { slot_index } => {
-                            let _ = self.recall_preset(slot_index, audio_tx);
+                        ControlAction::PressButton(button) => {
+                            self.press_learned_button(button, audio_tx);
                         }
                     }
                 }
 
                 // Stop tracking the active note
+                self.release_key(channel, note, audio_tx)?;
+            }
+            TuiMessage::FileNoteOn(note, vel, channel) => {
+                self.hold_key(channel, note, vel, audio_tx)?;
+            }
+            TuiMessage::FileNoteOff(note, channel) => {
                 self.release_key(channel, note, audio_tx)?;
             }
             TuiMessage::MidiSysEx(data) => {
@@ -716,8 +867,8 @@ impl AppState {
                         ControlAction::SetTremulant { id, active } => {
                             self.set_tremulant_active(id, active, audio_tx);
                         }
-                        ControlAction::LoadPreset { slot_index } => {
-                            let _ = self.recall_preset(slot_index, audio_tx);
+                        ControlAction::PressButton(button) => {
+                            self.press_learned_button(button, audio_tx);
                         }
                     }
                 }
@@ -961,12 +1112,8 @@ impl AppState {
         let Some(coupler) = couplers.iter().find(|c| c.id_str == coupler_id) else {
             return Ok(false);
         };
-        let is_same_knob = |other: &Coupler| {
-            matches!(coupler.control, SwitchLogic::Follows { .. })
-                && other.control == coupler.control
-        };
         for other in couplers {
-            if other.id_str != coupler.id_str && !is_same_knob(other) {
+            if !has_same_knob(coupler, other) {
                 continue;
             }
             if active {
@@ -1415,72 +1562,172 @@ impl AppState {
         saved
     }
 
-    /// Saves the current `stop_channels` to a preset slot with a given name.
-    pub fn save_preset(&mut self, slot: usize, name: String) {
-        if slot >= 12 {
-            return;
-        }
-
-        // Create the new Preset struct
-        let new_preset = Preset {
-            name: name.clone(),
-            stop_channels: self.stop_channels.clone(),
-        };
-        self.presets[slot] = Some(new_preset);
-
-        self.add_midi_log(format!("Preset slot F{} saved as '{}'", slot + 1, name));
-
-        // After saving in memory, write the change to disk.
-        if let Err(e) = self.save_all_presets_to_file() {
-            self.add_midi_log(format!("ERROR saving presets: {}", e));
-        }
-        self.refresh_lcds();
-        self.ws_broadcast(WsMessage::PresetsChanged);
+    /// The names of the combinations 1 to 12, which are on the function keys.
+    pub fn list_function_keys(&self) -> [Option<String>; 12] {
+        std::array::from_fn(|i| {
+            let combination = self.combinations.numbered.get(&(i as u16 + 1))?;
+            let name = combination.name.clone();
+            let default_name = || t!("gui.default_preset_name_fmt", num = i + 1).to_string();
+            Some(Some(name).filter(|n| !n.is_empty()).unwrap_or_else(default_name))
+        })
     }
 
-    /// Recalls a preset from a slot into `stop_channels`.
-    /// Only releases notes if their controlling MIDI channel is no longer mapped to the stop.
-    pub fn recall_preset(&mut self, slot: usize, audio_tx: &Sender<AppMessage>) -> Result<()> {
-        if slot >= 12 {
+    pub fn combinations_changed(&mut self) {
+        self.combinations_writer.save(self.combinations.clone());
+        self.broadcast_combinations();
+    }
+
+    /// Saves the registration as it is now. Without a name, an existing one is kept.
+    pub fn save_combination(&mut self, number: u16, name: Option<String>) {
+        let state = self.capture_state(None);
+        let combination = self.combinations.numbered.entry(number).or_default();
+        combination.state = state;
+        combination.has_only_stops = false;
+        if let Some(name) = name {
+            combination.name = name;
+        }
+        self.current_combination = Some(number);
+        self.add_midi_log(format!("Combination {:03} saved", number));
+        self.combinations_changed();
+        self.refresh_lcds();
+    }
+
+    /// Returns false if nothing is saved under this number.
+    pub fn call_combination(&mut self, number: u16, tx: &Sender<AppMessage>) -> Result<bool> {
+        let Some(mut combination) = self.combinations.numbered.get(&number).cloned() else {
+            self.add_midi_log(format!("Combination {:03} is empty", number));
+            return Ok(false);
+        };
+        if combination.has_only_stops {
+            combination.state.couplers = self.active_couplers.clone();
+            combination.state.tremulants = self.active_tremulants.clone();
+        }
+        self.apply_state(&combination.state, None, tx)?;
+        self.current_combination = Some(number);
+        self.current_divisionals.clear();
+        self.last_recalled_preset_name = format!("{:03} {}", number, combination.name);
+        self.add_midi_log(format!("Combination {:03} {}", number, combination.name));
+        self.broadcast_combinations();
+        self.refresh_lcds();
+        Ok(true)
+    }
+
+    fn press_divisional(
+        &mut self,
+        keyboard: String,
+        number: u8,
+        is_setting: bool,
+        audio_tx: &Sender<AppMessage>,
+    ) -> Result<()> {
+        let channel = self.organ.channel_of_manual(&keyboard);
+        let channel = channel.ok_or_else(|| anyhow!("Keyboard not found"))?;
+        let divisionals = self.combinations.divisionals.get(&keyboard);
+        if is_setting {
+            let state = self.capture_state(Some(channel));
+            let divisionals = self.combinations.divisionals.entry(keyboard.clone());
+            divisionals.or_default().entry(number).or_default().state = state;
+            self.combinations_changed();
+        } else if let Some(saved) = divisionals.and_then(|saved| saved.get(&number)).cloned() {
+            self.apply_state(&saved.state, Some(channel), audio_tx)?;
+        } else {
             return Ok(());
         }
-        if let Some(preset_data) = &self.presets[slot] {
-            let new_preset_map = &preset_data.stop_channels;
+        self.current_divisionals.insert(keyboard, number);
+        Ok(())
+    }
 
-            let is_valid = new_preset_map
-                .keys()
-                .all(|&stop_index| stop_index < self.organ.stops.len());
-
-            if is_valid {
-                let preset_name = preset_data.name.clone();
-                self.stop_channels = new_preset_map
-                    .iter()
-                    .map(|(&i, channels)| (i, self.organ.resolve_stop_channels(i, channels)))
-                    .collect();
-                self.update_sound(audio_tx)?;
-
-                log::info!("Recalled preset from slot F{}", slot + 1);
-                self.last_recalled_preset_name = format!("F{}: {}", slot + 1, preset_name);
-                self.last_recalled_preset_slot = Some(slot + 1);
-                self.add_midi_log(format!("Recalled preset F{}", slot + 1));
-                self.broadcast_stops();
-                self.ws_broadcast(WsMessage::PresetsChanged);
-                self.save_organ_state();
-            } else {
-                // This can happen if the organ definition file changed
-                let err_msg = format!(
-                    "Failed to recall preset F{}: stop count mismatch or invalid indices",
-                    slot + 1
-                );
-                log::warn!("{}", err_msg);
-                self.add_midi_log(err_msg);
-            }
-        } else {
-            let err_msg = format!("No preset found in slot F{}", slot + 1);
-            log::warn!("{}", err_msg);
-            self.add_midi_log(err_msg);
+    fn press_number(
+        &mut self,
+        number: u16,
+        is_setting: bool,
+        audio_tx: &Sender<AppMessage>,
+    ) -> Result<()> {
+        if number > MAX_NUMBER {
+            return Err(anyhow!("Combinations end at {}", MAX_NUMBER));
         }
-        self.refresh_lcds();
+        if is_setting {
+            self.save_combination(number, None);
+        } else {
+            self.call_combination(number, audio_tx)?;
+        }
+        Ok(())
+    }
+
+    /// Does what the button does on a real organ. Set stays on until something is saved.
+    /// An error must not keep the caller from handling the note that pressed the button.
+    fn press_learned_button(&mut self, button: ConsoleButton, audio_tx: &Sender<AppMessage>) {
+        let label = button.to_string();
+        if let Err(e) = self.press_button(button, audio_tx) {
+            self.add_midi_log(format!("{}: {}", label, e));
+        }
+    }
+
+    pub fn press_button(
+        &mut self,
+        button: ConsoleButton,
+        audio_tx: &Sender<AppMessage>,
+    ) -> Result<()> {
+        if let ConsoleButton::Coupler { id } = &button {
+            let is_active = self.active_couplers.contains(id);
+            self.set_coupler_active(id, !is_active, audio_tx)?;
+            return Ok(());
+        }
+        let result = self.press_combination_button(button, audio_tx);
+        // Also after an error, the press has ended "Set"
+        self.broadcast_combinations();
+        result
+    }
+
+    fn press_combination_button(
+        &mut self,
+        button: ConsoleButton,
+        audio_tx: &Sender<AppMessage>,
+    ) -> Result<()> {
+        use ConsoleButton::*;
+        let was_setting = std::mem::take(&mut self.is_setting);
+        let typed = std::mem::take(&mut self.typed_number);
+        match button {
+            Set => self.is_setting = !was_setting,
+            Digit { digit } => {
+                self.typed_number = typed;
+                match self.typed_number.push(digit) {
+                    Some(number) => self.press_number(number, was_setting, audio_tx)?,
+                    None => self.is_setting = was_setting,
+                }
+            }
+            Backspace => {
+                self.typed_number = typed;
+                self.typed_number.erase_last();
+                self.is_setting = was_setting;
+            }
+            Number { number } => self.press_number(number, was_setting, audio_tx)?,
+            Next if was_setting => {
+                let free = self.combinations.find_free(self.current_combination);
+                let free = free.ok_or_else(|| anyhow!("No free number is left"))?;
+                self.save_combination(free, None);
+            }
+            Next => {
+                if let Some(number) = self.combinations.find_next(self.current_combination) {
+                    self.call_combination(number, audio_tx)?;
+                }
+            }
+            Previous => {
+                if let Some(number) = self.combinations.find_previous(self.current_combination) {
+                    self.call_combination(number, audio_tx)?;
+                }
+            }
+            Divisional { keyboard, number } => {
+                self.press_divisional(keyboard, number, was_setting, audio_tx)?;
+            }
+            // Only leaves what was started
+            Cancel if was_setting || !typed.digits().is_empty() => {}
+            Cancel => {
+                self.apply_state(&OrganState::default(), None, audio_tx)?;
+                self.current_combination = None;
+                self.current_divisionals.clear();
+            }
+            Coupler { .. } => {}
+        }
         Ok(())
     }
 

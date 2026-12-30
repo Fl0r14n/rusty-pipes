@@ -10,12 +10,23 @@ interface NameDialogProps {
   name: string
   placeholder: string
   canBeEmpty?: boolean
+  /** Asks for a whole number instead */
+  numberRange?: { min: number; max: number }
   /** Returns whether it was saved */
   onSave: (name: string) => Promise<boolean>
   onClose: () => void
 }
 
-export const NameDialog = ({ title, description, name, placeholder, canBeEmpty = false, onSave, onClose }: NameDialogProps) => {
+export const NameDialog = ({
+  title,
+  description,
+  name,
+  placeholder,
+  canBeEmpty = false,
+  numberRange,
+  onSave,
+  onClose
+}: NameDialogProps) => {
   const [typed, setTyped] = useState(name)
   const save = async () => {
     if (await onSave(typed.trim())) onClose()
@@ -34,7 +45,7 @@ export const NameDialog = ({ title, description, name, placeholder, canBeEmpty =
             void save()
           }}>
           <Input
-            maxLength={60}
+            {...(numberRange ? { type: 'number', step: 1, ...numberRange } : { maxLength: 60 })}
             value={typed}
             placeholder={placeholder}
             aria-label={placeholder}

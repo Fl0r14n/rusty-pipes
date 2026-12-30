@@ -3,7 +3,7 @@ import { Button } from '../atoms/button'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../atoms/dialog'
 import { t } from '../lib/i18n'
 
-interface Action {
+export interface Action {
   label: string
   onSelect: () => void
   variant?: 'default' | 'secondary' | 'destructive'

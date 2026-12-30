@@ -564,7 +564,7 @@ pub fn play_midi_file(
                                     let (ended, route) = sounding.start(&routes, channel_num, key);
                                     if let Some(channel) = ended {
                                         let _ = tui_tx
-                                            .send(TuiMessage::MidiNoteOff(key, channel, channel));
+                                            .send(TuiMessage::FileNoteOff(key, channel));
                                         let _ = tui_tx.send(TuiMessage::TuiNoteOff(
                                             key,
                                             channel,
@@ -572,10 +572,9 @@ pub fn play_midi_file(
                                         ));
                                     }
                                     if let Some(channel) = route {
-                                        let _ = tui_tx.send(TuiMessage::MidiNoteOn(
+                                        let _ = tui_tx.send(TuiMessage::FileNoteOn(
                                             key,
                                             vel.as_int(),
-                                            channel,
                                             channel,
                                         ));
                                         let _ = tui_tx.send(TuiMessage::TuiNoteOn(
@@ -590,7 +589,7 @@ pub fn play_midi_file(
                                     let key = key.as_int();
                                     if let Some(channel) = sounding.stop(channel_num, key) {
                                         let _ = tui_tx
-                                            .send(TuiMessage::MidiNoteOff(key, channel, channel));
+                                            .send(TuiMessage::FileNoteOff(key, channel));
                                         let _ = tui_tx.send(TuiMessage::TuiNoteOff(
                                             key,
                                             channel,

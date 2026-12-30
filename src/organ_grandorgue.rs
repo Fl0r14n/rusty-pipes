@@ -1187,10 +1187,12 @@ fn read_switch_logic(props: &IniProps) -> SwitchLogic {
 /// Loads the parts of the console: manuals, couplers, switches and enclosures,
 /// and links the stops and windchest groups to them.
 fn load_console(conf: &HashMap<String, IniProps>, organ: &mut Organ) {
-    let has_pedals = conf
-        .iter()
-        .find(|(section_name, _)| section_name.eq_ignore_ascii_case("organ"))
-        .is_some_and(|(_, props)| read_bool(props, "HasPedals", false));
+    let mut sections = conf.iter();
+    let organ_section = sections.find(|(name, _)| name.eq_ignore_ascii_case("organ"));
+    let has_pedals =
+        organ_section.is_some_and(|(_, props)| read_bool(props, "HasPedals", false));
+    let general_count = organ_section.map_or(0, |(_, p)| read_number(p, "NumberOfGenerals", 0u8));
+    organ.general_labels = (1..=general_count).map(|n| n.to_string()).collect();
 
     for (id_str, props) in numbered_sections(conf, "switch") {
         organ.switches.insert(
@@ -1248,6 +1250,7 @@ fn load_console(conf: &HashMap<String, IniProps>, organ: &mut Organ) {
             id_str: manual_id,
             first_midi_note: read_number(props, "FirstAccessibleKeyMIDINoteNumber", 36),
             key_count: read_number(props, "NumberOfAccessibleKeys", 0),
+            divisional_count: read_number(props, "NumberOfDivisionals", 0),
         });
     }
 
@@ -1331,6 +1334,7 @@ mod tests {
             r#"
 [Organ]
 HasPedals=Y
+NumberOfGenerals=3
 [Manual000]
 Name=Pedal
 NumberOfAccessibleKeys=32
@@ -1343,6 +1347,7 @@ Coupler001=001
 [Manual001]
 Name=Great
 NumberOfAccessibleKeys=61
+NumberOfDivisionals=6
 NumberOfStops=1
 Stop001=002
 NumberOfCouplers=1
@@ -1397,6 +1402,9 @@ Enclosure001=001
             .iter()
             .map(|m| (m.name.as_str(), m.is_pedal, m.key_count))
             .collect();
+        assert_eq!(organ.general_labels, ["1", "2", "3"]);
+        assert_eq!(organ.manuals[0].divisional_count, 0);
+        assert_eq!(organ.manuals[1].divisional_count, 6);
         assert_eq!(manuals, [("Pedal", true, 32), ("Great", false, 61)]);
 
         let coupler = &organ.couplers[0];

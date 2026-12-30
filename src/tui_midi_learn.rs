@@ -1,4 +1,5 @@
 use crate::app_state::AppState;
+use crate::combinations::preset_button;
 use crossterm::event::KeyCode;
 use ratatui::{
     prelude::*,
@@ -139,7 +140,7 @@ impl MidiLearnTuiState {
                                 state.midi_control_map.clear_tremulant(id);
                             }
                             LearnTarget::Preset(slot) => {
-                                state.midi_control_map.clear_preset(*slot);
+                                state.midi_control_map.clear_button(&preset_button(*slot));
                             }
                         }
                         let _ = state.midi_control_map.save(&state.organ_id);
@@ -180,7 +181,7 @@ impl MidiLearnTuiState {
                             if is_enable {
                                 state
                                     .midi_control_map
-                                    .learn_preset(*slot, event_clone.clone());
+                                    .learn_button(preset_button(*slot), event_clone.clone());
                             }
                         }
                     }
@@ -273,12 +274,8 @@ pub fn draw_midi_learn_modal(
             )]
         }
         LearnTarget::Preset(slot) => {
-            let trigger = app_state
-                .midi_control_map
-                .presets
-                .get(slot)
-                .cloned()
-                .flatten();
+            let map = &app_state.midi_control_map;
+            let trigger = map.find_button_event(&preset_button(*slot)).cloned();
             let label = "Preset".to_string();
             // Single row, Enable column is used for Trigger, Disable is N/A
             vec![build_row(0, 0, label, trigger, None, tui_state)]
