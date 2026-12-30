@@ -20,15 +20,15 @@ interface ActionDialogProps {
 export const ActionDialog = ({ title, description, actions, onClose }: ActionDialogProps) => {
   return (
     <Dialog open onOpenChange={onClose}>
-      <DialogContent showCloseButton={false} className="sm:max-w-sm" aria-describedby={undefined}>
+      <DialogContent showCloseButton={false} className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-sm" aria-describedby={undefined}>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           {description && <DialogDescription>{description}</DialogDescription>}
         </DialogHeader>
         <div className="flex flex-col gap-2">
-          {actions.map(({ label, onSelect, variant = 'secondary', disabled }) => (
+          {actions.map(({ label, onSelect, variant = 'secondary', disabled }, index) => (
             <Button
-              key={label}
+              key={index}
               variant={variant}
               disabled={disabled}
               onClick={() => {

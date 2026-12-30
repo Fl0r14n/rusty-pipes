@@ -46,6 +46,49 @@ export type ConsoleButton =
   | { kind: 'divisional'; keyboard: string; number: number }
   | { kind: 'coupler'; id: string }
 
+export interface PieceSection {
+  /** 0 for a new one */
+  id: number
+  name: string
+  /** Of a combination, which can still be empty */
+  number: number
+}
+
+export interface Piece {
+  id: number
+  name: string
+  sections: PieceSection[]
+}
+
+/** Links a concert to a piece, which can be in the same program twice */
+export interface ProgramEntry {
+  /** 0 for a new one */
+  id: number
+  piece: number
+}
+
+export interface Concert {
+  id: number
+  name: string
+  program: ProgramEntry[]
+}
+
+/** A section of a concert, by the IDs of the concert, the entry in its program and the section */
+export interface Place {
+  concert: number
+  entry: number
+  section: number
+}
+
+export interface Concerts {
+  pieces: Piece[]
+  concerts: Concert[]
+  /** Of the running concert */
+  place: Place | null
+  /** The section that was played is gone, the next one is at the place */
+  is_waiting: boolean
+}
+
 export interface Coupler {
   id: string
   label: string
@@ -265,6 +308,16 @@ export const api = {
   tremulants: () => get<Tremulant[]>('/tremulants'),
   setTremulant: (id: string, active: boolean) => post(`/tremulants/${encodeURIComponent(id)}`, { active }),
   keyboards: () => get<Keyboard[]>('/keyboards'),
+  concerts: () => get<Concerts>('/concerts'),
+  addPiece: (piece: Omit<Piece, 'id'>) => request<{ id: number }>('POST', '/pieces', piece),
+  changePiece: (id: number, piece: Omit<Piece, 'id'>) => post(`/pieces/${id}`, piece),
+  removePiece: (id: number) => remove(`/pieces/${id}`),
+  addConcert: (name: string) => request<{ id: number }>('POST', '/concerts', { name }),
+  changeConcert: ({ id, name, program }: Concert) => post(`/concerts/${id}`, { name, program }),
+  removeConcert: (id: number) => remove(`/concerts/${id}`),
+  startConcert: (id: number) => post(`/concerts/${id}/start`),
+  goToSection: (place: Place) => post('/concert-place', place),
+  endConcert: () => remove('/concert-place'),
   addManual: (name: string) => request<{ channel: number }>('POST', '/keyboards', { name }),
   changeManual: (channel: number, change: { name?: string; stops?: number[] }) => post(`/keyboards/${channel}`, change),
   /** From the lowest to the highest one, or none for the order of the organ */

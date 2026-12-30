@@ -24,6 +24,7 @@ mod audio_event;
 mod audio_loader;
 mod audio_recorder;
 mod combinations;
+mod concerts;
 mod config;
 mod console_settings;
 mod crescendo;

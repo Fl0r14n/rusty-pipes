@@ -25,6 +25,7 @@ export const useStops = () => useQuery({ queryKey: ['stops'], queryFn: api.stops
 export const useEnclosures = () => useQuery({ queryKey: ['enclosures'], queryFn: api.enclosures })
 export const useCouplers = () => useQuery({ queryKey: ['couplers'], queryFn: api.couplers })
 export const useCombinations = () => useQuery({ queryKey: ['combinations'], queryFn: api.combinations })
+export const useConcerts = () => useQuery({ queryKey: ['concerts'], queryFn: api.concerts })
 export const useTremulants = () => useQuery({ queryKey: ['tremulants'], queryFn: api.tremulants })
 export const useKeyboards = () => useQuery({ queryKey: ['keyboards'], queryFn: api.keyboards })
 export const useMidiFile = () => useQuery({ queryKey: ['midi-file'], queryFn: api.midiFile })

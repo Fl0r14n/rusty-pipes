@@ -1,6 +1,5 @@
 import { useSortable } from '@dnd-kit/react/sortable'
-import { MenuIcon } from 'lucide-react'
-import { Button } from '../atoms/button'
+import { DragHandle } from './DragHandle'
 import { type Entry, EntryCard } from './EntryCard'
 
 interface SortableCardProps {
@@ -18,17 +17,7 @@ export const SortableCard = ({ entry, index, label, isGrouped }: SortableCardPro
       entry={entry}
       isGrouped={isGrouped}
       isDragging={isDragging}
-      handle={
-        <Button
-          ref={handleRef}
-          variant="ghost"
-          size="icon"
-          className="cursor-grab touch-none active:cursor-grabbing"
-          title={label}
-          aria-label={`${label}: ${entry.name}`}>
-          <MenuIcon />
-        </Button>
-      }
+      handle={<DragHandle ref={handleRef} label={label} name={entry.name} />}
     />
   )
 }

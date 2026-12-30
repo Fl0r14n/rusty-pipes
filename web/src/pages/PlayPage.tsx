@@ -5,11 +5,13 @@ import { attempt } from '../lib/actions'
 import { api } from '../lib/api'
 import { channelChoices } from '../lib/format'
 import { t } from '../lib/i18n'
-import { useAudio, useCombinations, useCouplers, useMidiFile, useOrgan, useStops } from '../lib/queries'
+import { useAudio, useCombinations, useConcerts, useCouplers, useMidiFile, useOrgan, useStops } from '../lib/queries'
 import { SelectSetting } from '../molecules/SelectSetting'
 import { AddOrganButton } from '../organisms/AddOrganButton'
 import { AudioSection } from '../organisms/AudioSection'
 import { CombinationPanel } from '../organisms/CombinationPanel'
+import { ConcertLine } from '../organisms/ConcertLine'
+import { ConcertSection } from '../organisms/ConcertSection'
 import { KeyboardsSection } from '../organisms/KeyboardsSection'
 import { MidiFileSection } from '../organisms/MidiFileSection'
 import { OrgansSection } from '../organisms/OrgansSection'
@@ -32,6 +34,7 @@ export const PlayPage = ({ tab, onTabChange }: PlayPageProps) => {
   const { data: file } = useMidiFile()
   const { data: audio } = useAudio()
   const { data: combinations } = useCombinations()
+  const { data: concerts } = useConcerts()
   const recordingSince = audio?.recording_since ?? null
   const [chosenChannel, setChannel] = useState(0)
   const hasOwnKeyboards = stops.some(stop => stop.channel !== null)
@@ -60,6 +63,7 @@ export const PlayPage = ({ tab, onTabChange }: PlayPageProps) => {
       hasOwnTitle: true,
       content: <KeyboardsSection />
     },
+    ...(concerts ? [{ id: 'concert', label: t('tab_concert'), hasOwnTitle: true, content: <ConcertSection all={concerts} /> }] : []),
     { id: 'audio', label: t('tab_audio'), content: <AudioSection /> },
     {
       id: 'recording',
@@ -81,7 +85,7 @@ export const PlayPage = ({ tab, onTabChange }: PlayPageProps) => {
   ]
 
   const shownTab = sections.some(({ id }) => id === tab) ? tab : 'stops'
-  const hasPanel = combinations !== undefined && ['stops', 'keyboards'].includes(shownTab)
+  const hasPanel = combinations !== undefined && ['stops', 'keyboards', ...(concerts?.place ? ['concert'] : [])].includes(shownTab)
 
   return (
     <Shell
@@ -100,7 +104,14 @@ export const PlayPage = ({ tab, onTabChange }: PlayPageProps) => {
           <VolumeXIcon />
         </Button>
       }
-      panel={hasPanel && <CombinationPanel saved={combinations} />}
+      panel={
+        hasPanel && (
+          <>
+            {shownTab !== 'concert' && <ConcertLine onSelect={() => onTabChange('concert')} />}
+            <CombinationPanel saved={combinations} />
+          </>
+        )
+      }
       footer={
         (file || recordingSince !== null) && (
           <div className="flex flex-col gap-2">

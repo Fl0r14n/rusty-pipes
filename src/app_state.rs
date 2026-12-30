@@ -1,6 +1,7 @@
 use crate::{
     app::{AppMessage, TuiMessage, WsMessage},
     combinations::{Combination, Combinations, ConsoleButton, MAX_NUMBER, TypedNumber},
+    concerts::{Concerts, Place},
     config::{LcdDisplayConfig, MidiDeviceConfig, MidiEventSpec, load_settings, save_settings},
     input::KeyboardLayout,
     console_settings::{AddedManual, ConsoleSettings},
@@ -118,6 +119,8 @@ pub struct AppState {
     pub is_setting: bool,
     pub typed_number: TypedNumber,
     combinations_writer: BackgroundWriter<Combinations>,
+    pub concerts: Concerts,
+    concerts_writer: BackgroundWriter<Concerts>,
     pub gain: f32,
     pub polyphony: usize,
     pub last_underrun: Option<Instant>, // Store when the last buffer underrun occurred
@@ -322,6 +325,7 @@ impl AppState {
             true => organ,
             false => Arc::new(organ.with_console_settings(&console_settings)),
         };
+        let concerts_path = get_organ_file_path(organ_id, "concerts");
         let combinations_path = get_organ_file_path(organ_id, "combinations");
         let mut combinations =
             load_json(&combinations_path).unwrap_or_else(|| Self::load_presets(organ_id, &organ));
@@ -361,6 +365,8 @@ impl AppState {
             is_setting: false,
             typed_number: TypedNumber::default(),
             combinations_writer: BackgroundWriter::start(combinations_path),
+            concerts: load_json(&concerts_path).unwrap_or_default(),
+            concerts_writer: BackgroundWriter::start(concerts_path),
             gain,
             polyphony,
             last_underrun: None,
@@ -617,6 +623,7 @@ impl AppState {
     pub fn flush_organ_state(&self) {
         self.organ_state_writer.flush();
         self.combinations_writer.flush();
+        self.concerts_writer.flush();
         self.console_writer.flush();
     }
 
@@ -2120,6 +2127,49 @@ impl AppState {
         }
     }
 
+    /// Changes the pieces and concerts. If the current section gets another number, it is called.
+    pub fn edit_concerts<T>(
+        &mut self,
+        edit: impl FnOnce(&mut Concerts) -> T,
+        audio_tx: &Sender<AppMessage>,
+    ) -> Result<T> {
+        let find_current = |concerts: &Concerts| {
+            let place = concerts.place.filter(|_| !concerts.is_waiting)?;
+            Some((place, concerts.find_section(place)?.number))
+        };
+        let before = find_current(&self.concerts);
+        let result = edit(&mut self.concerts);
+        self.concerts_changed();
+        if let (Some(before), Some(after)) = (before, find_current(&self.concerts))
+            && before.0 == after.0
+            && before.1 != after.1
+        {
+            self.call_combination(after.1, audio_tx)?;
+        }
+        Ok(result)
+    }
+
+    /// Has to be called after every change of the pieces and concerts.
+    pub fn concerts_changed(&mut self) {
+        self.concerts_writer.save(self.concerts.clone());
+        self.ws_broadcast(WsMessage::ConcertsChanged);
+    }
+
+    /// Calls the combination of a section. From then on "Next" follows the program.
+    pub fn go_to_section(&mut self, place: Place, audio_tx: &Sender<AppMessage>) -> Result<()> {
+        let section = self.concerts.find_section(place);
+        let number = section.ok_or_else(|| anyhow!("No such section"))?.number;
+        self.concerts.place = Some(place);
+        self.concerts.is_waiting = false;
+        self.concerts_changed();
+        self.is_setting = false;
+        self.typed_number = TypedNumber::default();
+        let result = self.call_combination(number, audio_tx);
+        // Also if the combination is empty, "Set" is off now
+        self.broadcast_combinations();
+        result.map(|_| ())
+    }
+
     pub fn press_button(
         &mut self,
         button: ConsoleButton,
@@ -2163,6 +2213,11 @@ impl AppState {
                 let free = self.combinations.find_free(self.current_combination);
                 let free = free.ok_or_else(|| anyhow!("No free number is left"))?;
                 self.save_combination(free, None);
+            }
+            Next | Previous if self.concerts.place.is_some() => {
+                if let Some(place) = self.concerts.find_neighbour(button == Next) {
+                    self.go_to_section(place, audio_tx)?;
+                }
             }
             Next => {
                 if let Some(number) = self.combinations.find_next(self.current_combination) {

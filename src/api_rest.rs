@@ -21,7 +21,8 @@ use crate::app_state::{
     describe_pedal_input,
 };
 use crate::audio::get_supported_sample_rates;
-use crate::combinations::{ConsoleButton, MAX_BUTTONS};
+use crate::combinations::{ConsoleButton, MAX_BUTTONS, MAX_NUMBER};
+use crate::concerts::{Concert, Concerts, Piece, Place, ProgramEntry, Section};
 use crate::config::{
     self, ConfigShared, MidiDeviceConfig, MidiEventSpec, MidiMappingMode, OrganProfile,
     load_organ_library,
@@ -298,6 +299,24 @@ pub struct MicrophoneResponse {
     name: String,
     /// From 0 to 127
     level: u8,
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct PieceRequest {
+    name: String,
+    #[serde(default)]
+    sections: Vec<Section>,
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct AddConcertRequest {
+    name: String,
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct ConcertRequest {
+    name: String,
+    program: Vec<ProgramEntry>,
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -632,6 +651,16 @@ macro_rules! require_config {
         get_combinations,
         press_button,
         set_general_count,
+        get_concerts,
+        add_piece,
+        change_piece,
+        remove_piece,
+        add_concert,
+        change_concert,
+        remove_concert,
+        start_concert,
+        go_to_section,
+        end_concert,
         set_divisional_count,
         rename_combination,
         delete_combination,
@@ -696,6 +725,15 @@ macro_rules! require_config {
             DivisionalsResponse,
             ButtonCountRequest,
             ConsoleButton,
+            Concerts,
+            Concert,
+            Piece,
+            Section,
+            ProgramEntry,
+            Place,
+            PieceRequest,
+            AddConcertRequest,
+            ConcertRequest,
             ValueRequest,
             ReverbRequest,
             ReverbMixRequest,
@@ -1031,6 +1069,188 @@ async fn press_button(body: web::Json<ConsoleButton>, data: web::Data<ApiData>) 
         Ok(()) => HttpResponse::Ok().json(serde_json::json!({ "status": "success" })),
         Err(e) => HttpResponse::BadRequest().body(e.to_string()),
     }
+}
+
+/// Returns the pieces, the concerts and the place in the running one.
+#[utoipa::path(
+    get, path = "/concerts", tag = "Concerts",
+    responses((status = 200, body = Concerts))
+)]
+async fn get_concerts(data: web::Data<ApiData>) -> impl Responder {
+    let play = require_play!(data);
+    HttpResponse::Ok().json(&play.app_state.lock().unwrap().concerts)
+}
+
+/// None if the piece can't be saved like this.
+fn check_piece(request: PieceRequest) -> Option<(String, Vec<Section>)> {
+    let name = request.name.trim().to_string();
+    let is_valid = !name.is_empty() && request.sections.iter().all(|s| s.number <= MAX_NUMBER);
+    let to_trimmed = |section: Section| Section {
+        name: section.name.trim().to_string(),
+        ..section
+    };
+    is_valid.then(|| (name, request.sections.into_iter().map(to_trimmed).collect()))
+}
+
+/// Adds a piece that concerts can link to.
+#[utoipa::path(
+    post, path = "/pieces", tag = "Concerts",
+    request_body = PieceRequest,
+    responses((status = 200, description = "ID of the new piece"), (status = 400))
+)]
+async fn add_piece(body: web::Json<PieceRequest>, data: web::Data<ApiData>) -> impl Responder {
+    let play = require_play!(data);
+    let Some((name, sections)) = check_piece(body.into_inner()) else {
+        return HttpResponse::BadRequest().body("A piece needs a name and valid numbers");
+    };
+    let mut state = play.app_state.lock().unwrap();
+    let id = state.concerts.add_piece(name, sections);
+    state.concerts_changed();
+    HttpResponse::Ok().json(serde_json::json!({ "id": id }))
+}
+
+/// Changes a piece in all concerts that have it.
+#[utoipa::path(
+    post, path = "/pieces/{piece_id}", tag = "Concerts",
+    request_body = PieceRequest,
+    params(("piece_id" = u32, Path)),
+    responses((status = 200), (status = 400), (status = 404))
+)]
+async fn change_piece(
+    path: web::Path<u32>,
+    body: web::Json<PieceRequest>,
+    data: web::Data<ApiData>,
+) -> impl Responder {
+    let play = require_play!(data);
+    let Some((name, sections)) = check_piece(body.into_inner()) else {
+        return HttpResponse::BadRequest().body("A piece needs a name and valid numbers");
+    };
+    let mut state = play.app_state.lock().unwrap();
+    let edit = |concerts: &mut Concerts| concerts.change_piece(*path, name, sections);
+    match state.edit_concerts(edit, &play.audio_tx) {
+        Ok(true) => HttpResponse::Ok().json(serde_json::json!({ "status": "success" })),
+        Ok(false) => HttpResponse::NotFound().body("Piece not found"),
+        Err(e) => HttpResponse::InternalServerError().body(e.to_string()),
+    }
+}
+
+/// Removes a piece, also from all concerts. The combinations stay.
+#[utoipa::path(
+    delete, path = "/pieces/{piece_id}", tag = "Concerts",
+    params(("piece_id" = u32, Path)),
+    responses((status = 200))
+)]
+async fn remove_piece(path: web::Path<u32>, data: web::Data<ApiData>) -> impl Responder {
+    let play = require_play!(data);
+    let mut state = play.app_state.lock().unwrap();
+    state.concerts.remove_piece(*path);
+    state.concerts_changed();
+    HttpResponse::Ok().json(serde_json::json!({ "status": "success" }))
+}
+
+/// Adds a concert.
+#[utoipa::path(
+    post, path = "/concerts", tag = "Concerts",
+    request_body = AddConcertRequest,
+    responses((status = 200, description = "ID of the new concert"), (status = 400))
+)]
+async fn add_concert(
+    body: web::Json<AddConcertRequest>,
+    data: web::Data<ApiData>,
+) -> impl Responder {
+    let play = require_play!(data);
+    let name = body.name.trim();
+    if name.is_empty() {
+        return HttpResponse::BadRequest().body("The concert needs a name");
+    }
+    let mut state = play.app_state.lock().unwrap();
+    let id = state.concerts.add_concert(name.to_string());
+    state.concerts_changed();
+    HttpResponse::Ok().json(serde_json::json!({ "id": id }))
+}
+
+/// Changes the name and the program of a concert.
+#[utoipa::path(
+    post, path = "/concerts/{concert_id}", tag = "Concerts",
+    request_body = ConcertRequest,
+    params(("concert_id" = u32, Path)),
+    responses((status = 200), (status = 400))
+)]
+async fn change_concert(
+    path: web::Path<u32>,
+    body: web::Json<ConcertRequest>,
+    data: web::Data<ApiData>,
+) -> impl Responder {
+    let play = require_play!(data);
+    let ConcertRequest { name, program } = body.into_inner();
+    let name = name.trim().to_string();
+    let mut state = play.app_state.lock().unwrap();
+    if name.is_empty() || !state.concerts.change_concert(*path, name, program) {
+        return HttpResponse::BadRequest().body("A concert needs a name and existing pieces");
+    }
+    state.concerts_changed();
+    HttpResponse::Ok().json(serde_json::json!({ "status": "success" }))
+}
+
+/// Removes a concert. Its pieces stay.
+#[utoipa::path(
+    delete, path = "/concerts/{concert_id}", tag = "Concerts",
+    params(("concert_id" = u32, Path)),
+    responses((status = 200))
+)]
+async fn remove_concert(path: web::Path<u32>, data: web::Data<ApiData>) -> impl Responder {
+    let play = require_play!(data);
+    let mut state = play.app_state.lock().unwrap();
+    state.concerts.remove_concert(*path);
+    state.concerts_changed();
+    HttpResponse::Ok().json(serde_json::json!({ "status": "success" }))
+}
+
+/// Starts a concert with its first section.
+#[utoipa::path(
+    post, path = "/concerts/{concert_id}/start", tag = "Concerts",
+    params(("concert_id" = u32, Path)),
+    responses((status = 200), (status = 400, description = "It has no sections"))
+)]
+async fn start_concert(path: web::Path<u32>, data: web::Data<ApiData>) -> impl Responder {
+    let play = require_play!(data);
+    let mut state = play.app_state.lock().unwrap();
+    let Some(place) = state.concerts.find_first(*path) else {
+        return HttpResponse::BadRequest().body("The concert has no sections");
+    };
+    match state.go_to_section(place, &play.audio_tx) {
+        Ok(()) => HttpResponse::Ok().json(serde_json::json!({ "status": "success" })),
+        Err(e) => HttpResponse::InternalServerError().body(e.to_string()),
+    }
+}
+
+/// Goes to a section of a concert, which is then the running one.
+#[utoipa::path(
+    post, path = "/concert-place", tag = "Concerts",
+    request_body = Place,
+    responses((status = 200), (status = 400, description = "No such section"))
+)]
+async fn go_to_section(body: web::Json<Place>, data: web::Data<ApiData>) -> impl Responder {
+    let play = require_play!(data);
+    let mut state = play.app_state.lock().unwrap();
+    match state.go_to_section(*body, &play.audio_tx) {
+        Ok(()) => HttpResponse::Ok().json(serde_json::json!({ "status": "success" })),
+        Err(e) => HttpResponse::BadRequest().body(e.to_string()),
+    }
+}
+
+/// Ends the running concert. The stops stay as they are.
+#[utoipa::path(
+    delete, path = "/concert-place", tag = "Concerts",
+    responses((status = 200))
+)]
+async fn end_concert(data: web::Data<ApiData>) -> impl Responder {
+    let play = require_play!(data);
+    let mut state = play.app_state.lock().unwrap();
+    state.concerts.place = None;
+    state.concerts.is_waiting = false;
+    state.concerts_changed();
+    HttpResponse::Ok().json(serde_json::json!({ "status": "success" }))
 }
 
 /// Changes the number of generals on the console.
@@ -3503,6 +3723,19 @@ pub fn start_api_server(
                 .route("/presets/{slot_id}/save", web::post().to(save_preset))
                 .route("/combinations", web::get().to(get_combinations))
                 .route("/buttons/press", web::post().to(press_button))
+                .route("/concerts", web::get().to(get_concerts))
+                .route("/concerts", web::post().to(add_concert))
+                .route("/concerts/{concert_id}", web::post().to(change_concert))
+                .route("/concerts/{concert_id}", web::delete().to(remove_concert))
+                .route(
+                    "/concerts/{concert_id}/start",
+                    web::post().to(start_concert),
+                )
+                .route("/concert-place", web::post().to(go_to_section))
+                .route("/concert-place", web::delete().to(end_concert))
+                .route("/pieces", web::post().to(add_piece))
+                .route("/pieces/{piece_id}", web::post().to(change_piece))
+                .route("/pieces/{piece_id}", web::delete().to(remove_piece))
                 .route("/combinations/generals", web::post().to(set_general_count))
                 .route(
                     "/combinations/divisionals/{keyboard}",
