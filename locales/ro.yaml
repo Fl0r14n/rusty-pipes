@@ -347,6 +347,8 @@ web:
   rec_audio_hint: "Înregistrează sunetul orgii într-un fișier WAV."
   recordings_title: "Înregistrări"
   recordings_none: "Nu există încă înregistrări."
+  recording_untitled: "Înregistrare fără titlu"
+  recording_rename: "Redenumește"
   recording_delete: "Șterge"
   recording_delete_confirm_fmt: "Ștergeți înregistrarea \"%{name}\"? Acțiunea nu poate fi anulată."
   recording_download: "Descarcă"

@@ -11,37 +11,46 @@ export interface Entry {
   badge?: string | undefined
   /** In front of the name */
   icon?: ReactNode
-  /** Below the name */
+  /** Below the name, centered. The detail then goes to the right of the name if there is room. */
   picture?: ReactNode
   onSelect: () => void
   removal?: { label: string; onRemove: () => void } | undefined
 }
 
-export const EntryList = ({ entries, empty }: { entries?: Entry[] | undefined; empty: ReactNode }) => {
-  if (entries?.length === 0) return <Empty>{empty}</Empty>
+interface EntryListProps {
+  entries?: Entry[] | undefined
+  empty?: ReactNode
+  /** Side by side, except on a phone held upright */
+  isRow?: boolean
+}
+
+export const EntryList = ({ entries, empty, isRow }: EntryListProps) => {
+  if (entries?.length === 0) return empty ? <Empty>{empty}</Empty> : null
   return (
-    <ul className="flex flex-col gap-2">
+    <ul className={cn('flex flex-col gap-2', isRow && 'sm:flex-row')}>
       {entries?.map(({ id, name, detail, badge, icon, picture, onSelect, removal }) => (
         <li
           key={id}
           className={cn(
-            'flex items-center rounded-lg border bg-card focus-within:border-primary hover:border-primary',
+            'relative min-w-0 flex-1 rounded-lg border bg-card focus-within:border-primary hover:border-primary',
             badge && 'border-primary bg-secondary'
           )}>
-          <button type="button" onClick={onSelect} className="flex min-w-0 flex-1 items-center gap-3 px-4 py-3 text-left outline-none">
-            {icon}
-            <span className="min-w-0 flex-1">
-              <span className="block truncate font-semibold">{name}</span>
-              <span className="block truncate text-sm text-muted-foreground">{detail}</span>
-              {picture}
+          <button type="button" onClick={onSelect} className="block w-full px-4 py-3 text-left outline-none">
+            <span className={cn('flex items-center gap-3', removal && 'pr-10')}>
+              {icon}
+              <span className={cn('min-w-0 flex-1', picture && 'flex flex-wrap items-baseline justify-between gap-x-4')}>
+                <span className="block max-w-full truncate font-semibold">{name}</span>
+                <span className="block max-w-full truncate text-sm text-muted-foreground">{detail}</span>
+              </span>
+              {badge && <span className="text-xs font-bold tracking-wider text-primary uppercase">{badge}</span>}
             </span>
-            {badge && <span className="text-xs font-bold tracking-wider text-primary uppercase">{badge}</span>}
+            {picture && <span className="mt-3 flex justify-center">{picture}</span>}
           </button>
           {removal && (
             <Button
               variant="ghost"
               size="icon"
-              className="mr-2 text-muted-foreground hover:bg-destructive! hover:text-white"
+              className={cn('absolute right-2 text-muted-foreground hover:bg-destructive! hover:text-white', picture ? 'top-1.5' : 'top-4')}
               title={removal.label}
               aria-label={removal.label}
               onClick={removal.onRemove}>

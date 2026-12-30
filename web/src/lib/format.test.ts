@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'bun:test'
 import type { Coupler, MidiDevice } from './api'
-import { describeMapping, formatFileSize, isStopOn, listDivisions, organOf, stopName } from './format'
+import { describeMapping, describeRecording, formatFileSize, isStopOn, listDivisions, stopName, titleOf } from './format'
 import { findLanguage, setTranslations, t } from './i18n'
 
 const languages = ['en', 'de', 'pt-BR'].map(code => ({ code, native_name: code, flag: '' }))
@@ -99,10 +99,21 @@ describe('translations', () => {
   })
 })
 
-describe('organOf', () => {
-  it('reads the organ off the names that both recorders make', () => {
-    expect(organOf('Friesach (GrandOrgue)_2026-12-30_10-55-50_virtual.mid')).toBe('Friesach (GrandOrgue)')
-    expect(organOf('St_Anna_2026-12-30_10-55-50.wav')).toBe('St_Anna')
+describe('recordings', () => {
+  const ours = {
+    name: 'St_Anna_2026-12-30_10-55-50_virtual.mid',
+    title: null,
+    path: '',
+    kind: 'midi',
+    size: 9,
+    modified: 0,
+    duration: 65
+  } as const
+  it('shows the title of the user first', () => expect(titleOf({ ...ours, title: 'Prelude' })).toBe('Prelude'))
+  it('says that a recording has no title', () => expect(titleOf(ours)).toBe(t('recording_untitled')))
+  it('uses the names of other files', () => expect(titleOf({ name: 'My evening.wav', title: null })).toBe('My evening'))
+  it('tells the kind, length and organ', () => {
+    expect(describeRecording(ours)).toBe('MIDI · 1:05 · St_Anna')
+    expect(describeRecording({ ...ours, name: 'My evening.mid' })).toBe('MIDI · 1:05')
   })
-  it('keeps the name of other files', () => expect(organOf('My evening.wav')).toBe('My evening'))
 })

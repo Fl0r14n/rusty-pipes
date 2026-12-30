@@ -1,6 +1,6 @@
 /// <reference types="bun" />
 import { describe, expect, it } from 'bun:test'
-import { listKeys } from './keys'
+import { arrangeKeyboards, listKeys } from './keys'
 import { heldNotesOf, setHeldNotes } from './notes'
 
 describe('listKeys', () => {
@@ -27,5 +27,13 @@ describe('setHeldNotes', () => {
     expect(heldNotesOf(1)).toEqual([60])
     setHeldNotes({})
     expect(heldNotesOf(1)).toEqual([])
+  })
+})
+
+describe('arrangeKeyboards', () => {
+  it('puts the highest manual on top and the pedalboard at the bottom', () => {
+    const keyboards = [0, 1, 2, 3].map(channel => ({ channel, is_pedal: channel === 0 }))
+    const { manuals, pedalboards } = arrangeKeyboards(keyboards)
+    expect([...manuals, ...pedalboards].map(({ channel }) => channel)).toEqual([3, 2, 1, 0])
   })
 })

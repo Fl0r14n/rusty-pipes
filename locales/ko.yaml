@@ -347,6 +347,8 @@ web:
   rec_audio_hint: "오르간 소리를 WAV 파일로 녹음합니다."
   recordings_title: "녹음 목록"
   recordings_none: "아직 녹음이 없습니다."
+  recording_untitled: "제목 없는 녹음"
+  recording_rename: "이름 바꾸기"
   recording_delete: "삭제"
   recording_delete_confirm_fmt: "녹음 \"%{name}\"을(를) 삭제할까요? 되돌릴 수 없습니다."
   recording_download: "다운로드"

@@ -347,6 +347,8 @@ web:
   rec_audio_hint: "Clàraidh e fuaim an orgain mar fhaidhle WAV."
   recordings_title: "Clàraidhean"
   recordings_none: "Chan eil clàradh ann fhathast."
+  recording_untitled: "Clàradh gun tiotal"
+  recording_rename: "Thoir ainm ùr air"
   recording_delete: "Sguab às"
   recording_delete_confirm_fmt: "An sguab thu às an clàradh \"%{name}\"? Cha ghabh seo a neo-dhèanamh."
   recording_download: "Luchdaich a-nuas"

@@ -347,6 +347,8 @@ web:
   rec_audio_hint: "Neemt het geluid van het orgel op als WAV-bestand."
   recordings_title: "Opnamen"
   recordings_none: "Nog geen opnamen."
+  recording_untitled: "Opname zonder naam"
+  recording_rename: "Naam wijzigen"
   recording_delete: "Verwijderen"
   recording_delete_confirm_fmt: "Opname \"%{name}\" verwijderen? Dit kan niet ongedaan worden gemaakt."
   recording_download: "Downloaden"

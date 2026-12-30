@@ -347,6 +347,8 @@ web:
   rec_audio_hint: "Enregistre le son de l'orgue dans un fichier WAV."
   recordings_title: "Enregistrements"
   recordings_none: "Aucun enregistrement."
+  recording_untitled: "Enregistrement sans titre"
+  recording_rename: "Renommer"
   recording_delete: "Supprimer"
   recording_delete_confirm_fmt: "Supprimer l'enregistrement « %{name} » ? Cette action est irréversible."
   recording_download: "Télécharger"

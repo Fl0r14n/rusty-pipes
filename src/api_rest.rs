@@ -28,7 +28,9 @@ use crate::config::{
 use crate::gui_config::build_runtime_config;
 use crate::midi_file::read_midi_file;
 use crate::organ_library::update_organ_library;
-use crate::recordings::{RecordingKind, find_recording, get_recordings_dir, list_recordings};
+use crate::recordings::{
+    self, RecordingKind, find_recording, get_recordings_dir, list_recordings, set_recording_title,
+};
 
 /// A handle that controls the lifecycle of the API Server.
 /// When this struct is dropped, the server shuts down and the background thread exits.
@@ -207,10 +209,18 @@ pub struct AudioSettingsResponse {
     recording_secs: Option<u64>,
 }
 
+#[derive(Deserialize, ToSchema)]
+pub struct RecordingTitleRequest {
+    /// Empty to remove it
+    title: String,
+}
+
 #[derive(Serialize, ToSchema)]
 pub struct RecordingResponse {
     /// File name, which is also the address below `/recordings`
     name: String,
+    /// Given by the user
+    title: Option<String>,
     path: String,
     /// "midi" or "audio"
     kind: &'static str,
@@ -238,6 +248,7 @@ pub struct CouplerResponse {
 #[derive(Serialize, ToSchema)]
 pub struct MidiFileResponse {
     name: String,
+    path: String,
     is_playing: bool,
     /// In seconds
     position: u32,
@@ -462,6 +473,7 @@ macro_rules! require_config {
         start_stop_audio_recording,
         get_recordings,
         download_recording,
+        rename_recording,
         delete_recording,
         get_reverbs,
         set_reverb,
@@ -471,6 +483,7 @@ macro_rules! require_config {
         get_enclosures,
         get_midi_file,
         open_midi_file,
+        close_midi_file,
         play_midi_file,
         stop_midi_file,
         seek_midi_file,
@@ -952,6 +965,7 @@ async fn get_recordings(data: web::Data<ApiData>) -> impl Responder {
                 RecordingKind::Audio => "audio",
             },
             name: r.name,
+            title: r.title,
             size: r.size,
             modified: r.modified_secs,
             duration: r.duration_secs,
@@ -972,9 +986,30 @@ async fn download_recording(name: web::Path<String>, request: HttpRequest) -> im
         Err(e) => return HttpResponse::NotFound().body(e.to_string()),
     };
     match NamedFile::open_async(path).await {
-        Ok(file) => file.into_response(&request),
+        // Its file name would win over the title that the page gives the download
+        Ok(file) => file.disable_content_disposition().into_response(&request),
         Err(e) => HttpResponse::NotFound().body(e.to_string()),
     }
+}
+
+/// Give a recording a title. The file keeps its name.
+#[utoipa::path(
+    post, path = "/recordings/{name}", tag = "Recording",
+    params(("name" = String, Path, description = "File name")),
+    request_body = RecordingTitleRequest,
+    responses((status = 200), (status = 400, description = "No such recording"))
+)]
+async fn rename_recording(
+    name: web::Path<String>,
+    body: web::Json<RecordingTitleRequest>,
+    data: web::Data<ApiData>,
+) -> impl Responder {
+    let renamed =
+        get_recordings_dir().and_then(|dir| set_recording_title(&dir, &name, &body.title));
+    if renamed.is_ok() {
+        broadcast(&data, WsMessage::RecordingsChanged);
+    }
+    respond_to(renamed)
 }
 
 /// Delete a recording for good.
@@ -995,7 +1030,8 @@ async fn delete_recording(name: web::Path<String>, data: web::Data<ApiData>) -> 
             let _ = state.close_midi_file(&play.audio_tx);
         }
     }
-    if let Err(e) = std::fs::remove_file(path) {
+    let deleted = get_recordings_dir().and_then(|dir| recordings::delete_recording(&dir, &name));
+    if let Err(e) = deleted {
         return HttpResponse::InternalServerError().body(e.to_string());
     }
     broadcast(&data, WsMessage::RecordingsChanged);
@@ -1642,8 +1678,9 @@ async fn get_midi_file(data: web::Data<ApiData>) -> impl Responder {
             keyboard,
         })
         .collect();
-    let file = state.midi_file_path.is_some().then(|| MidiFileResponse {
+    let file = state.midi_file_path.as_ref().map(|path| MidiFileResponse {
         name: state.get_midi_file_name(),
+        path: path.to_string_lossy().into_owned(),
         is_playing: state.is_midi_file_playing,
         position: state.midi_current_time_secs,
         duration: state.midi_total_time_secs,
@@ -1657,6 +1694,17 @@ fn respond_to(result: anyhow::Result<()>) -> HttpResponse {
         Ok(()) => HttpResponse::Ok().json(serde_json::json!({"status": "success"})),
         Err(e) => HttpResponse::BadRequest().body(format!("{:#}", e)),
     }
+}
+
+/// Closes the MIDI file, also while it is played. The file itself stays.
+#[utoipa::path(
+    post, path = "/midi-file/close", tag = "General",
+    responses((status = 200))
+)]
+async fn close_midi_file(data: web::Data<ApiData>) -> impl Responder {
+    let play = require_play!(data);
+    let mut state = play.app_state.lock().unwrap();
+    respond_to(state.close_midi_file(&play.audio_tx))
 }
 
 /// Opens a MIDI file that is on the computer the organ runs on.
@@ -2848,11 +2896,13 @@ pub fn start_api_server(
                 .route("/record/audio", web::post().to(start_stop_audio_recording))
                 .route("/recordings", web::get().to(get_recordings))
                 .route("/recordings/{name}", web::get().to(download_recording))
+                .route("/recordings/{name}", web::post().to(rename_recording))
                 .route("/recordings/{name}", web::delete().to(delete_recording))
                 // Tremulants
                 .route("/enclosures", web::get().to(get_enclosures))
                 .route("/midi-file", web::get().to(get_midi_file))
                 .route("/midi-file", web::post().to(open_midi_file))
+                .route("/midi-file/close", web::post().to(close_midi_file))
                 .route("/midi-file/play", web::post().to(play_midi_file))
                 .route("/midi-file/stop", web::post().to(stop_midi_file))
                 .route("/midi-file/seek", web::post().to(seek_midi_file))

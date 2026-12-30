@@ -347,6 +347,8 @@ web:
   rec_audio_hint: "Optager orglets lyd som en WAV-fil."
   recordings_title: "Optagelser"
   recordings_none: "Ingen optagelser endnu."
+  recording_untitled: "Optagelse uden navn"
+  recording_rename: "Omdøb"
   recording_delete: "Slet"
   recording_delete_confirm_fmt: "Slet optagelsen \"%{name}\"? Det kan ikke fortrydes."
   recording_download: "Hent"

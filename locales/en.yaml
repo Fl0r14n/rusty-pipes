@@ -370,6 +370,8 @@ web:
   rec_audio_hint: "Records the sound of the organ as a WAV file."
   recordings_title: "Recordings"
   recordings_none: "No recordings yet."
+  recording_untitled: "Untitled recording"
+  recording_rename: "Rename"
   recording_delete: "Delete"
   recording_delete_confirm_fmt: "Delete the recording \"%{name}\"? This can't be undone."
   recording_download: "Download"

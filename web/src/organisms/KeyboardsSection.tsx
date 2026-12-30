@@ -1,8 +1,8 @@
 import { attempt } from '../lib/actions'
-import { api, type Keyboard } from '../lib/api'
+import { api, type Enclosure, type Keyboard } from '../lib/api'
 import { startLearning } from '../lib/connection'
 import { t } from '../lib/i18n'
-import { colorOf } from '../lib/keys'
+import { arrangeKeyboards, colorOf } from '../lib/keys'
 import { useHeldNotes } from '../lib/notes'
 import { useEnclosures, useKeyboards } from '../lib/queries'
 import { KeyboardPicture } from '../molecules/KeyboardPicture'
@@ -15,44 +15,60 @@ const describeInput = ({ input_device, input_channel }: Keyboard) => {
 }
 
 const PlayedKeyboard = ({ keyboard }: { keyboard: Keyboard }) => (
-  <span className="mt-2 block">
-    <KeyboardPicture
-      firstNote={keyboard.first_note}
-      keyCount={keyboard.key_count}
-      isPedal={keyboard.is_pedal}
-      color={colorOf(keyboard.channel)}
-      held={useHeldNotes(keyboard.channel)}
-    />
+  <KeyboardPicture
+    firstNote={keyboard.first_note}
+    keyCount={keyboard.key_count}
+    isPedal={keyboard.is_pedal}
+    color={colorOf(keyboard.channel)}
+    held={useHeldNotes(keyboard.channel)}
+  />
+)
+
+const ColorMark = ({ channels }: { channels: number[] }) => (
+  <span className="mt-1.5 flex shrink-0 gap-1 self-start">
+    {channels.map(channel => (
+      <span key={channel} className="size-3 rounded-xs" style={{ backgroundColor: colorOf(channel) }} />
+    ))}
   </span>
 )
+
+const toKeyboardEntry = (keyboard: Keyboard) => ({
+  id: `keyboard ${keyboard.channel}`,
+  name: keyboard.name,
+  detail: describeInput(keyboard),
+  icon: <ColorMark channels={[keyboard.channel]} />,
+  picture: <PlayedKeyboard keyboard={keyboard} />,
+  onSelect: () => startLearning({ target: 'keyboard', channel: keyboard.channel }),
+  removal:
+    keyboard.input_device === null
+      ? undefined
+      : { label: t('stop_action_clear'), onRemove: () => attempt(() => api.clearKeyboardBinding(keyboard.channel), 'err_clear_fmt') }
+})
+
+const toPedalEntry = ({ id, label, input, position, channels }: Enclosure) => ({
+  id: `enclosure ${id}`,
+  name: label,
+  detail: input ?? t('keyboards_not_assigned'),
+  icon: channels.length > 0 && <ColorMark channels={channels} />,
+  picture: <PedalPicture position={position} color={channels.length === 1 ? colorOf(channels[0]) : undefined} />,
+  onSelect: () => startLearning({ target: 'enclosure', enclosure_id: id }),
+  removal:
+    input === null
+      ? undefined
+      : { label: t('stop_action_clear'), onRemove: () => attempt(() => api.clearEnclosureBinding(id), 'err_clear_fmt') }
+})
 
 export const KeyboardsSection = () => {
   const { data: keyboards = [], isPending } = useKeyboards()
   const { data: enclosures = [] } = useEnclosures()
   if (isPending) return null
 
-  const keyboardEntries = keyboards.map(keyboard => ({
-    id: `keyboard ${keyboard.channel}`,
-    name: keyboard.name,
-    detail: describeInput(keyboard),
-    icon: <span className="size-3 shrink-0 self-start rounded-xs mt-1.5" style={{ backgroundColor: colorOf(keyboard.channel) }} />,
-    picture: <PlayedKeyboard keyboard={keyboard} />,
-    onSelect: () => startLearning({ target: 'keyboard', channel: keyboard.channel }),
-    removal:
-      keyboard.input_device === null
-        ? undefined
-        : { label: t('stop_action_clear'), onRemove: () => attempt(() => api.clearKeyboardBinding(keyboard.channel), 'err_clear_fmt') }
-  }))
-  const pedalEntries = enclosures.map(({ id, label, input, position }) => ({
-    id: `enclosure ${id}`,
-    name: label,
-    detail: input ?? t('keyboards_not_assigned'),
-    icon: <PedalPicture position={position} />,
-    onSelect: () => startLearning({ target: 'enclosure', enclosure_id: id }),
-    removal:
-      input === null
-        ? undefined
-        : { label: t('stop_action_clear'), onRemove: () => attempt(() => api.clearEnclosureBinding(id), 'err_clear_fmt') }
-  }))
-  return <EntryList empty={t('keyboards_none')} entries={[...keyboardEntries, ...pedalEntries]} />
+  const { manuals, pedalboards } = arrangeKeyboards(keyboards)
+  return (
+    <div className="flex flex-col gap-2">
+      <EntryList empty={keyboards.length === 0 && t('keyboards_none')} entries={manuals.map(toKeyboardEntry)} />
+      <EntryList isRow entries={enclosures.map(toPedalEntry)} />
+      <EntryList entries={pedalboards.map(toKeyboardEntry)} />
+    </div>
+  )
 }

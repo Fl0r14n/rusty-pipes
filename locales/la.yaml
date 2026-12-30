@@ -347,6 +347,8 @@ web:
   rec_audio_hint: "Sonum organi in plica WAV imprimit."
   recordings_title: "Impressiones"
   recordings_none: "Nullae adhuc impressiones."
+  recording_untitled: "Impressio sine titulo"
+  recording_rename: "Nomen muta"
   recording_delete: "Dele"
   recording_delete_confirm_fmt: "Visne impressionem \"%{name}\" delere? Hoc revocari non potest."
   recording_download: "Depone"

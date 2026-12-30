@@ -347,6 +347,8 @@ web:
   rec_audio_hint: "Merekam suara organ sebagai file WAV."
   recordings_title: "Rekaman"
   recordings_none: "Belum ada rekaman."
+  recording_untitled: "Rekaman tanpa judul"
+  recording_rename: "Ganti nama"
   recording_delete: "Hapus"
   recording_delete_confirm_fmt: "Hapus rekaman \"%{name}\"? Tindakan ini tidak dapat dibatalkan."
   recording_download: "Unduh"

@@ -347,6 +347,8 @@ web:
   rec_audio_hint: "Записує звук органа у файл WAV."
   recordings_title: "Записи"
   recordings_none: "Записів ще немає."
+  recording_untitled: "Запис без назви"
+  recording_rename: "Перейменувати"
   recording_delete: "Видалити"
   recording_delete_confirm_fmt: "Видалити запис «%{name}»? Цю дію не можна скасувати."
   recording_download: "Завантажити"

@@ -11,7 +11,12 @@ import { PlayPage } from './pages/PlayPage'
 export const App = () => {
   const { mode } = useConnection()
   // Kept here, because the page is gone while another organ loads
-  const [tab, setTab] = useState('presets')
+  const [tab, setTab] = useState(() => location.hash.slice(1))
+  const openTab = (id: string) => {
+    setTab(id)
+    // Survives a reload, without filling the history
+    history.replaceState(null, '', `#${id}`)
+  }
   // Rendering here again updates the texts of the whole page
   const { data: translations } = useQuery({
     queryKey: ['translations'],
@@ -23,7 +28,7 @@ export const App = () => {
 
   return (
     <>
-      {mode === 'play' && <PlayPage tab={tab} onTabChange={setTab} />}
+      {mode === 'play' && <PlayPage tab={tab} onTabChange={openTab} />}
       {mode === 'config' && <ConfigPage translations={translations} />}
       <LearnDialog />
       <LoadingDialog />

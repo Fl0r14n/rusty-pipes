@@ -347,6 +347,8 @@ web:
   rec_audio_hint: "Nimmt den Klang der Orgel als WAV-Datei auf."
   recordings_title: "Aufnahmen"
   recordings_none: "Noch keine Aufnahmen."
+  recording_untitled: "Aufnahme ohne Namen"
+  recording_rename: "Umbenennen"
   recording_delete: "Löschen"
   recording_delete_confirm_fmt: "Aufnahme \"%{name}\" löschen? Das lässt sich nicht rückgängig machen."
   recording_download: "Herunterladen"
