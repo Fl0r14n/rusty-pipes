@@ -1,13 +1,13 @@
 use anyhow::Result;
-use chrono::Local;
 use midly::{
     Format, Header, MetaMessage, MidiMessage as MidlyMidiMessage, Smf, Timing, TrackEvent,
     TrackEventKind, num::*,
 };
-use std::fs;
+use std::path::PathBuf;
 use std::time::Instant;
 
 use crate::midi_file::RECORDING_MARK;
+use crate::recordings::create_recording_path;
 
 pub struct MidiRecorder {
     track: Vec<TrackEvent<'static>>,
@@ -89,23 +89,40 @@ impl MidiRecorder {
         smf
     }
 
-    pub fn save(&self) -> Result<String> {
-        let config_path = confy::get_configuration_file_path("rusty-pipes", "settings")?;
-        let parent = config_path
-            .parent()
-            .ok_or_else(|| anyhow::anyhow!("No config parent dir"))?;
-        let recording_dir = parent.join("recordings");
-        if !recording_dir.exists() {
-            fs::create_dir_all(&recording_dir)?;
-        }
+    /// Whether no key was pressed. Pedals alone make no sound.
+    pub fn is_empty(&self) -> bool {
+        !self.track.iter().any(|event| {
+            matches!(
+                event.kind,
+                TrackEventKind::Midi {
+                    message: MidlyMidiMessage::NoteOn { vel, .. },
+                    ..
+                } if vel > 0
+            )
+        })
+    }
 
-        let timestamp = Local::now().format("%Y-%m-%d_%H-%M-%S");
-        let filename = format!("{}_{}_virtual.mid", self.organ_name, timestamp);
-        let path = recording_dir.join(&filename);
-
+    pub fn save(&self) -> Result<PathBuf> {
+        let path = create_recording_path(&self.organ_name, "_virtual.mid")?;
         self.create_file().save(&path)?;
 
         log::info!("Saved MIDI file to {:?}", path);
-        Ok(path.to_string_lossy().to_string())
+        Ok(path)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_recording_without_a_pressed_key_is_empty() {
+        let mut recorder = MidiRecorder::new("Test".to_string());
+        recorder.record(1, 0xB0, 11, 64);
+        recorder.record(1, 0x80, 60, 0);
+        recorder.record(1, 0x90, 60, 0);
+        assert!(recorder.is_empty());
+        recorder.record(1, 0x90, 60, 100);
+        assert!(!recorder.is_empty());
     }
 }

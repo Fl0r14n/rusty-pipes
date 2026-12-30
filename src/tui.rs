@@ -642,15 +642,8 @@ pub fn run_tui_loop(
                                                 {
                                                     let mut state =
                                                         tui_state.app_state.lock().unwrap();
-                                                    state.is_recording_midi =
-                                                        !state.is_recording_midi;
-                                                    if state.is_recording_midi {
-                                                        audio_tx
-                                                            .send(AppMessage::StartMidiRecording)?;
-                                                    } else {
-                                                        audio_tx
-                                                            .send(AppMessage::StopMidiRecording)?;
-                                                    }
+                                                    let active = !state.is_recording_midi;
+                                                    state.set_midi_recording(active, &audio_tx);
                                                 }
                                                 KeyCode::Char('r')
                                                     if key
@@ -659,16 +652,8 @@ pub fn run_tui_loop(
                                                 {
                                                     let mut state =
                                                         tui_state.app_state.lock().unwrap();
-                                                    state.is_recording_audio =
-                                                        !state.is_recording_audio;
-                                                    if state.is_recording_audio {
-                                                        audio_tx.send(
-                                                            AppMessage::StartAudioRecording,
-                                                        )?;
-                                                    } else {
-                                                        audio_tx
-                                                            .send(AppMessage::StopAudioRecording)?;
-                                                    }
+                                                    let active = !state.is_recording_audio;
+                                                    state.set_audio_recording(active, &audio_tx);
                                                 }
                                                 KeyCode::Char('a')
                                                     if key

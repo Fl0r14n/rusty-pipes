@@ -1,3 +1,4 @@
+use actix_files::NamedFile;
 use actix_web::dev::ServerHandle;
 use actix_web::{App, HttpRequest, HttpResponse, HttpServer, Responder, web};
 use anyhow::Context;
@@ -27,6 +28,7 @@ use crate::config::{
 use crate::gui_config::build_runtime_config;
 use crate::midi_file::read_midi_file;
 use crate::organ_library::update_organ_library;
+use crate::recordings::{RecordingKind, find_recording, get_recordings_dir, list_recordings};
 
 /// A handle that controls the lifecycle of the API Server.
 /// When this struct is dropped, the server shuts down and the background thread exits.
@@ -201,6 +203,23 @@ pub struct AudioSettingsResponse {
     active_reverb_index: Option<usize>,
     is_recording_midi: bool,
     is_recording_audio: bool,
+    /// Length of the recording that runs
+    recording_secs: Option<u64>,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct RecordingResponse {
+    /// File name, which is also the address below `/recordings`
+    name: String,
+    path: String,
+    /// "midi" or "audio"
+    kind: &'static str,
+    /// In bytes
+    size: u64,
+    /// When it ended, in seconds since 1970
+    modified: u64,
+    /// In seconds, null if the file can't be read
+    duration: Option<u32>,
 }
 
 #[derive(Serialize, Clone, ToSchema)]
@@ -441,6 +460,9 @@ macro_rules! require_config {
         set_polyphony,
         start_stop_midi_recording,
         start_stop_audio_recording,
+        get_recordings,
+        download_recording,
+        delete_recording,
         get_reverbs,
         set_reverb,
         set_reverb_mix,
@@ -811,6 +833,7 @@ async fn get_audio_settings(data: web::Data<ApiData>) -> impl Responder {
         active_reverb_index: state.selected_reverb_index,
         is_recording_midi: state.is_recording_midi,
         is_recording_audio: state.is_recording_audio,
+        recording_secs: state.recording_since.map(|start| start.elapsed().as_secs()),
     };
     HttpResponse::Ok().json(resp)
 }
@@ -869,16 +892,10 @@ async fn start_stop_midi_recording(
     let active = body.active;
     {
         let mut state = play.app_state.lock().unwrap();
-        state.is_recording_midi = active;
-        if active {
-            let _ = play.audio_tx.send(AppMessage::StartMidiRecording);
-            state.add_midi_log("API: Started MIDI Recording".into());
-        } else {
-            let _ = play.audio_tx.send(AppMessage::StopMidiRecording);
-            state.add_midi_log("API: Stopped MIDI Recording".into());
-        }
+        state.set_midi_recording(active, &play.audio_tx);
+        let change = if active { "Started" } else { "Stopped" };
+        state.add_midi_log(format!("API: {} MIDI Recording", change));
     }
-    broadcast(&data, WsMessage::AudioChanged);
     HttpResponse::Ok().json(serde_json::json!({"status": "success", "recording_midi": active}))
 }
 
@@ -896,17 +913,93 @@ async fn start_stop_audio_recording(
     let active = body.active;
     {
         let mut state = play.app_state.lock().unwrap();
-        state.is_recording_audio = active;
-        if active {
-            let _ = play.audio_tx.send(AppMessage::StartAudioRecording);
-            state.add_midi_log("API: Started Audio Recording".into());
-        } else {
-            let _ = play.audio_tx.send(AppMessage::StopAudioRecording);
-            state.add_midi_log("API: Stopped Audio Recording".into());
+        state.set_audio_recording(active, &play.audio_tx);
+        let change = if active { "Started" } else { "Stopped" };
+        state.add_midi_log(format!("API: {} Audio Recording", change));
+    }
+    HttpResponse::Ok().json(serde_json::json!({"status": "success", "recording_audio": active}))
+}
+
+/// List the recordings, the latest first.
+#[utoipa::path(
+    get, path = "/recordings", tag = "Recording",
+    responses((status = 200, body = Vec<RecordingResponse>))
+)]
+async fn get_recordings(data: web::Data<ApiData>) -> impl Responder {
+    let is_recording_audio =
+        get_play(&data).is_some_and(|play| play.app_state.lock().unwrap().is_recording_audio);
+    let listed = web::block(|| list_recordings(&get_recordings_dir()?)).await;
+    let mut recordings = match listed {
+        Ok(Ok(recordings)) => recordings,
+        Ok(Err(e)) => return HttpResponse::InternalServerError().body(format!("{:#}", e)),
+        Err(e) => return HttpResponse::InternalServerError().body(e.to_string()),
+    };
+    if is_recording_audio {
+        // The latest one is still being written
+        if let Some(i) = recordings
+            .iter()
+            .position(|r| r.kind == RecordingKind::Audio)
+        {
+            recordings.remove(i);
         }
     }
-    broadcast(&data, WsMessage::AudioChanged);
-    HttpResponse::Ok().json(serde_json::json!({"status": "success", "recording_audio": active}))
+    let response: Vec<RecordingResponse> = recordings
+        .into_iter()
+        .map(|r| RecordingResponse {
+            path: r.path.to_string_lossy().into_owned(),
+            kind: match r.kind {
+                RecordingKind::Midi => "midi",
+                RecordingKind::Audio => "audio",
+            },
+            name: r.name,
+            size: r.size,
+            modified: r.modified_secs,
+            duration: r.duration_secs,
+        })
+        .collect();
+    HttpResponse::Ok().json(response)
+}
+
+/// Download a recording. Supports ranges, so that players can jump.
+#[utoipa::path(
+    get, path = "/recordings/{name}", tag = "Recording",
+    params(("name" = String, Path, description = "File name")),
+    responses((status = 200), (status = 404, description = "No such recording"))
+)]
+async fn download_recording(name: web::Path<String>, request: HttpRequest) -> impl Responder {
+    let path = match get_recordings_dir().and_then(|dir| find_recording(&dir, &name)) {
+        Ok(path) => path,
+        Err(e) => return HttpResponse::NotFound().body(e.to_string()),
+    };
+    match NamedFile::open_async(path).await {
+        Ok(file) => file.into_response(&request),
+        Err(e) => HttpResponse::NotFound().body(e.to_string()),
+    }
+}
+
+/// Delete a recording for good.
+#[utoipa::path(
+    delete, path = "/recordings/{name}", tag = "Recording",
+    params(("name" = String, Path, description = "File name")),
+    responses((status = 200), (status = 404, description = "No such recording"))
+)]
+async fn delete_recording(name: web::Path<String>, data: web::Data<ApiData>) -> impl Responder {
+    let path = match get_recordings_dir().and_then(|dir| find_recording(&dir, &name)) {
+        Ok(path) => path,
+        Err(e) => return HttpResponse::NotFound().body(e.to_string()),
+    };
+    if let Some(play) = get_play(&data) {
+        let mut state = play.app_state.lock().unwrap();
+        let open = state.midi_file_path.as_ref();
+        if open.is_some_and(|p| p.canonicalize().ok() == path.canonicalize().ok()) {
+            let _ = state.close_midi_file(&play.audio_tx);
+        }
+    }
+    if let Err(e) = std::fs::remove_file(path) {
+        return HttpResponse::InternalServerError().body(e.to_string());
+    }
+    broadcast(&data, WsMessage::RecordingsChanged);
+    HttpResponse::Ok().json(serde_json::json!({"status": "success"}))
 }
 
 /// Get available Impulse Response (Reverb) files.
@@ -2753,6 +2846,9 @@ pub fn start_api_server(
                 // Recording
                 .route("/record/midi", web::post().to(start_stop_midi_recording))
                 .route("/record/audio", web::post().to(start_stop_audio_recording))
+                .route("/recordings", web::get().to(get_recordings))
+                .route("/recordings/{name}", web::get().to(download_recording))
+                .route("/recordings/{name}", web::delete().to(delete_recording))
                 // Tremulants
                 .route("/enclosures", web::get().to(get_enclosures))
                 .route("/midi-file", web::get().to(get_midi_file))

@@ -1,4 +1,4 @@
-import type { Coupler, MidiDevice, Stop } from './api'
+import type { Coupler, MidiDevice, Recording, Stop } from './api'
 import { t } from './i18n'
 
 const DIVISION_NAMES: Record<string, string> = {
@@ -80,3 +80,14 @@ export const channelChoices = () =>
 export const OPEN = 127
 
 export const formatTime = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`
+
+export const formatDate = (seconds: number) =>
+  new Date(seconds * 1000).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+
+/** The organ that was recorded, or the whole name of a file that we didn't make */
+export const organOf = (name: string) => name.replace(/(_\d{4}-\d\d-\d\d_\d\d-\d\d-\d\d(_virtual)?)?\.\w+$/, '')
+
+export const describeRecording = ({ name, kind, size, duration }: Recording) =>
+  [kind === 'midi' ? 'MIDI' : `WAV, ${formatFileSize(size)}`, duration !== null && formatTime(duration), organOf(name)]
+    .filter(Boolean)
+    .join(' · ')

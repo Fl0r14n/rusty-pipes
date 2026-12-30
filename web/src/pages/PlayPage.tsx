@@ -13,6 +13,7 @@ import { MidiFileSection } from '../organisms/MidiFileSection'
 import { OrgansSection } from '../organisms/OrgansSection'
 import { PlayerBar } from '../organisms/PlayerBar'
 import { PresetsSection } from '../organisms/PresetsSection'
+import { RecordingBadge } from '../organisms/RecordingBadge'
 import { RecordingSection } from '../organisms/RecordingSection'
 import { StopsSection } from '../organisms/StopsSection'
 import { TremulantsSection } from '../organisms/TremulantsSection'
@@ -88,12 +89,15 @@ export const PlayPage = ({ tab, onTabChange }: PlayPageProps) => {
       onTabChange={onTabChange}
       sections={sections}
       actions={
-        <Button
-          variant="outline"
-          className="hover:bg-destructive! hover:text-white focus-visible:bg-destructive! active:bg-destructive!"
-          onClick={() => void attempt(api.panic, 'err_panic_fmt', t('toast_panic'))}>
-          {t('topbar_panic')}
-        </Button>
+        <div className="flex gap-2">
+          <RecordingBadge onSelect={() => onTabChange('recording')} />
+          <Button
+            variant="outline"
+            className="hover:bg-destructive! hover:text-white focus-visible:bg-destructive! active:bg-destructive!"
+            onClick={() => void attempt(api.panic, 'err_panic_fmt', t('toast_panic'))}>
+            {t('topbar_panic')}
+          </Button>
+        </div>
       }
       footer={file && <PlayerBar file={file} />}
     />

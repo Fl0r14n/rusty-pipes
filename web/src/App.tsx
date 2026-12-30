@@ -27,7 +27,7 @@ export const App = () => {
       {mode === 'config' && <ConfigPage translations={translations} />}
       <LearnDialog />
       <LoadingDialog />
-      <Toaster position="bottom-center" />
+      <Toaster position="top-center" offset={64} mobileOffset={104} />
     </>
   )
 }

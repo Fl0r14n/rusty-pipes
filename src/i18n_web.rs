@@ -148,6 +148,22 @@ pub fn web_translations() -> Value {
     s.insert("rec_audio_stop".into(), t!("web.rec_audio_stop").into());
     s.insert("rec_midi_hint".into(), t!("web.rec_midi_hint").into());
     s.insert("rec_audio_hint".into(), t!("web.rec_audio_hint").into());
+    s.insert("recordings_title".into(), t!("web.recordings_title").into());
+    s.insert("recordings_none".into(), t!("web.recordings_none").into());
+    s.insert("recording_delete".into(), t!("web.recording_delete").into());
+    s.insert(
+        "recording_delete_confirm_fmt".into(),
+        t!("web.recording_delete_confirm_fmt").into(),
+    );
+    s.insert(
+        "recording_download".into(),
+        t!("web.recording_download").into(),
+    );
+    s.insert(
+        "recording_nothing".into(),
+        t!("web.recording_nothing").into(),
+    );
+    s.insert("recording_active".into(), t!("gui.recording_active").into());
 
     // Organ list
     s.insert("keyboards_title".into(), t!("keyboards.title").into());
