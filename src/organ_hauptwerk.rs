@@ -19,6 +19,7 @@ use crate::organ_combinations::{
     CombinationReader, Stage, XmlCombination, XmlCombinationElement, XmlControl,
 };
 use crate::organ_knobs::Knob;
+use crate::organ_microphones::{find_groups, take_microphones};
 use crate::organ_pallets::{Link, Pallets, split_by_key};
 use crate::wav_converter;
 
@@ -255,10 +256,23 @@ struct XmlStageSwitch {
 
 #[derive(Debug, Deserialize)]
 struct XmlControlLinkage {
+    #[serde(rename = "SourceControlID", default)]
+    source_id: String,
     #[serde(rename = "DestControlID", default)]
     destination_id: String,
     #[serde(rename = "ConditionSwitchID", default)]
     condition_id: String,
+}
+
+/// A control that follows two others.
+#[derive(Debug, Deserialize)]
+struct XmlControlDoubleLinkage {
+    #[serde(rename = "FirstSourceControl_ID", default)]
+    first_id: String,
+    #[serde(rename = "SecondSourceControl_ID", default)]
+    second_id: String,
+    #[serde(rename = "DestControl_ID", default)]
+    destination_id: String,
 }
 
 #[derive(Debug, Deserialize, PartialEq)]
@@ -277,6 +291,9 @@ struct XmlLayer {
     id: String,
     #[serde(rename = "PipeID")]
     pipe_id: String,
+    /// Sets the volume
+    #[serde(rename = "AmpLvl_ScalingContinuousControlID", default)]
+    volume_control_id: String,
 }
 
 #[derive(Debug, Deserialize, PartialEq)]
@@ -557,6 +574,7 @@ pub fn load_hauptwerk(
     let mut xml_switch_linkages: Vec<XmlSwitchLinkage> = Vec::new();
     let mut xml_stage_switches: Vec<XmlStageSwitch> = Vec::new();
     let mut xml_control_linkages: Vec<XmlControlLinkage> = Vec::new();
+    let mut xml_control_double_linkages: Vec<XmlControlDoubleLinkage> = Vec::new();
     let mut xml_controls: Vec<XmlControl> = Vec::new();
     let mut xml_division_inputs: Vec<XmlDivisionInput> = Vec::new();
     let mut xml_combinations: Vec<XmlCombination> = Vec::new();
@@ -731,6 +749,15 @@ pub fn load_hauptwerk(
                             }
                         }
                     }
+                    "ContinuousControlDoubleLinkage"
+                        if current_object_type == "ContinuousControlDoubleLinkage" =>
+                    {
+                        if let Ok(raw) = read_element_raw(&mut reader, e, tag_name) {
+                            if let Ok(parsed) = parse_snippet(&raw) {
+                                xml_control_double_linkages.push(parsed);
+                            }
+                        }
+                    }
                     "DivisionInput" if current_object_type == "DivisionInput" => {
                         if let Ok(raw) = read_element_raw(&mut reader, e, tag_name) {
                             if let Ok(parsed) = parse_snippet(&raw) {
@@ -806,6 +833,7 @@ pub fn load_hauptwerk(
                                     "Pipe_SoundEngine01_Layer" => xml_layers.push(XmlLayer {
                                         id: obj.a.unwrap_or_default(),
                                         pipe_id: obj.b.unwrap_or_default(),
+                                        volume_control_id: String::new(),
                                     }),
                                     "Pipe_SoundEngine01_AttackSample" => {
                                         xml_attack_samples.push(XmlAttackSample {
@@ -923,6 +951,7 @@ pub fn load_hauptwerk(
                                 "Pipe_SoundEngine01_Layer" => xml_layers.push(XmlLayer {
                                     id: obj.a.unwrap_or_default(),
                                     pipe_id: obj.b.unwrap_or_default(),
+                                    volume_control_id: String::new(),
                                 }),
                                 "Pipe_SoundEngine01_AttackSample" => {
                                     xml_attack_samples.push(XmlAttackSample {
@@ -1060,6 +1089,7 @@ pub fn load_hauptwerk(
                 tracker_delay_ms: 0,
                 windchest_group_id: None,
                 enclosures: Default::default(),
+                microphone: None,
                 is_percussive: false,
             },
         );
@@ -1365,19 +1395,38 @@ pub fn load_hauptwerk(
     let to_ids = |xs: &XmlStop| (xs.id.clone(), xs.switch_id.clone());
     let switch_of_stop: HashMap<String, String> = xml_stops.iter().map(to_ids).collect();
 
-    // A stop without ranks can still be silent, but then nothing has to be guessed
-    let traced_ranks = match stop_to_ranks_map.is_empty() {
-        true => trace_ranks(
+    // Organs without a list of the ranks of their stops
+    let mut traced_ranks: HashMap<String, Vec<String>> = HashMap::new();
+    if stop_to_ranks_map.is_empty() {
+        let played = find_played_keys(
             &xml_stops,
             &xml_pipes,
             &xml_switch_linkages,
             &xml_division_inputs,
             &xml_switches,
-            &mut ranks_map,
-        ),
-        false => HashMap::new(),
-    };
+        );
+        let ranks_of_stops: Vec<Vec<&str>> = played
+            .values()
+            .map(|of_stop| of_stop.keys().copied().collect())
+            .collect();
+        let groups = find_microphone_groups(
+            &xml_controls,
+            &xml_control_linkages,
+            &xml_control_double_linkages,
+            &xml_layers,
+            &pipe_map,
+            &ranks_of_stops,
+        );
+        for (rank_id, group) in groups {
+            if let Some(rank) = ranks_map.get_mut(&rank_id) {
+                rank.microphone = Some(group);
+            }
+        }
+        traced_ranks = choose_ranks(&xml_stops, &played, &mut ranks_map);
+    }
+    // A stop without ranks can still be silent, but then nothing has to be guessed
     let is_traced = !traced_ranks.is_empty();
+    organ.microphones = take_microphones(&xml_controls, traced_ranks.values(), &mut ranks_map);
 
     let mut stops_filtered = 0;
     let mut stops_map: HashMap<String, Stop> = HashMap::new();
@@ -1816,6 +1865,34 @@ fn read_general_labels(switches: &[XmlSwitch]) -> Vec<String> {
     labels
 }
 
+/// Which ranks the same microphones have recorded, by the control that sets their volume.
+fn find_microphone_groups(
+    controls: &[XmlControl],
+    linkages: &[XmlControlLinkage],
+    double_linkages: &[XmlControlDoubleLinkage],
+    layers: &[XmlLayer],
+    pipes: &HashMap<String, &XmlPipe>,
+    ranks_of_stops: &[Vec<&str>],
+) -> HashMap<String, usize> {
+    let mut sources: HashMap<&str, Vec<&str>> = HashMap::new();
+    for link in linkages {
+        let of_control = sources.entry(&link.destination_id).or_default();
+        of_control.push(&link.source_id);
+    }
+    for link in double_linkages {
+        let of_control = sources.entry(&link.destination_id).or_default();
+        of_control.extend([&*link.first_id, &*link.second_id]);
+    }
+    let mut controls_of_rank: HashMap<&str, HashSet<&str>> = HashMap::new();
+    for layer in layers.iter().filter(|l| !l.volume_control_id.is_empty()) {
+        if let Some(pipe) = pipes.get(&layer.pipe_id) {
+            let of_rank = controls_of_rank.entry(&pipe.rank_id).or_default();
+            of_rank.insert(&layer.volume_control_id);
+        }
+    }
+    find_groups(controls, &sources, &controls_of_rank, ranks_of_stops)
+}
+
 /// Pipes are often recorded in several places and with a real tremulant. Prefers the direct
 /// sound without it.
 fn score_recording(rank_name: &str) -> i32 {
@@ -1834,16 +1911,15 @@ fn score_recording(rank_name: &str) -> i32 {
     score
 }
 
-/// Finds the ranks of the stops through the switches of the pipes. A stop that borrows pipes
-/// of another one gets a rank of its own with them.
-fn trace_ranks(
-    stops: &[XmlStop],
-    pipes: &[XmlPipe],
-    linkages: &[XmlSwitchLinkage],
-    division_inputs: &[XmlDivisionInput],
-    switches: &[XmlSwitch],
-    ranks: &mut HashMap<String, Rank>,
-) -> HashMap<String, Vec<String>> {
+/// The keys of each stop with the notes of the pipes that they play, by stop and rank. Found
+/// through the switches of the pipes.
+fn find_played_keys<'a>(
+    stops: &'a [XmlStop],
+    pipes: &'a [XmlPipe],
+    linkages: &'a [XmlSwitchLinkage],
+    division_inputs: &'a [XmlDivisionInput],
+    switches: &'a [XmlSwitch],
+) -> HashMap<&'a str, HashMap<&'a str, Vec<(u8, u8)>>> {
     let mut pallets = Pallets::default();
     for link in linkages {
         let turns_on = link.link_if_engaged != "N" && matches!(&*link.action_code, "" | "1");
@@ -1867,26 +1943,43 @@ fn trace_ranks(
     let on_by_default = switches.iter().filter(|switch| switch.default_on == "Y");
     pallets.always_on = on_by_default.map(|switch| &*switch.id).collect();
 
-    // The keys of each stop with the notes of the pipes that they play, by rank
+    let mut search = pallets.search();
     let mut played: HashMap<&str, HashMap<&str, Vec<(u8, u8)>>> = HashMap::new();
     let mut players_of: HashMap<&str, Vec<(&str, u8)>> = HashMap::new();
     for pipe in pipes.iter().filter(|pipe| !pipe.pallet_id.is_empty()) {
         let players = players_of
             .entry(&pipe.pallet_id)
-            .or_insert_with(|| pallets.find_players(&pipe.pallet_id));
+            .or_insert_with(|| search.find_players(&pipe.pallet_id));
         for (stop_id, key) in players {
             let ranks = played.entry(stop_id).or_default();
             let notes = ranks.entry(&pipe.rank_id).or_default();
             notes.push((*key, pipe.midi_note));
         }
     }
+    played
+}
 
+/// Chooses the ranks of the stops. A stop that borrows pipes of another one gets a rank of its
+/// own with them.
+fn choose_ranks(
+    stops: &[XmlStop],
+    played: &HashMap<&str, HashMap<&str, Vec<(u8, u8)>>>,
+    ranks: &mut HashMap<String, Rank>,
+) -> HashMap<String, Vec<String>> {
+    let found: HashSet<&str> = played.values().flat_map(|r| r.keys().copied()).collect();
     let mut ranks_of_stop = HashMap::new();
     for stop in stops {
         let Some(of_stop) = played.get(&*stop.id) else {
+            // Its switches lead nowhere, but the organ can still name its rank
+            let main_rank = ranks.get(&stop.main_rank_id);
+            let has_pipes = main_rank.is_some_and(|rank| !rank.pipes.is_empty());
+            if has_pipes && !played.is_empty() && !found.contains(&*stop.main_rank_id) {
+                ranks_of_stop.insert(stop.id.clone(), vec![stop.main_rank_id.clone()]);
+            }
             continue;
         };
-        // One recording of each pipe. Others only fill in for keys that it has no samples for.
+        // One recording of each pipe and place. Others only fill in for keys that it has no
+        // samples for.
         let mut candidates: Vec<&Rank> = of_stop.keys().filter_map(|id| ranks.get(*id)).collect();
         candidates.sort_by_key(|rank| {
             let is_main = rank.id_str == stop.main_rank_id;
@@ -1897,10 +1990,14 @@ fn trace_ranks(
                 std::cmp::Reverse(number),
             ))
         });
-        let mut covered: HashSet<u8> = HashSet::new();
+        // Without a place it could be another recording of any of them
+        let has_places = candidates.iter().all(|rank| rank.microphone.is_some());
+        let mut covered_by: HashMap<Option<usize>, HashSet<u8>> = HashMap::new();
         let mut ids: Vec<String> = Vec::new();
         let mut borrowed: Vec<Rank> = Vec::new();
         for rank in candidates {
+            let place = rank.microphone.filter(|_| has_places);
+            let covered = covered_by.entry(place).or_default();
             let mut notes = of_stop[&*rank.id_str].clone();
             notes.retain(|(key, note)| !covered.contains(key) && rank.pipes.contains_key(note));
             covered.extend(notes.iter().map(|(key, _)| *key));
@@ -2128,7 +2225,9 @@ mod tests {
             stop(3, "Posaune 16'"),
         ];
         let pipes = [pipe(5, 36), pipe(5, 48), pipe(6, 36), pipe(6, 48)];
-        let traced = trace_ranks(&stops, &pipes, &links, &[key(36), key(48)], &[], &mut ranks);
+        let keys = [key(36), key(48)];
+        let played = find_played_keys(&stops, &pipes, &links, &keys, &[]);
+        let traced = choose_ranks(&stops, &played, &mut ranks);
 
         assert_eq!(traced["1"], ["6"]);
         assert!(!traced.contains_key("3"));
@@ -2138,7 +2237,7 @@ mod tests {
 
         // The rear recording fills in for a missing sample of the front one
         ranks.get_mut("6").unwrap().pipes.remove(&48);
-        let traced = trace_ranks(&stops, &pipes, &links, &[key(36), key(48)], &[], &mut ranks);
+        let traced = choose_ranks(&stops, &played, &mut ranks);
         let paths = |stop: &str, key: u8| -> Vec<&Path> {
             let pipes = traced[stop]
                 .iter()

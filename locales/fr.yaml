@@ -48,6 +48,7 @@ gui:
   no_reverb: "Sans Réverb"
   reverb_mix_label: "Mix Réverb:"
   master_gain_label: "Gain Principal:"
+  microphones_label: "Microphones:"
   gain_keys_hint: "Touches: +/-"
   polyphony_label: "Polyphonie:"
   polyphony_keys_hint: "Touches: [ / ]"
@@ -365,6 +366,7 @@ web:
 
   audio_master_gain: "Volume principal"
   audio_polyphony: "Polyphonie"
+  audio_microphones: "Microphones"
   audio_reverb_heading: "Réverbération"
   audio_ir_label: "Réponse impulsionnelle :"
   audio_mix_label: "Mix :"

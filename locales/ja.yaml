@@ -48,6 +48,7 @@ gui:
   no_reverb: "リバーブなし"
   reverb_mix_label: "リバーブミックス:"
   master_gain_label: "マスターゲイン:"
+  microphones_label: "マイク:"
   gain_keys_hint: "キー: +/-"
   polyphony_label: "同時発音数:"
   polyphony_keys_hint: "キー: [ / ]"
@@ -365,6 +366,7 @@ web:
 
   audio_master_gain: "マスターゲイン"
   audio_polyphony: "ポリフォニー"
+  audio_microphones: "マイク"
   audio_reverb_heading: "リバーブ"
   audio_ir_label: "インパルスレスポンス:"
   audio_mix_label: "ミックス:"

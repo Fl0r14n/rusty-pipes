@@ -48,6 +48,7 @@ gui:
   no_reverb: "Nincs Zengetés"
   reverb_mix_label: "Zengetés Mix:"
   master_gain_label: "Fő Erősítés (Gain):"
+  microphones_label: "Mikrofonok:"
   gain_keys_hint: "Gombok: +/-"
   polyphony_label: "Polifónia:"
   polyphony_keys_hint: "Gombok: [ / ]"
@@ -365,6 +366,7 @@ web:
 
   audio_master_gain: "Fő hangerő"
   audio_polyphony: "Polifónia"
+  audio_microphones: "Mikrofonok"
   audio_reverb_heading: "Visszhang"
   audio_ir_label: "Impulzusválasz:"
   audio_mix_label: "Keverés:"

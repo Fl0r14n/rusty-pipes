@@ -32,6 +32,8 @@ pub struct Organ {
     pub manuals: Vec<Manual>,         // Sorted by ID, the pedal comes first
     pub couplers: Vec<Coupler>,
     pub enclosures: Vec<Enclosure>,
+    /// Where the pipes were recorded, if the player can mix several places
+    pub microphones: Vec<Microphone>,
     /// The generals on the console, as they are labelled there
     pub general_labels: Vec<String>,
     /// The crescendo pedals as the builder has set them, which the player can change
@@ -217,9 +219,26 @@ pub struct Rank {
     pub tracker_delay_ms: u32,
     pub windchest_group_id: Option<String>, // Link to a WindchestGroup
     pub enclosures: Arc<[usize]>,           // Indices of the swell pedals that change its volume
+    pub microphone: Option<usize>,          // Index of the microphones that recorded it
     /// Keyed by MIDI note number (e.g., 36)
     pub pipes: HashMap<u8, Pipe>,
     pub is_percussive: bool,
+}
+
+/// The microphones of one place, such as close to the pipes or in the back of the church.
+/// Each place has its own ranks with the same pipes.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Microphone {
+    pub name: String,
+    pub id_str: String,
+    /// From 0 to 127
+    pub default_level: u8,
+}
+
+impl Microphone {
+    pub fn volume_at(level: u8) -> f32 {
+        level.min(127) as f32 / 127.0
+    }
 }
 
 /// Represents a Windchest Group (defines shared tremulants/enclosures).
@@ -465,6 +484,7 @@ impl Organ {
             manuals: own_manuals.chain(settings.to_manuals(self)).collect(),
             couplers: self.couplers.clone(),
             enclosures: own_enclosures.chain(settings.to_enclosures()).collect(),
+            microphones: self.microphones.clone(),
             general_labels: self.general_labels.clone(),
             crescendos: self.crescendos.clone(),
             fixed_combinations: self.fixed_combinations.clone(),

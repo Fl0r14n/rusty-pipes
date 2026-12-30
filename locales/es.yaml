@@ -48,6 +48,7 @@ gui:
   no_reverb: "Sin Reverb"
   reverb_mix_label: "Mezcla Reverb:"
   master_gain_label: "Ganancia Maestra:"
+  microphones_label: "Micrófonos:"
   gain_keys_hint: "Teclas: +/-"
   polyphony_label: "Polifonía:"
   polyphony_keys_hint: "Teclas: [ / ]"
@@ -358,6 +359,7 @@ web:
 
   audio_master_gain: "Volumen general"
   audio_polyphony: "Polifonía"
+  audio_microphones: "Micrófonos"
   audio_reverb_heading: "Reverberación"
   audio_ir_label: "Respuesta de impulso:"
   audio_mix_label: "Mezcla:"

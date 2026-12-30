@@ -1,5 +1,5 @@
 import { attempt } from '../lib/actions'
-import { api, type AudioSettings } from '../lib/api'
+import { api, type AudioSettings, type Microphone } from '../lib/api'
 import { t } from '../lib/i18n'
 import { patchAudio, refresh, useAudio, useReverbs } from '../lib/queries'
 import { Card } from '../molecules/Card'
@@ -10,6 +10,16 @@ const change = async (settings: Partial<AudioSettings>, save: () => Promise<unkn
   patchAudio(settings)
   if (!(await attempt(save, errorKey))) await refresh('audio')
 }
+
+const toPercent = (level: number) => Math.round(level / 1.27)
+const toLevel = (percent: number) => Math.round(percent * 1.27)
+
+const changeMicrophone = (microphones: Microphone[], id: string, level: number) =>
+  change(
+    { microphones: microphones.map(microphone => (microphone.id === id ? { ...microphone, level } : microphone)) },
+    () => api.setMicrophoneLevel(id, level),
+    'err_gain_fmt'
+  )
 
 export const AudioSection = () => {
   const { data: audio } = useAudio()
@@ -33,6 +43,28 @@ export const AudioSection = () => {
           onCommit={gain => void change({ gain }, () => api.setGain(gain), 'err_gain_fmt')}
         />
       </Card>
+      {audio.microphones.length > 0 && (
+        <Card title={t('audio_microphones')}>
+          <div className="grid gap-3">
+            {audio.microphones.map(({ id, name, level }) => (
+              <div key={id} className="flex items-center gap-3">
+                <span className="min-w-20">{name}</span>
+                <div className="flex-1">
+                  <SliderSetting
+                    label={name}
+                    value={toPercent(level)}
+                    min={0}
+                    max={100}
+                    step={1}
+                    unit="%"
+                    onCommit={percent => void changeMicrophone(audio.microphones, id, toLevel(percent))}
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
+        </Card>
+      )}
       <Card title={t('audio_polyphony')}>
         <SliderSetting
           label={t('audio_polyphony')}

@@ -48,6 +48,7 @@ gui:
   no_reverb: "Gun Ath-fhuaim"
   reverb_mix_label: "Measgachadh Ath-fhuaim:"
   master_gain_label: "Meudachadh Maighstir:"
+  microphones_label: "Micreofonaichean:"
   gain_keys_hint: "Iuchraichean: +/-"
   polyphony_label: "Polafonaidh:"
   polyphony_keys_hint: "Iuchraichean: [ / ]"
@@ -365,6 +366,7 @@ web:
 
   audio_master_gain: "Prìomh-fhuaimneachd"
   audio_polyphony: "Iomafhuaim"
+  audio_microphones: "Micreofonaichean"
   audio_reverb_heading: "Mac-talla"
   audio_ir_label: "Freagairt buill:"
   audio_mix_label: "Measgachadh:"

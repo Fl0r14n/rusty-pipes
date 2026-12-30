@@ -15,10 +15,10 @@ use std::time::{Duration, Instant};
 use crate::TuiMessage;
 use crate::app::{ActiveNote, AppMessage};
 use crate::midi_recorder::MidiRecorder;
-use crate::organ::Organ;
+use crate::organ::{Microphone, Organ};
 
 use crate::audio_convolver::StereoConvolver;
-use crate::audio_event::{enforce_voice_limit, process_message, process_note_on};
+use crate::audio_event::{enforce_voice_limit, list_held_notes, process_message, process_note_on};
 use crate::audio_loader::LoaderPool;
 use crate::audio_recorder::AudioRecorder;
 use crate::voice::{CHANNEL_COUNT, ENCLOSURE_TRAVEL_TIME, TREMULANT_AM_BOOST, TremulantLfo, Voice};
@@ -333,6 +333,12 @@ fn spawn_audio_processing_thread<P>(
         let mut enclosure_targets = vec![1.0f32; organ.enclosures.len()];
         let mut enclosure_volumes = enclosure_targets.clone();
         let mut prev_enclosure_volumes = enclosure_targets.clone();
+        let default_volumes = organ.microphones.iter();
+        let mut microphone_targets: Vec<f32> = default_volumes
+            .map(|microphone| Microphone::volume_at(microphone.default_level))
+            .collect();
+        let mut microphone_volumes = microphone_targets.clone();
+        let mut prev_microphone_volumes = microphone_targets.clone();
         // MIDI pedals move in steps, which would be audible without this
         let max_enclosure_step = buffer_duration_secs / ENCLOSURE_TRAVEL_TIME;
 
@@ -357,6 +363,18 @@ fn spawn_audio_processing_thread<P>(
                     AppMessage::SetEnclosureVolume(index, volume) => {
                         if let Some(target) = enclosure_targets.get_mut(index) {
                             *target = volume;
+                        }
+                    }
+                    AppMessage::SetMicrophoneVolume(index, volume) => {
+                        if let Some(target) = microphone_targets.get_mut(index) {
+                            let was_silent = std::mem::replace(target, volume) == 0.0;
+                            if was_silent && volume > 0.0 {
+                                // Join in for the keys that are held
+                                for (note, stop) in list_held_notes(&active_notes, &organ, index) {
+                                    let name = organ.stops[stop].name.clone();
+                                    pending_note_queue.push_back(AppMessage::NoteOn(note, 0, name));
+                                }
+                            }
                         }
                     }
                     _ => process_message(
@@ -386,7 +404,7 @@ fn spawn_audio_processing_thread<P>(
             let mut new_voice_count = 0;
             while new_voice_count < max_new_voices_per_block {
                 if let Some(msg) = pending_note_queue.pop_front() {
-                    process_note_on(
+                    new_voice_count += process_note_on(
                         msg,
                         &mut active_notes,
                         &organ,
@@ -395,8 +413,8 @@ fn spawn_audio_processing_thread<P>(
                         &stop_name_to_index_map,
                         sample_rate,
                         &loader_pool,
+                        &microphone_targets,
                     );
-                    new_voice_count += 1;
                 } else {
                     break;
                 }
@@ -413,9 +431,12 @@ fn spawn_audio_processing_thread<P>(
             mix_buffer.fill(0.0);
             enforce_voice_limit(&mut voices, sample_rate, polyphony);
 
-            // Update swell pedals
+            // Update swell pedals and microphones
             prev_enclosure_volumes.copy_from_slice(&enclosure_volumes);
-            for (volume, target) in enclosure_volumes.iter_mut().zip(&enclosure_targets) {
+            prev_microphone_volumes.copy_from_slice(&microphone_volumes);
+            let enclosures = enclosure_volumes.iter_mut().zip(&enclosure_targets);
+            let microphones = microphone_volumes.iter_mut().zip(&microphone_targets);
+            for (volume, target) in enclosures.chain(microphones) {
                 *volume += (target - *volume).clamp(-max_enclosure_step, max_enclosure_step);
             }
 
@@ -584,15 +605,15 @@ fn spawn_audio_processing_thread<P>(
                 }
                 voice.fade_level = env_end;
 
-                let volume_in = |volumes: &[f32]| -> f32 {
-                    voice
-                        .enclosures
-                        .iter()
-                        .map(|&index| volumes[index])
-                        .product()
+                let volume_in = |enclosures: &[f32], microphones: &[f32]| -> f32 {
+                    let swell: f32 = voice.enclosures.iter().map(|&i| enclosures[i]).product();
+                    swell * voice.microphone.map_or(1.0, |i| microphones[i])
                 };
-                let gain_start = trem_start_am * env_start * volume_in(&prev_enclosure_volumes);
-                let gain_end = trem_end_am * env_end * volume_in(&enclosure_volumes);
+                let gain_start = trem_start_am
+                    * env_start
+                    * volume_in(&prev_enclosure_volumes, &prev_microphone_volumes);
+                let gain_end =
+                    trem_end_am * env_end * volume_in(&enclosure_volumes, &microphone_volumes);
 
                 let gain_delta = (gain_end - gain_start) / buffer_size_frames as f32;
                 let mut current_gain_scalar = gain_start * voice.gain;

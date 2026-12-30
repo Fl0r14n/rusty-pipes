@@ -48,6 +48,7 @@ gui:
   no_reverb: "리버브 없음"
   reverb_mix_label: "리버브 믹스:"
   master_gain_label: "마스터 게인:"
+  microphones_label: "마이크:"
   gain_keys_hint: "키: +/-"
   polyphony_label: "동시 발음수:"
   polyphony_keys_hint: "키: [ / ]"
@@ -365,6 +366,7 @@ web:
 
   audio_master_gain: "마스터 게인"
   audio_polyphony: "폴리포니"
+  audio_microphones: "마이크"
   audio_reverb_heading: "리버브"
   audio_ir_label: "임펄스 응답:"
   audio_mix_label: "믹스:"

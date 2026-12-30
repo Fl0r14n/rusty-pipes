@@ -48,6 +48,7 @@ gui:
   no_reverb: "Fără Reverb"
   reverb_mix_label: "Mix Reverb:"
   master_gain_label: "Câștig Principal (Gain):"
+  microphones_label: "Microfoane:"
   gain_keys_hint: "Taste: +/-"
   polyphony_label: "Polifonie:"
   polyphony_keys_hint: "Taste: [ / ]"
@@ -365,6 +366,7 @@ web:
 
   audio_master_gain: "Volum principal"
   audio_polyphony: "Polifonie"
+  audio_microphones: "Microfoane"
   audio_reverb_heading: "Reverb"
   audio_ir_label: "Răspuns la impuls:"
   audio_mix_label: "Mix:"

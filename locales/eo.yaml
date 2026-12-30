@@ -48,6 +48,7 @@ gui:
   no_reverb: "Sen Reversono"
   reverb_mix_label: "Miksaĵo de Reversono:"
   master_gain_label: "Ĉefa Gajno:"
+  microphones_label: "Mikrofonoj:"
   gain_keys_hint: "Klavoj: +/-"
   polyphony_label: "Polifonio:"
   polyphony_keys_hint: "Klavoj: [ / ]"
@@ -365,6 +366,7 @@ web:
 
   audio_master_gain: "Ĉefa Voĉlaŭto"
   audio_polyphony: "Polifonio"
+  audio_microphones: "Mikrofonoj"
   audio_reverb_heading: "Resono"
   audio_ir_label: "Impulsa Respondo:"
   audio_mix_label: "Miksado:"

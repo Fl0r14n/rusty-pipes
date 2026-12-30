@@ -111,6 +111,8 @@ pub enum AppMessage {
     SetTremulantActive(String, bool),
     /// Volume of the ranks behind a swell pedal (index of the enclosure, volume)
     SetEnclosureVolume(usize, f32),
+    /// Volume of the ranks that some microphones recorded (index of the microphones, volume)
+    SetMicrophoneVolume(usize, f32),
     StartAudioRecording,
     StopAudioRecording,
     StartMidiRecording,

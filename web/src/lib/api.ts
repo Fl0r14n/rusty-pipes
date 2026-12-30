@@ -125,6 +125,14 @@ export interface AudioSettings {
   is_recording_audio: boolean
   /** In milliseconds since 1970, by the clock of this device */
   recording_since: number | null
+  microphones: Microphone[]
+}
+
+/** Where the pipes were recorded, with a level from 0 to 127 */
+export interface Microphone {
+  id: string
+  name: string
+  level: number
 }
 
 export interface Recording {
@@ -277,6 +285,7 @@ export const api = {
     return { ...audio, recording_since: recording_secs === null ? null : Date.now() - recording_secs * 1000 }
   },
   setGain: (value: number) => post('/audio/gain', { value }),
+  setMicrophoneLevel: (id: string, level: number) => post(`/audio/microphones/${encodeURIComponent(id)}`, { level }),
   setPolyphony: (value: number) => post('/audio/polyphony', { value }),
   reverbs: () => get<Reverb[]>('/audio/reverbs'),
   selectReverb: (index: number) => post('/audio/reverbs/select', { index }),

@@ -942,6 +942,7 @@ where
                 tracker_delay_ms,
                 windchest_group_id,
                 enclosures: Default::default(),
+                microphone: None,
                 pipes,
                 is_percussive,
             },

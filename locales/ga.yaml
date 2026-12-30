@@ -48,6 +48,7 @@ gui:
   no_reverb: "Gan Athshondas"
   reverb_mix_label: "Meascadh Athshondais:"
   master_gain_label: "Máistir-Ghnóthachan:"
+  microphones_label: "Micreafóin:"
   gain_keys_hint: "Eochracha: +/-"
   polyphony_label: "Polafónacht:"
   polyphony_keys_hint: "Eochracha: [ / ]"
@@ -365,6 +366,7 @@ web:
 
   audio_master_gain: "Príomh-airde"
   audio_polyphony: "Ilfhuamacht"
+  audio_microphones: "Micreafóin"
   audio_reverb_heading: "Athshondas"
   audio_ir_label: "Freagra Bhuille:"
   audio_mix_label: "Meascán:"

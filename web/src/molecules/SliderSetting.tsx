@@ -8,13 +8,24 @@ interface SliderSettingProps {
   max: number
   step: number
   decimals?: number
+  unit?: string
   disabled?: boolean
   onCommit: (value: number) => void
 }
 
 const COMMIT_DELAY_MS = 150
 
-export const SliderSetting = ({ label, value, min, max, step, decimals = 0, disabled = false, onCommit }: SliderSettingProps) => {
+export const SliderSetting = ({
+  label,
+  value,
+  min,
+  max,
+  step,
+  decimals = 0,
+  unit = '',
+  disabled = false,
+  onCommit
+}: SliderSettingProps) => {
   const [moved, setMoved] = useState<number>()
   const timer = useRef<Timer>(undefined)
   const shown = moved ?? value
@@ -42,7 +53,7 @@ export const SliderSetting = ({ label, value, min, max, step, decimals = 0, disa
         // onValueCommit is no use here: it stays silent if a drag ends where it began
         onValueChange={([next]) => next !== undefined && move(next)}
       />
-      <output className="min-w-14 text-right text-muted-foreground tabular-nums">{shown.toFixed(decimals)}</output>
+      <output className="min-w-14 text-right text-muted-foreground tabular-nums">{shown.toFixed(decimals) + unit}</output>
     </div>
   )
 }

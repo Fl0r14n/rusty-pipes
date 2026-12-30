@@ -48,6 +48,7 @@ gui:
   no_reverb: "無殘響"
   reverb_mix_label: "殘響混合:"
   master_gain_label: "主增益 (Gain):"
+  microphones_label: "麥克風:"
   gain_keys_hint: "按鍵: +/-"
   polyphony_label: "複音數 (Polyphony):"
   polyphony_keys_hint: "按鍵: [ / ]"
@@ -365,6 +366,7 @@ web:
 
   audio_master_gain: "主音量"
   audio_polyphony: "複音數"
+  audio_microphones: "麥克風"
   audio_reverb_heading: "殘響"
   audio_ir_label: "脈衝響應:"
   audio_mix_label: "混音:"

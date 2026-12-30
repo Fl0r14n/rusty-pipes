@@ -189,6 +189,10 @@ pub fn web_translations() -> Value {
         "audio_reverb_heading".into(),
         t!("web.audio_reverb_heading").into(),
     );
+    s.insert(
+        "audio_microphones".into(),
+        t!("web.audio_microphones").into(),
+    );
     s.insert("audio_ir_label".into(), t!("web.audio_ir_label").into());
     s.insert("audio_mix_label".into(), t!("web.audio_mix_label").into());
     s.insert("reverb_disabled".into(), t!("web.reverb_disabled").into());

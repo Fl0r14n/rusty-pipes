@@ -13,7 +13,7 @@ use crate::{
     },
     midi_keyboards::{KeyboardInput, PedalInput, SharedKeyboardRouter},
     midi_recorder::MidiRecorder,
-    organ::{Coupler, Enclosure, Organ, SwitchLogic},
+    organ::{Coupler, Enclosure, Microphone, Organ, SwitchLogic},
     organ_couplers::{SoundingPipes, find_wanted_pipes},
     organ_state::{BackgroundWriter, OrganState, SavedStop, get_organ_file_path, load_json},
 };
@@ -132,6 +132,8 @@ pub struct AppState {
     sounding_pipes: SoundingPipes,
     /// Position of each swell pedal of the organ, 0 is closed and 127 open
     pub enclosure_positions: Vec<u8>,
+    /// Levels of the microphones from 0 to 127
+    pub microphone_levels: Vec<u8>,
     /// Set of currently active tremulant IDs
     pub active_tremulants: BTreeSet<String>,
     pub is_recording_midi: bool,
@@ -329,6 +331,8 @@ impl AppState {
         midi_control_map.move_stops_to_keyboards(&organ);
         let keyboard_router = SharedKeyboardRouter::default();
         let enclosure_positions = organ.enclosures.iter().map(first_position_of).collect();
+        let microphones = organ.microphones.iter();
+        let microphone_levels = microphones.map(|m| m.default_level).collect();
         let organ_state_writer = BackgroundWriter::start(OrganState::get_file_path(organ_id));
         let mut midi_log = VecDeque::with_capacity(MIDI_LOG_CAPACITY);
         // Initialize with empty lines
@@ -369,6 +373,7 @@ impl AppState {
             active_couplers: BTreeSet::new(),
             sounding_pipes: SoundingPipes::default(),
             enclosure_positions,
+            microphone_levels,
             active_tremulants: BTreeSet::new(),
             is_recording_midi: false,
             recording_since: None,
@@ -421,6 +426,11 @@ impl AppState {
                 self.set_enclosure_position(index, position, audio_tx)?;
             }
         }
+        for (index, microphone) in Arc::clone(&self.organ).microphones.iter().enumerate() {
+            if let Some(&level) = saved.microphones.get(&microphone.id_str) {
+                self.set_microphone_level(index, level, audio_tx)?;
+            }
+        }
         for id in saved.tremulants {
             if self.organ.tremulants.contains_key(&id) {
                 self.set_tremulant_active(id, true, audio_tx);
@@ -431,7 +441,12 @@ impl AppState {
 
     /// Has to be called after every change of the stops, couplers or tremulants.
     fn save_organ_state(&mut self) {
-        self.organ_state_writer.save(self.capture_state(None));
+        let mut state = self.capture_state(None);
+        let microphones = self.organ.microphones.iter().zip(&self.microphone_levels);
+        state.microphones = microphones
+            .map(|(microphone, &level)| (microphone.id_str.clone(), level))
+            .collect();
+        self.organ_state_writer.save(state);
         if self.find_changed_buttons() != self.changed_buttons {
             self.broadcast_combinations();
         }
@@ -1560,6 +1575,27 @@ impl AppState {
         // The sound engine only knows the pedals of the organ, which come first
         audio_tx.send(AppMessage::SetEnclosureVolume(index, volume))?;
         self.save_organ_state();
+        Ok(())
+    }
+
+    /// Changes how loud the recordings of some microphones are. 0 is silent and 127 the loudest.
+    pub fn set_microphone_level(
+        &mut self,
+        index: usize,
+        level: u8,
+        audio_tx: &Sender<AppMessage>,
+    ) -> Result<()> {
+        let level = level.min(127);
+        let Some(current) = self.microphone_levels.get_mut(index) else {
+            return Ok(());
+        };
+        if *current != level {
+            *current = level;
+            let volume = Microphone::volume_at(level);
+            audio_tx.send(AppMessage::SetMicrophoneVolume(index, volume))?;
+            self.ws_broadcast(WsMessage::AudioChanged);
+            self.save_organ_state();
+        }
         Ok(())
     }
 

@@ -825,6 +825,8 @@ impl EguiApp {
 
                         ui.add_space(10.0);
 
+                        self.draw_microphones(ui);
+
                         // --- Polyphony Control ---
                         ui.horizontal(|ui| {
                             // Label on the left, with toolip
@@ -1078,6 +1080,32 @@ impl EguiApp {
                 state.add_midi_log(format!("ERROR: {}", e));
             }
         }
+    }
+
+    /// How loud each of the places is where the pipes were recorded
+    fn draw_microphones(&self, ui: &mut egui::Ui) {
+        let mut app_state = self.app_state.lock().unwrap();
+        let organ = Arc::clone(&app_state.organ);
+        if organ.microphones.is_empty() {
+            return;
+        }
+        ui.label(t!("gui.microphones_label"));
+        for (index, microphone) in organ.microphones.iter().enumerate() {
+            ui.label(&microphone.name);
+            let mut level = app_state.microphone_levels[index];
+            let slider = egui::Slider::new(&mut level, 0..=127)
+                .custom_formatter(|level, _| format!("{:.0}%", level / 1.27))
+                .custom_parser(|text| {
+                    let percent: f64 = text.trim_end_matches('%').trim().parse().ok()?;
+                    Some(percent * 1.27)
+                });
+            if ui.add(slider).changed() {
+                if let Err(e) = app_state.set_microphone_level(index, level, &self.audio_tx) {
+                    app_state.add_midi_log(format!("ERROR: {}", e));
+                }
+            }
+        }
+        ui.add_space(10.0);
     }
 
     fn draw_swell_pedals(&self, ui: &mut egui::Ui, organ: &Organ) {

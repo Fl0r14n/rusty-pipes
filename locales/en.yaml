@@ -47,6 +47,7 @@ gui:
   no_reverb: "No Reverb"
   reverb_mix_label: "Reverb Mix:"
   master_gain_label: "Master Gain:"
+  microphones_label: "Microphones:"
   gain_keys_hint: "Keys: +/-"
   polyphony_label: "Polyphony:"
   polyphony_keys_hint: "Keys: [ / ]"
@@ -387,6 +388,7 @@ web:
   # Audio panel
   audio_master_gain: "Master Gain"
   audio_polyphony: "Polyphony"
+  audio_microphones: "Microphones"
   audio_reverb_heading: "Reverb"
   audio_ir_label: "Impulse Response:"
   audio_mix_label: "Mix:"
