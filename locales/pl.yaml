@@ -160,7 +160,7 @@ config:
   tooltip_sample_rate: "Częstotliwość miksowania audio. Wyższe wartości bardziej obciążają CPU."
   tooltip_midi_inputs: "Wybierz urządzenia MIDI używane do sterowania organami."
   tooltip_midi_file: "Wybierz plik MIDI do odtworzenia."
-  tooltip_ir_file: "Plik odpowiedzi impulsowej (IR) dla pogłosu splotowego (WAV)."
+  tooltip_ir_file: "Plik odpowiedzi impulsowej (IR) dla pogłosu splotowego (WAV, FLAC, MP3)."
   tooltip_ir_folder: "Otwórz folder pogłosów"
   tooltip_reverb_mix: "Ilość pogłosu. 0.0 = suchy (bez pogłosu), 1.0 = mokry (sam pogłos)."
   tooltip_gain: "Ogólna głośność wyjściowa."

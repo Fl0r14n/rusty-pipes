@@ -160,7 +160,7 @@ config:
   tooltip_sample_rate: "Frekvensen lyden mixes ved. Højere værdier bruger mere CPU."
   tooltip_midi_inputs: "Vælg hvilke MIDI-enheder der skal bruges til at styre orglet."
   tooltip_midi_file: "Vælg en MIDI-fil der skal afspilles."
-  tooltip_ir_file: "Impulsresponsfil til konvolutionsrumklang (WAV)."
+  tooltip_ir_file: "Impulsresponsfil til konvolutionsrumklang (WAV, FLAC, MP3)."
   tooltip_ir_folder: "Åbn Rumklang-mappe"
   tooltip_reverb_mix: "Mængde af rumklang. 0.0 = tør (ingen rumklang), 1.0 = våd (kun rumklang)."
   tooltip_gain: "Overordnet udgangslydstyrke."

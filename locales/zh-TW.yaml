@@ -160,7 +160,7 @@ config:
   tooltip_sample_rate: "音訊混合的頻率。數值越高，CPU 佔用越高。"
   tooltip_midi_inputs: "選擇用於控制管風琴的 MIDI 裝置。"
   tooltip_midi_file: "選擇要播放的 MIDI 檔案。"
-  tooltip_ir_file: "用於卷積殘響的脈衝響應檔案 (WAV)。"
+  tooltip_ir_file: "用於卷積殘響的脈衝響應檔案 (WAV, FLAC, MP3)。"
   tooltip_ir_folder: "打開殘響資料夾"
   tooltip_reverb_mix: "殘響應用量。0.0 = 乾聲 (無殘響)，1.0 = 濕聲 (僅殘響)。"
   tooltip_gain: "總輸出音量。"

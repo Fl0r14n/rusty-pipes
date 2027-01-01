@@ -160,7 +160,7 @@ config:
   tooltip_sample_rate: "音频混合的频率。数值越高，CPU 占用越高。"
   tooltip_midi_inputs: "选择用于控制管风琴的 MIDI 设备。"
   tooltip_midi_file: "选择要播放的 MIDI 文件。"
-  tooltip_ir_file: "用于卷积混响的脉冲响应文件 (WAV)。"
+  tooltip_ir_file: "用于卷积混响的脉冲响应文件 (WAV, FLAC, MP3)。"
   tooltip_ir_folder: "打开混响文件夹"
   tooltip_reverb_mix: "混响应用量。0.0 = 干声 (无混响)，1.0 = 湿声 (仅混响)。"
   tooltip_gain: "总输出音量。"

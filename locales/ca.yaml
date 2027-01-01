@@ -160,7 +160,7 @@ config:
   tooltip_sample_rate: "La freqüència a la qual es barrejarà l'àudio. Valors més alts utilitzen més CPU."
   tooltip_midi_inputs: "Selecciona quins dispositius MIDI s'utilitzaran per controlar l'orgue."
   tooltip_midi_file: "Selecciona un fitxer MIDI per reproduir."
-  tooltip_ir_file: "Fitxer de resposta a l'impuls per a reverberació per convolució (WAV)."
+  tooltip_ir_file: "Fitxer de resposta a l'impuls per a reverberació per convolució (WAV, FLAC, MP3)."
   tooltip_ir_folder: "Obrir Carpeta de Reverb"
   tooltip_reverb_mix: "Quantitat de reverberació aplicada. 0.0 = sec (sense reverb), 1.0 = humit (només reverb)."
   tooltip_gain: "Volum general de sortida."

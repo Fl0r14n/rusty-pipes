@@ -160,7 +160,7 @@ config:
   tooltip_sample_rate: "オーディオをミックスするレート。高い値ほどCPUを使用します。"
   tooltip_midi_inputs: "オルガンの演奏に使用するMIDIデバイスを選択してください。"
   tooltip_midi_file: "再生するMIDIファイルを選択してください。"
-  tooltip_ir_file: "コンボリューションリバーブ用のインパルス応答ファイル (WAV)。"
+  tooltip_ir_file: "コンボリューションリバーブ用のインパルス応答ファイル (WAV, FLAC, MP3)。"
   tooltip_ir_folder: "リバーブフォルダを開く"
   tooltip_reverb_mix: "リバーブの適用量。0.0 = ドライ (リバーブなし), 1.0 = ウェット (リバーブのみ)。"
   tooltip_gain: "全体的な出力音量。"

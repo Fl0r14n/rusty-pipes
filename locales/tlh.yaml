@@ -160,7 +160,7 @@ config:
   tooltip_sample_rate: "CPU HoS lo'."
   tooltip_midi_inputs: "MIDI jan wIv."
   tooltip_midi_file: "MIDI teywI' wIv."
-  tooltip_ir_file: "Qoyqa' teywI' (WAV)."
+  tooltip_ir_file: "Qoyqa' teywI' (WAV, FLAC, MP3)."
   tooltip_ir_folder: "Qoyqa' ngaSwI' poS"
   tooltip_reverb_mix: "Qoyqa' mI'. 0.0 = QaD, 1.0 = yIQ."
   tooltip_gain: "HoS'a'."

@@ -160,7 +160,7 @@ config:
   tooltip_sample_rate: "Frekvence, při které se bude zvuk míchat. Vyšší hodnoty více zatěžují CPU."
   tooltip_midi_inputs: "Vyberte, která MIDI zařízení se mají použít k ovládání varhan."
   tooltip_midi_file: "Vyberte MIDI soubor k přehrání."
-  tooltip_ir_file: "Soubor impulsní odezvy pro konvoluční dozvuk (WAV)."
+  tooltip_ir_file: "Soubor impulsní odezvy pro konvoluční dozvuk (WAV, FLAC, MP3)."
   tooltip_ir_folder: "Otevřít složku dozvuků"
   tooltip_reverb_mix: "Množství aplikovaného dozvuku. 0.0 = suchý (bez dozvuku), 1.0 = mokrý (pouze dozvuk)."
   tooltip_gain: "Celková výstupní hlasitost."

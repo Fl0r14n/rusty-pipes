@@ -160,7 +160,7 @@ config:
   tooltip_sample_rate: "A taxa na qual o áudio será mixado. Valores mais altos usam mais CPU."
   tooltip_midi_inputs: "Selecione quais dispositivos MIDI serão usados para controlar o órgão."
   tooltip_midi_file: "Selecione um arquivo MIDI para tocar."
-  tooltip_ir_file: "Arquivo de resposta ao impulso de reverb (WAV)."
+  tooltip_ir_file: "Arquivo de resposta ao impulso de reverb (WAV, FLAC, MP3)."
   tooltip_ir_folder: "Abrir Pasta de Reverb"
   tooltip_reverb_mix: "Quantidade de reverb aplicada. 0.0 = seco (sem reverb), 1.0 = molhado (apenas reverb)."
   tooltip_gain: "Volume geral de saída."

@@ -160,7 +160,7 @@ config:
   tooltip_sample_rate: "La fréquence à laquelle l'audio sera mixé. Des valeurs élevées utilisent plus de CPU."
   tooltip_midi_inputs: "Sélectionnez les périphériques MIDI à utiliser pour contrôler l'orgue."
   tooltip_midi_file: "Sélectionnez un fichier MIDI à lire."
-  tooltip_ir_file: "Fichier de réponse impulsionnelle pour la réverbération (WAV)."
+  tooltip_ir_file: "Fichier de réponse impulsionnelle pour la réverbération (WAV, FLAC, MP3)."
   tooltip_ir_folder: "Ouvrir dossier Réverb"
   tooltip_reverb_mix: "Quantité de réverbération appliquée. 0.0 = sec, 1.0 = mouillé (réverb seule)."
   tooltip_gain: "Volume de sortie global."
