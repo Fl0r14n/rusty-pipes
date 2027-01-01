@@ -176,7 +176,7 @@ export interface OrganEntry {
   is_current: boolean
 }
 
-export type RecordingFormat = 'wav' | 'flac'
+export type RecordingFormat = 'wav' | 'flac' | 'ogg'
 
 export interface AudioSettings {
   gain: number

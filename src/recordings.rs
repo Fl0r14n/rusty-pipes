@@ -5,6 +5,7 @@ use chrono::{Local, NaiveDateTime, TimeDelta};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::fs;
+use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::UNIX_EPOCH;
@@ -27,6 +28,8 @@ pub enum RecordingFormat {
     Wav,
     /// 24 bit, compressed without loss
     Flac,
+    /// Vorbis, much smaller but not exactly the same sound
+    Ogg,
 }
 
 impl RecordingFormat {
@@ -34,6 +37,7 @@ impl RecordingFormat {
         match self {
             Self::Wav => "WAV",
             Self::Flac => "FLAC",
+            Self::Ogg => "OGG",
         }
     }
 
@@ -41,6 +45,7 @@ impl RecordingFormat {
         match self {
             Self::Wav => "wav",
             Self::Flac => "flac",
+            Self::Ogg => "ogg",
         }
     }
 }
@@ -184,16 +189,44 @@ fn get_kind(path: &Path) -> Option<RecordingKind> {
     let extension = path.extension()?.to_ascii_lowercase();
     if extension == "mid" {
         Some(RecordingKind::Midi)
-    } else if extension == "wav" || extension == "flac" {
+    } else if extension == "wav" || extension == "flac" || extension == "ogg" {
         Some(RecordingKind::Audio)
     } else {
         None
     }
 }
 
+/// Length in seconds of a Vorbis file. The last page knows it, also if the recording was cut off.
+fn read_ogg_duration(path: &Path) -> Option<u32> {
+    /// Longer than the longest page
+    const END_LENGTH: u64 = 128 * 1024;
+    let mut file = fs::File::open(path).ok()?;
+    let mut start = [0; 44];
+    file.read_exact(&mut start).ok()?;
+    if !start.starts_with(b"OggS") || start[28..35] != *b"\x01vorbis" {
+        return None;
+    }
+    let sample_rate = u32::from_le_bytes(start[40..44].try_into().ok()?);
+
+    let length = file.metadata().ok()?.len();
+    let end_start = length.saturating_sub(END_LENGTH);
+    file.seek(SeekFrom::Start(end_start)).ok()?;
+    let mut end = Vec::new();
+    file.read_to_end(&mut end).ok()?;
+    let frames = end.windows(14).rev().find_map(|header| {
+        let position = i64::from_le_bytes(header[6..14].try_into().ok()?);
+        // Negative if no packet ends on the page
+        (header.starts_with(b"OggS\0")).then_some(u64::try_from(position).ok()?)
+    })?;
+    u32::try_from(frames / u64::from(sample_rate.max(1))).ok()
+}
+
 /// Length in seconds
 fn read_audio_duration(path: &Path) -> Option<u32> {
-    if path.extension()?.eq_ignore_ascii_case("flac") {
+    let extension = path.extension()?;
+    if extension.eq_ignore_ascii_case("ogg") {
+        read_ogg_duration(path)
+    } else if extension.eq_ignore_ascii_case("flac") {
         let info = flac_codec::metadata::info(path).ok()?;
         // Unknown if the recording was never finished
         let frames = info.total_samples?.get();
@@ -275,6 +308,12 @@ mod tests {
         flac.write(&[0; 800]).unwrap();
         flac.finalize().unwrap();
         fs::write(dir.join("cut.flac"), "fLaC").unwrap();
+        let (rate, channels) = (8000.try_into().unwrap(), 2.try_into().unwrap());
+        let mut ogg = vorbis_rs::VorbisEncoderBuilder::new(rate, channels, Vec::new()).unwrap();
+        let mut ogg = ogg.build().unwrap();
+        (0..50).for_each(|_| ogg.encode_audio_block([[0.1f32; 800]; 2]).unwrap());
+        fs::write(dir.join("c.ogg"), ogg.finish().unwrap()).unwrap();
+        fs::write(dir.join("cut.ogg"), "OggS").unwrap();
 
         let mut found: Vec<_> = list_recordings(&dir)
             .unwrap()
@@ -287,7 +326,9 @@ mod tests {
             [
                 ("b.flac".to_string(), RecordingKind::Audio, Some(4)),
                 ("broken.mid".to_string(), RecordingKind::Midi, None),
+                ("c.ogg".to_string(), RecordingKind::Audio, Some(5)),
                 ("cut.flac".to_string(), RecordingKind::Audio, None),
+                ("cut.ogg".to_string(), RecordingKind::Audio, None),
                 ("sound.wav".to_string(), RecordingKind::Audio, Some(3)),
             ]
         );
