@@ -183,6 +183,7 @@ export interface AudioSettings {
   polyphony: number
   reverb_mix: number
   active_reverb_index: number | null
+  reverb_dir: string
   is_recording_midi: boolean
   is_recording_audio: boolean
   recording_format: RecordingFormat

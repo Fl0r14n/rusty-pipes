@@ -429,6 +429,7 @@ web:
   audio_ir_label: "Impulse Response:"
   audio_mix_label: "Mix:"
   reverb_disabled: "(disabled)"
+  reverb_empty: "No reverb files yet. Put impulse responses (WAV, FLAC or MP3) into this folder:"
 
   # Recording panel
   rec_midi_start: "Start MIDI Recording"

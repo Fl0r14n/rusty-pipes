@@ -407,6 +407,7 @@ web:
   audio_ir_label: "Impulsantwort:"
   audio_mix_label: "Mix:"
   reverb_disabled: "(deaktiviert)"
+  reverb_empty: "Noch keine Hall-Dateien. Lege Impulsantworten (WAV, FLAC oder MP3) in diesen Ordner:"
 
   rec_midi_start: "MIDI-Aufnahme starten"
   rec_midi_stop: "MIDI-Aufnahme stoppen"

@@ -407,6 +407,7 @@ web:
   audio_ir_label: "임펄스 응답:"
   audio_mix_label: "믹스:"
   reverb_disabled: "(비활성)"
+  reverb_empty: "아직 리버브 파일이 없습니다. 임펄스 응답(WAV, FLAC 또는 MP3)을 이 폴더에 넣으세요:"
 
   rec_midi_start: "MIDI 녹음 시작"
   rec_midi_stop: "MIDI 녹음 중지"

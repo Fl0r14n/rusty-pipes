@@ -26,6 +26,7 @@ use crate::combinations::{ConsoleButton, MAX_BUTTONS, MAX_NUMBER};
 use crate::concerts::{Concert, Concerts, Piece, Place, ProgramEntry, Section};
 use crate::config::{
     self, ConfigShared, MidiDeviceConfig, MidiEventSpec, MidiMappingMode, OrganProfile,
+    get_available_ir_files, get_reverb_directory,
     load_organ_library,
 };
 use crate::crescendo::MAX_STEPS;
@@ -289,6 +290,8 @@ pub struct AudioSettingsResponse {
     polyphony: usize,
     reverb_mix: f32,
     active_reverb_index: Option<usize>,
+    /// Where the reverb files belong
+    reverb_dir: String,
     is_recording_midi: bool,
     is_recording_audio: bool,
     /// The kind of file for audio recordings
@@ -594,7 +597,8 @@ pub struct PlayContext {
     pub audio_tx: Sender<AppMessage>,
     pub tui_tx: Sender<TuiMessage>,
     pub exit_action: Arc<Mutex<MainLoopAction>>,
-    pub reverb_files: Arc<Vec<(String, PathBuf)>>,
+    /// As they were last listed
+    pub reverb_files: Arc<Mutex<Vec<(String, PathBuf)>>>,
 }
 
 pub struct ApiData {
@@ -1446,6 +1450,7 @@ async fn save_preset(
 async fn get_audio_settings(data: web::Data<ApiData>) -> impl Responder {
     let play = require_play!(data);
     let state = play.app_state.lock().unwrap();
+    let reverb_files = play.reverb_files.lock().unwrap();
     let microphones = state.organ.microphones.iter().zip(&state.microphone_levels);
     let resp = AudioSettingsResponse {
         gain: state.gain,
@@ -1454,7 +1459,9 @@ async fn get_audio_settings(data: web::Data<ApiData>) -> impl Responder {
         active_reverb_index: state
             .reverb_file
             .as_ref()
-            .and_then(|file| play.reverb_files.iter().position(|(_, path)| path == file)),
+            .and_then(|file| reverb_files.iter().position(|(_, path)| path == file)),
+        reverb_dir: get_reverb_directory()
+            .map_or_else(|_| String::new(), |dir| dir.display().to_string()),
         is_recording_midi: state.is_recording_midi,
         is_recording_audio: state.is_recording_audio,
         recording_format: state.recording_format,
@@ -1745,8 +1752,16 @@ async fn delete_recording(name: web::Path<String>, data: web::Data<ApiData>) -> 
 )]
 async fn get_reverbs(data: web::Data<ApiData>) -> impl Responder {
     let play = require_play!(data);
-    let list: Vec<ReverbEntry> = play
-        .reverb_files
+    let mut files = get_available_ir_files();
+    let active = play.app_state.lock().unwrap().reverb_file.clone();
+    // It can be from another folder
+    if let Some(path) = active
+        && !files.iter().any(|(_, other)| *other == path)
+    {
+        let name = path.file_stem().unwrap_or_default();
+        files.push((name.to_string_lossy().into_owned(), path));
+    }
+    let list: Vec<ReverbEntry> = files
         .iter()
         .enumerate()
         .map(|(i, (name, _))| ReverbEntry {
@@ -1754,6 +1769,11 @@ async fn get_reverbs(data: web::Data<ApiData>) -> impl Responder {
             name: name.clone(),
         })
         .collect();
+    let previous = std::mem::replace(&mut *play.reverb_files.lock().unwrap(), files.clone());
+    if previous != files {
+        // The same index may be another file now
+        broadcast(&data, WsMessage::ReverbsChanged);
+    }
     HttpResponse::Ok().json(list)
 }
 
@@ -1774,11 +1794,10 @@ async fn set_reverb(body: web::Json<ReverbRequest>, data: web::Data<ApiData>) ->
     }
 
     let u_idx = idx as usize;
-    if u_idx >= play.reverb_files.len() {
+    let chosen = play.reverb_files.lock().unwrap().get(u_idx).cloned();
+    let Some((name, path)) = chosen else {
         return HttpResponse::BadRequest().body("Invalid reverb index");
-    }
-
-    let (name, path) = &play.reverb_files[u_idx];
+    };
     {
         let mut state = play.app_state.lock().unwrap();
         state.choose_reverb(Some(path.clone()), &play.audio_tx);

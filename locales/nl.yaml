@@ -407,6 +407,7 @@ web:
   audio_ir_label: "Impulsrespons:"
   audio_mix_label: "Mix:"
   reverb_disabled: "(uitgeschakeld)"
+  reverb_empty: "Nog geen galmbestanden. Zet impulsresponsies (WAV, FLAC of MP3) in deze map:"
 
   rec_midi_start: "Start MIDI-opname"
   rec_midi_stop: "Stop MIDI-opname"

@@ -777,7 +777,7 @@ fn main() -> Result<()> {
         // browser) and publish a fresh PlayContext to the web layer. The
         // long-lived server then exposes the play-mode routes and any
         // connected client refetches via the broadcast Refetch.
-        let reverb_files_for_play = Arc::new(config::get_available_ir_files());
+        let reverb_files_for_play = Arc::new(Mutex::new(config::get_available_ir_files()));
         *web_mode.lock().unwrap() = api_rest::Mode::Play(api_rest::PlayContext {
             app_state: app_state.clone(),
             audio_tx: audio_tx.clone(),

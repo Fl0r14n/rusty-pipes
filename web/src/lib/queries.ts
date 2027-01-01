@@ -39,7 +39,9 @@ export const useFileTitle = (file: Pick<MidiFile, 'name' | 'path'> | null | unde
   const recording = recordings?.find(({ path }) => path === file?.path)
   return recording ? titleOf(recording) : file?.name
 }
-export const useReverbs = () => useQuery({ queryKey: ['reverbs'], queryFn: api.reverbs })
+// The server doesn't tell when files are added to the folder
+export const useReverbs = () =>
+  useQuery({ queryKey: ['reverbs'], queryFn: api.reverbs, refetchOnMount: 'always', refetchOnWindowFocus: 'always' })
 export const useConfig = () => useQuery({ queryKey: ['config'], queryFn: api.config })
 // The desktop window can change the list without telling us
 export const useOrgans = () => useQuery({ queryKey: ['organs'], queryFn: api.organs, refetchOnMount: 'always' })

@@ -59,6 +59,8 @@ pub enum WsMessage {
     ConcertsChanged,
     KeyboardsChanged,
     AudioChanged,
+    /// Files were added to the reverb folder or removed
+    ReverbsChanged,
     /// A recording was saved or deleted
     RecordingsChanged,
     /// A recording has ended. No name if nothing was played.

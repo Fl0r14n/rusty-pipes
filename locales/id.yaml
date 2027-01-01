@@ -407,6 +407,7 @@ web:
   audio_ir_label: "Respons Impuls:"
   audio_mix_label: "Mix:"
   reverb_disabled: "(dinonaktifkan)"
+  reverb_empty: "Belum ada file gema. Letakkan respons impuls (WAV, FLAC, atau MP3) di folder ini:"
 
   rec_midi_start: "Mulai Rekam MIDI"
   rec_midi_stop: "Hentikan Rekam MIDI"

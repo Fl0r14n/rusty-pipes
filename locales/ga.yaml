@@ -407,6 +407,7 @@ web:
   audio_ir_label: "Freagra Bhuille:"
   audio_mix_label: "Meascán:"
   reverb_disabled: "(díchumasaithe)"
+  reverb_empty: "Níl aon chomhaid aisfhuaime ann fós. Cuir freagairtí ríge (WAV, FLAC nó MP3) san fhillteán seo:"
 
   rec_midi_start: "Tosaigh taifead MIDI"
   rec_midi_stop: "Stop taifead MIDI"

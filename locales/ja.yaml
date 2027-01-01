@@ -407,6 +407,7 @@ web:
   audio_ir_label: "インパルスレスポンス:"
   audio_mix_label: "ミックス:"
   reverb_disabled: "(無効)"
+  reverb_empty: "リバーブファイルがまだありません。インパルス応答(WAV、FLAC、MP3)をこのフォルダーに入れてください:"
 
   rec_midi_start: "MIDI録音を開始"
   rec_midi_stop: "MIDI録音を停止"

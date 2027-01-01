@@ -16,7 +16,7 @@ use crate::{
     app_state::{AppState, describe_file_channel},
     audio_outputs::pair_name,
     combinations::preset_button,
-    config::MidiEventSpec, // Import the new Enum
+    config::{MidiEventSpec, get_available_ir_files, get_reverb_directory},
     control_learning::find_preset_slot,
     gui_keyboards::KeyboardsUi,
     gui_midi_learn::{LearnTarget, MidiLearnState, draw_midi_learn_modal},
@@ -42,6 +42,7 @@ pub struct EguiApp {
     preset_save_slot: usize,
     preset_save_name: String,
     reverb_files: Vec<(String, PathBuf)>,
+    reverb_files_read: Instant,
     midi_learn_state: MidiLearnState,
 
     // Organ Manager
@@ -91,6 +92,7 @@ pub fn run_gui_loop(
         preset_save_slot: 0,
         preset_save_name: String::new(),
         reverb_files,
+        reverb_files_read: Instant::now(),
         midi_learn_state: MidiLearnState::default(),
         organ_manager: OrganManagerUi::new(),
         keyboards: KeyboardsUi::default(),
@@ -751,11 +753,23 @@ impl EguiApp {
                         };
 
                         ui.label(t!("gui.reverb_label"));
+                        if self.reverb_files.is_empty() && self.reverb_files_read.elapsed() > Duration::from_secs(2) {
+                            self.reverb_files = get_available_ir_files();
+                            self.reverb_files_read = Instant::now();
+                        }
+                        let has_reverbs = !self.reverb_files.is_empty() || reverb_file.is_some();
+                        if !has_reverbs {
+                            ui.label(egui::RichText::new(t!("web.reverb_empty")).small().weak());
+                            if let Ok(dir) = get_reverb_directory() {
+                                ui.label(egui::RichText::new(dir.display().to_string()).small());
+                            }
+                        }
                         let chosen = self.reverb_files.iter().find(|(_, path)| Some(path) == reverb_file.as_ref());
                         let current_name: String = chosen
                             .map(|(n, _)| n.clone())
                             .unwrap_or_else(|| t!("gui.no_reverb").to_string());
 
+                        if has_reverbs {
                         egui::ComboBox::from_id_salt("runtime_reverb_combo")
                             .width(ui.available_width()) 
                             .selected_text(current_name)
@@ -770,6 +784,7 @@ impl EguiApp {
                                     }
                                 }
                             });
+                        }
 
                         ui.add_space(10.0);
 
@@ -782,8 +797,10 @@ impl EguiApp {
                             + 2.0 * spacing.button_padding.x;
                         ui.spacing_mut().slider_width = ui.available_width() - value_width;
 
-                        ui.label(t!("gui.reverb_mix_label"));
-                        if ui.add(egui::Slider::new(&mut reverb_mix, 0.0..=1.0).show_value(true)).changed() {
+                        if has_reverbs {
+                            ui.label(t!("gui.reverb_mix_label"));
+                        }
+                        if has_reverbs && ui.add(egui::Slider::new(&mut reverb_mix, 0.0..=1.0).show_value(true)).changed() {
                             let mut state = self.app_state.lock().unwrap();
                             state.reverb_mix = reverb_mix;
                             let _ = self.audio_tx.send(AppMessage::SetReverbWetDry(reverb_mix));

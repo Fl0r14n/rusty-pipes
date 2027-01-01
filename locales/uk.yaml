@@ -407,6 +407,7 @@ web:
   audio_ir_label: "Імпульсна характеристика:"
   audio_mix_label: "Мікс:"
   reverb_disabled: "(вимкнена)"
+  reverb_empty: "Файлів реверберації ще немає. Покладіть імпульсні характеристики (WAV, FLAC або MP3) у цю теку:"
 
   rec_midi_start: "Почати запис MIDI"
   rec_midi_stop: "Зупинити запис MIDI"

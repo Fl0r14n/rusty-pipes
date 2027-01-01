@@ -407,6 +407,7 @@ web:
   audio_ir_label: "脈衝響應:"
   audio_mix_label: "混音:"
   reverb_disabled: "(已停用)"
+  reverb_empty: "還沒有殘響檔案。請將脈衝響應（WAV、FLAC 或 MP3）放入此資料夾："
 
   rec_midi_start: "開始MIDI錄製"
   rec_midi_stop: "停止MIDI錄製"

@@ -407,6 +407,7 @@ web:
   audio_ir_label: "Impulsní odezva:"
   audio_mix_label: "Mix:"
   reverb_disabled: "(deaktivováno)"
+  reverb_empty: "Zatím žádné soubory dozvuku. Vložte impulzní odezvy (WAV, FLAC nebo MP3) do této složky:"
 
   rec_midi_start: "Spustit nahrávání MIDI"
   rec_midi_stop: "Zastavit nahrávání MIDI"

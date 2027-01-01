@@ -18,6 +18,7 @@ type ServerMessage =
   | { type: 'ConcertsChanged' }
   | { type: 'KeyboardsChanged' }
   | { type: 'AudioChanged' }
+  | { type: 'ReverbsChanged' }
   | { type: 'RecordingsChanged' }
   | { type: 'RecordingDone'; name: string | null }
   | { type: 'RecordingFailed'; reason: string }
@@ -213,6 +214,10 @@ const handleMessage = (message: ServerMessage) => {
       setHeldNotes(message.notes)
       break
     case 'AudioChanged':
+      void refresh('audio')
+      break
+    case 'ReverbsChanged':
+      void refresh('reverbs')
       void refresh('audio')
       break
     case 'RecordingsChanged':

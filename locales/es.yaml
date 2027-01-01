@@ -400,6 +400,7 @@ web:
   audio_ir_label: "Respuesta de impulso:"
   audio_mix_label: "Mezcla:"
   reverb_disabled: "(desactivada)"
+  reverb_empty: "Aún no hay archivos de reverberación. Pon respuestas de impulso (WAV, FLAC o MP3) en esta carpeta:"
 
   rec_midi_start: "Iniciar grabación MIDI"
   rec_midi_stop: "Detener grabación MIDI"
