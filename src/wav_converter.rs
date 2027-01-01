@@ -8,11 +8,13 @@ use rubato::{
 use std::fs::{self, File};
 use std::io::{BufReader, BufWriter, Cursor, Read, Seek, SeekFrom, Write};
 use std::path::{Component, Path, PathBuf};
+use std::time::SystemTime;
 use symphonia::core::codecs::audio::AudioCodecParameters;
 use symphonia::core::formats::probe::Hint;
 use symphonia::core::formats::{FormatReader, TrackType};
 use symphonia::core::io::MediaSourceStream;
 
+use crate::organ_cache::{self, NewFile};
 use crate::wav::{IsWavPackError, OtherChunk, WavFmt, WavSampleReader, parse_smpl_chunk};
 
 const I16_MAX_F: f32 = 32768.0; // 2^15
@@ -496,6 +498,7 @@ pub fn process_sample_file(
     convert_to_16_bit: bool,
     target_sample_rate: u32,
 ) -> Result<PathBuf> {
+    let read_since = SystemTime::now();
     let full_source_path = base_dir.join(relative_path);
     if !full_source_path.exists() {
         return Err(anyhow!("Sample file not found: {:?}", full_source_path));
@@ -570,7 +573,7 @@ pub fn process_sample_file(
 
     let cache_full_path = parent_in_cache.join(new_file_name);
 
-    if cache_full_path.exists() {
+    if organ_cache::is_up_to_date(&cache_full_path, &full_source_path) {
         return Ok(cache_full_path);
     }
 
@@ -725,7 +728,7 @@ pub fn process_sample_file(
 
     // Write to WAV
     let final_data_chunk = write_f32_waves_to_bytes(&output_waves, target_bits, target_is_float)?;
-    let out_file = File::create(&cache_full_path)
+    let out_file = NewFile::create(&cache_full_path, read_since)
         .with_context(|| format!("Failed to create cache file {:?}", cache_full_path))?;
     let mut writer = BufWriter::new(out_file);
 
@@ -767,7 +770,7 @@ pub fn process_sample_file(
     writer.write_all(b"data")?;
     writer.write_u32::<LittleEndian>(new_data_size)?;
     writer.write_all(&final_data_chunk)?;
-    writer.flush()?;
+    writer.into_inner()?.finish()?;
 
     Ok(cache_full_path)
 }
@@ -889,6 +892,7 @@ pub fn try_extract_release_sample(
     convert_to_16_bit: bool,
     target_sample_rate: u32,
 ) -> Result<Option<PathBuf>> {
+    let read_since = SystemTime::now();
     let full_source_path = base_dir.join(relative_path);
     if !full_source_path.exists() {
         return Ok(None);
@@ -959,7 +963,7 @@ pub fn try_extract_release_sample(
     let parent_in_cache = folder_in_cache(cache_dir, relative_path);
     let cache_full_path = parent_in_cache.join(new_file_name);
 
-    if cache_full_path.exists() {
+    if organ_cache::is_up_to_date(&cache_full_path, &full_source_path) {
         return Ok(Some(cache_full_path));
     }
 
@@ -1090,7 +1094,7 @@ pub fn try_extract_release_sample(
 
     let final_data = write_f32_waves_to_bytes(&output_waves, target_bits, target_is_float)?;
 
-    let out_file = File::create(&cache_full_path)?;
+    let out_file = NewFile::create(&cache_full_path, read_since)?;
     let mut writer = BufWriter::new(out_file);
 
     // Write minimal WAV header (no extra chunks needed for release tail)
@@ -1112,7 +1116,7 @@ pub fn try_extract_release_sample(
     writer.write_all(b"data")?;
     writer.write_u32::<LittleEndian>(final_data.len() as u32)?;
     writer.write_all(&final_data)?;
-    writer.flush()?;
+    writer.into_inner()?.finish()?;
 
     Ok(Some(cache_full_path))
 }
