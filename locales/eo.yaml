@@ -307,6 +307,12 @@ organ_manager:
 web:
   topbar_config: "Agordo"
   topbar_panic: "Haltigi ĉiujn notojn"
+  theme_title: "Etoso"
+  theme_system: "Sistemo"
+  theme_light: "Hela"
+  theme_dark: "Malhela"
+  language_title: "Lingvo"
+  language_system: "Lingvo de la sistemo"
   status_connecting: "Konektanta…"
   status_connected: "Konektita"
   status_reconnecting_fmt: "Rekonekto post %{secs}s…"

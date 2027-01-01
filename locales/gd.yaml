@@ -307,6 +307,12 @@ organ_manager:
 web:
   topbar_config: "Rèiteachadh"
   topbar_panic: "Stad a h-uile nota"
+  theme_title: "Ùrlar"
+  theme_system: "Siostam"
+  theme_light: "Soilleir"
+  theme_dark: "Dorcha"
+  language_title: "Cànan"
+  language_system: "Cànan an t-siostaim"
   status_connecting: "A' ceangal…"
   status_connected: "Ceangailte"
   status_reconnecting_fmt: "Ag ath-cheangal an ceann %{secs}d…"

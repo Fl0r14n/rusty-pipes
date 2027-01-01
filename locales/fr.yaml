@@ -307,6 +307,12 @@ organ_manager:
 web:
   topbar_config: "Configuration"
   topbar_panic: "Arrêter toutes les notes"
+  theme_title: "Thème"
+  theme_system: "Système"
+  theme_light: "Clair"
+  theme_dark: "Sombre"
+  language_title: "Langue"
+  language_system: "Langue du système"
   status_connecting: "Connexion…"
   status_connected: "Connecté"
   status_reconnecting_fmt: "Reconnexion dans %{secs} s…"

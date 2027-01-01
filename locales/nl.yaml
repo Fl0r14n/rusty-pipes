@@ -307,6 +307,12 @@ organ_manager:
 web:
   topbar_config: "Configuratie"
   topbar_panic: "Alle noten stoppen"
+  theme_title: "Thema"
+  theme_system: "Systeem"
+  theme_light: "Licht"
+  theme_dark: "Donker"
+  language_title: "Taal"
+  language_system: "Systeemtaal"
   status_connecting: "Verbinden…"
   status_connected: "Verbonden"
   status_reconnecting_fmt: "Opnieuw verbinden over %{secs}s…"

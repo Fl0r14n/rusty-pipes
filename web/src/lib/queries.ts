@@ -20,6 +20,8 @@ export const queryClient = new QueryClient({
   }
 })
 
+// Fetched by the connection
+export const useTranslations = () => useQuery({ queryKey: ['translations'], queryFn: api.translations, enabled: false })
 export const useOrgan = () => useQuery({ queryKey: ['organ'], queryFn: api.organ })
 export const useStops = () => useQuery({ queryKey: ['stops'], queryFn: api.stops })
 export const useEnclosures = () => useQuery({ queryKey: ['enclosures'], queryFn: api.enclosures })

@@ -113,7 +113,7 @@ const refetchAll = async () => {
   }
 }
 
-export const changeLanguage = async (locale: string) => {
+export const changeLanguage = async (locale: string | null) => {
   await attempt(() => api.setLocale(locale), 'err_update_fmt')
   await refetchAll()
 }

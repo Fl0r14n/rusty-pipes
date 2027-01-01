@@ -307,6 +307,12 @@ organ_manager:
 web:
   topbar_config: "Configuratio"
   topbar_panic: "Omnes notas siste"
+  theme_title: "Species"
+  theme_system: "Systema"
+  theme_light: "Clara"
+  theme_dark: "Obscura"
+  language_title: "Lingua"
+  language_system: "Lingua systematis"
   status_connecting: "Connectens…"
   status_connected: "Connexus"
   status_reconnecting_fmt: "Reconnectens post %{secs}s…"

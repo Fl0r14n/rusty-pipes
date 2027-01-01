@@ -5,6 +5,29 @@
 
 :root {
   --radius: 0.5rem;
+  --background: #f3f4f6;
+  --foreground: #1d2025;
+  --card: #ffffff;
+  --card-foreground: #1d2025;
+  --popover: #ffffff;
+  --popover-foreground: #1d2025;
+  --primary: #a35f00;
+  --primary-foreground: #ffffff;
+  --secondary: #e7e9ed;
+  --secondary-foreground: #1d2025;
+  --muted: #e7e9ed;
+  --muted-foreground: #5a6170;
+  --accent: #e7e9ed;
+  --accent-foreground: #1d2025;
+  --destructive: #c53030;
+  --success: #2e7d32;
+  --shared: #7c3aed;
+  --border: #d5d9e0;
+  --input: #b4bbc7;
+  --ring: #a35f00;
+}
+
+.dark {
   --background: #1d2025;
   --foreground: #e6e9ef;
   --card: #262a31;
@@ -59,6 +82,9 @@
     @apply border-border outline-ring/50;
   }
   html {
+    color-scheme: light;
+  }
+  html.dark {
     color-scheme: dark;
   }
   body {

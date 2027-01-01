@@ -307,6 +307,12 @@ organ_manager:
 web:
   topbar_config: "Konfigurasi"
   topbar_panic: "Hentikan semua nada"
+  theme_title: "Tema"
+  theme_system: "Sistem"
+  theme_light: "Terang"
+  theme_dark: "Gelap"
+  language_title: "Bahasa"
+  language_system: "Bahasa sistem"
   status_connecting: "Menghubungkan…"
   status_connected: "Terhubung"
   status_reconnecting_fmt: "Menghubungkan ulang dalam %{secs}d…"

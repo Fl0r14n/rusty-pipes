@@ -1,18 +1,16 @@
 import { useState } from 'react'
 import { Button } from '../atoms/button'
 import { attempt } from '../lib/actions'
-import { api, type Translations } from '../lib/api'
-import { changeLanguage } from '../lib/connection'
-import { findLanguage, t } from '../lib/i18n'
+import { api } from '../lib/api'
+import { t } from '../lib/i18n'
 import { useConfig } from '../lib/queries'
-import { SelectSetting } from '../molecules/SelectSetting'
 import { AdvancedSection } from '../organisms/AdvancedSection'
 import { AudioConfigSection } from '../organisms/AudioConfigSection'
 import { MidiSection } from '../organisms/MidiSection'
 import { SelectOrganSection } from '../organisms/SelectOrganSection'
 import { type Section, Shell } from '../templates/Shell'
 
-export const ConfigPage = ({ translations }: { translations: Translations }) => {
+export const ConfigPage = () => {
   const { data: config } = useConfig()
   const [tab, setTab] = useState('organ')
 
@@ -46,23 +44,5 @@ export const ConfigPage = ({ translations }: { translations: Translations }) => 
     }
   ]
 
-  return (
-    <Shell
-      title={t('topbar_config')}
-      tab={tab}
-      onTabChange={setTab}
-      sections={sections}
-      actions={
-        <SelectSetting
-          label="Language"
-          value={findLanguage(translations)}
-          choices={translations.languages.map(({ code, native_name, flag }) => ({
-            value: code,
-            label: `${flag} ${native_name}`
-          }))}
-          onSelect={code => void changeLanguage(code)}
-        />
-      }
-    />
-  )
+  return <Shell title={t('topbar_config')} tab={tab} onTabChange={setTab} sections={sections} />
 }

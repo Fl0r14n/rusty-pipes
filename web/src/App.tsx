@@ -1,8 +1,8 @@
-import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Toaster } from './atoms/sonner'
-import { api } from './lib/api'
 import { useConnection } from './lib/connection'
+import { useTranslations } from './lib/queries'
+import { useIsDark } from './lib/theme'
 import { LearnDialog } from './organisms/LearnDialog'
 import { LoadingDialog } from './organisms/LoadingDialog'
 import { ConfigPage } from './pages/ConfigPage'
@@ -18,21 +18,18 @@ export const App = () => {
     history.replaceState(null, '', `#${id}`)
   }
   // Rendering here again updates the texts of the whole page
-  const { data: translations } = useQuery({
-    queryKey: ['translations'],
-    queryFn: api.translations,
-    enabled: false
-  })
+  const { data: translations } = useTranslations()
+  const isDark = useIsDark()
   // The texts come from the server, so there is only the name until then
   if (!translations) return <p className="animate-pulse p-8 text-center text-muted-foreground">Rusty Pipes</p>
 
   return (
     <>
       {mode === 'play' && <PlayPage tab={tab} onTabChange={openTab} />}
-      {mode === 'config' && <ConfigPage translations={translations} />}
+      {mode === 'config' && <ConfigPage />}
       <LearnDialog />
       <LoadingDialog />
-      <Toaster position="top-center" offset={64} mobileOffset={104} />
+      <Toaster theme={isDark ? 'dark' : 'light'} position="top-center" offset={64} mobileOffset={104} />
     </>
   )
 }

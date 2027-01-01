@@ -307,6 +307,12 @@ organ_manager:
 web:
   topbar_config: "設定"
   topbar_panic: "すべての音を止める"
+  theme_title: "テーマ"
+  theme_system: "システム"
+  theme_light: "ライト"
+  theme_dark: "ダーク"
+  language_title: "言語"
+  language_system: "システムの言語"
   status_connecting: "接続中…"
   status_connected: "接続済み"
   status_reconnecting_fmt: "%{secs}秒後に再接続します…"

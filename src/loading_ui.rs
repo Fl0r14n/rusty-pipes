@@ -35,11 +35,7 @@ impl App for LoadingApp {
         egui::CentralPanel::default().show(ui, |ui| {
             ui.vertical_centered(|ui| {
                 ui.add_space(10.0);
-                ui.label(
-                    egui::RichText::new(&self.status_text)
-                        .heading()
-                        .color(egui::Color32::WHITE),
-                );
+                ui.label(egui::RichText::new(&self.status_text).heading().strong());
                 ui.add_space(10.0);
 
                 // The progress bar
@@ -79,5 +75,12 @@ pub fn run_loading_ui(
 
     let app_name = t!("loading.app_name").to_string();
 
-    eframe::run_native(&app_name, native_options, Box::new(|_cc| Ok(Box::new(app))))
+    eframe::run_native(
+        &app_name,
+        native_options,
+        Box::new(|cc| {
+            crate::gui_theme::use_saved_theme(&cc.egui_ctx);
+            Ok(Box::new(app))
+        }),
+    )
 }

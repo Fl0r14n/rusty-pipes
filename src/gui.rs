@@ -21,6 +21,7 @@ use crate::{
     gui_keyboards::KeyboardsUi,
     gui_midi_learn::{LearnTarget, MidiLearnState, draw_midi_learn_modal},
     gui_organ_manager::OrganManagerUi,
+    gui_theme::{draw_theme_button, use_saved_theme},
     input::MusicCommand,
     organ::Organ,
 };
@@ -111,6 +112,7 @@ pub fn run_gui_loop(
         &window_title,
         native_options,
         Box::new(move |cc| {
+            use_saved_theme(&cc.egui_ctx);
             // Extract the Context and send it back to main logic thread
             let _ = gui_ctx_tx.send(cc.egui_ctx.clone());
 
@@ -497,17 +499,7 @@ impl EguiApp {
                 // Narrow buttons, otherwise the two sides overlap in a small window.
                 ui.spacing_mut().button_padding = egui::vec2(4.0, 1.0);
 
-                // Theme Toggle Button
-                let is_dark = ui.visuals().dark_mode;
-                let theme_icon = if is_dark { "☀" } else { "🌙" };
-
-                if ui.button(theme_icon).clicked() {
-                    if is_dark {
-                        ui.ctx().set_visuals(egui::Visuals::light());
-                    } else {
-                        ui.ctx().set_visuals(egui::Visuals::dark());
-                    }
-                }
+                draw_theme_button(ui);
 
                 ui.separator();
                 ui.separator();

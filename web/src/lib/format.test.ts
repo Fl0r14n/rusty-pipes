@@ -1,14 +1,13 @@
 import { beforeAll, describe, expect, it } from 'bun:test'
 import type { Coupler, Keyboard, MidiDevice } from './api'
 import { describeMapping, describeRecording, formatFileSize, isStopOn, listColumns, listDivisions, stopName, titleOf } from './format'
-import { findLanguage, setTranslations, t } from './i18n'
-
-const languages = ['en', 'de', 'pt-BR'].map(code => ({ code, native_name: code, flag: '' }))
+import { setTranslations, t } from './i18n'
 
 beforeAll(() =>
   setTranslations({
     locale: 'en',
-    languages,
+    language: null,
+    languages: [],
     strings: {
       default_division_heading: 'Stops',
       key_noise_heading: 'Key noises',
@@ -107,13 +106,6 @@ describe('translations', () => {
   it('unknown keys and placeholders stay visible', () => {
     expect(t('missing_key')).toBe('missing_key')
     expect(t('config_midi_summary_simple_fmt')).toBe('All to %{num}')
-  })
-
-  it('a system locale finds its language', () => {
-    const find = (locale: string) => findLanguage({ locale, languages, strings: {} })
-    expect(find('de-DE')).toBe('de')
-    expect(find('pt-br')).toBe('pt-BR')
-    expect(find('xx')).toBeUndefined()
   })
 })
 

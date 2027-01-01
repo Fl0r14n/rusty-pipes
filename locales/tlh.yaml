@@ -307,6 +307,12 @@ organ_manager:
 web:
   topbar_config: "Cherlu'meH"
   topbar_panic: "Hoch QoQ yImev"
+  theme_title: "nagh beQ"
+  theme_system: "patlh"
+  theme_light: "wov"
+  theme_dark: "Hurgh"
+  language_title: "Hol"
+  language_system: "De'wI' Hol"
   status_connecting: "rar…"
   status_connected: "rarlu'pu'"
   status_reconnecting_fmt: "%{secs}p tlhej rarchu'…"

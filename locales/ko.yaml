@@ -307,6 +307,12 @@ organ_manager:
 web:
   topbar_config: "구성"
   topbar_panic: "모든 음 멈추기"
+  theme_title: "테마"
+  theme_system: "시스템"
+  theme_light: "밝게"
+  theme_dark: "어둡게"
+  language_title: "언어"
+  language_system: "시스템 언어"
   status_connecting: "연결 중…"
   status_connected: "연결됨"
   status_reconnecting_fmt: "%{secs}초 후 재연결…"

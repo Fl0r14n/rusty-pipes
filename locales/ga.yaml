@@ -307,6 +307,12 @@ organ_manager:
 web:
   topbar_config: "Cumraíocht"
   topbar_panic: "Stop gach nóta"
+  theme_title: "Téama"
+  theme_system: "Córas"
+  theme_light: "Geal"
+  theme_dark: "Dorcha"
+  language_title: "Teanga"
+  language_system: "Teanga an chórais"
   status_connecting: "Ag nascadh…"
   status_connected: "Nasctha"
   status_reconnecting_fmt: "Ag athnascadh i %{secs}s…"

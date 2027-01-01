@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { StatusDot } from '../atoms/StatusDot'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../atoms/tabs'
 import { useIsWide } from '../lib/media'
+import { Preferences } from '../organisms/Preferences'
 
 export interface Section {
   id: string
@@ -18,7 +19,7 @@ interface ShellProps {
   tab: string
   onTabChange: (tab: string) => void
   sections: Section[]
-  actions: ReactNode
+  actions?: ReactNode
   /** On the right, or at the bottom of narrow screens */
   panel?: ReactNode
   footer?: ReactNode
@@ -33,7 +34,10 @@ export const Shell = ({ title, tab, onTabChange, sections, actions, panel, foote
           <StatusDot />
           <h1 className="truncate font-semibold">{title}</h1>
         </div>
-        <div className="flex justify-end lg:order-last">{actions}</div>
+        <div className="flex justify-end gap-2 lg:order-last">
+          <Preferences />
+          {actions}
+        </div>
         <TabsList variant="line" className="col-span-2 w-full justify-start overflow-x-auto [scrollbar-width:none] lg:col-span-1 lg:w-fit">
           {sections.map(({ id, label }) => (
             <TabsTrigger
