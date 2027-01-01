@@ -307,6 +307,12 @@ organ_manager:
 web:
   topbar_config: "Konfiguration"
   topbar_panic: "Stop alle toner"
+  theme_title: "Tema"
+  theme_system: "System"
+  theme_light: "Lyst"
+  theme_dark: "Mørkt"
+  language_title: "Sprog"
+  language_system: "Systemets sprog"
   status_connecting: "Forbinder…"
   status_connected: "Forbundet"
   status_reconnecting_fmt: "Genforbinder om %{secs}s…"

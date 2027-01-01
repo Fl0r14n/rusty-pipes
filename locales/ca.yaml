@@ -307,6 +307,12 @@ organ_manager:
 web:
   topbar_config: "Configuració"
   topbar_panic: "Atura totes les notes"
+  theme_title: "Tema"
+  theme_system: "Sistema"
+  theme_light: "Clar"
+  theme_dark: "Fosc"
+  language_title: "Idioma"
+  language_system: "Idioma del sistema"
   status_connecting: "Connectant…"
   status_connected: "Connectat"
   status_reconnecting_fmt: "Reconnectant en %{secs}s…"

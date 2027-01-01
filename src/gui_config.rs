@@ -704,7 +704,7 @@ impl App for ConfigApp {
                         if state.settings.organ_file.is_none() {
                             ui.label(
                                 egui::RichText::new(t!("config.warn_select_organ"))
-                                    .color(egui::Color32::YELLOW),
+                                    .color(ui.visuals().warn_fg_color),
                             );
                         }
                     });
@@ -819,7 +819,10 @@ pub fn run_config_ui(
     eframe::run_native(
         &win_title,
         native_options,
-        Box::new(|_cc| Ok(Box::new(app))),
+        Box::new(|cc| {
+            crate::gui_theme::use_saved_theme(&cc.egui_ctx);
+            Ok(Box::new(app))
+        }),
     )
     .map_err(|e| anyhow::anyhow!("Eframe error: {}", e))?;
 

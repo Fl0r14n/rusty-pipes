@@ -307,6 +307,12 @@ organ_manager:
 web:
   topbar_config: "Asetukset"
   topbar_panic: "Pysäytä kaikki nuotit"
+  theme_title: "Teema"
+  theme_system: "Järjestelmä"
+  theme_light: "Vaalea"
+  theme_dark: "Tumma"
+  language_title: "Kieli"
+  language_system: "Järjestelmän kieli"
   status_connecting: "Yhdistetään…"
   status_connected: "Yhdistetty"
   status_reconnecting_fmt: "Yhdistetään uudelleen %{secs}s kuluttua…"

@@ -39,6 +39,7 @@ mod gui_keyboards;
 mod gui_midi;
 mod gui_midi_learn;
 mod gui_organ_manager;
+mod gui_theme;
 mod input;
 mod loading_ui;
 mod midi;
@@ -206,18 +207,15 @@ fn main() -> Result<()> {
     // --- Setup Locale ---
     // Priority: 1. CLI argument, 2. config file, 3. system locale,
     // 4. fallback "en-US".
-    let locale_to_use = args
-        .lang
-        .clone()
-        .or_else(|| {
-            settings
-                .locale
-                .clone()
-                .filter(|s| !s.trim().is_empty())
-        })
-        .unwrap_or_else(|| sys_locale::get_locale().unwrap_or_else(|| String::from("en-US")));
-
-    rust_i18n::set_locale(&locale_to_use);
+    let chosen_language = match &args.lang {
+        Some(lang) => Some(i18n_web::find_language(lang).map_or(lang.clone(), String::from)),
+        // Older versions saved the locale of the system, which isn't a choice
+        None => settings.locale.clone().filter(|saved| {
+            let mut languages = i18n_web::SUPPORTED_LANGUAGES.iter();
+            languages.any(|(code, _, _)| code == saved)
+        }),
+    };
+    i18n_web::use_language(chosen_language);
 
     // --- Setup logging ---
     let log_level = match args.log_level {
@@ -491,10 +489,9 @@ fn main() -> Result<()> {
         tui_mode,
         keyboard_layout: active_layout,
         lcd_displays: config.lcd_displays.clone(),
-        // Persist the active locale so the next launch (without --lang)
-        // picks it up automatically. `rust_i18n::locale()` reflects any
-        // changes made via the web UI's language selector during config.
-        locale: Some(rust_i18n::locale().to_string()),
+        // Includes a change in the web UI during the configuration
+        locale: i18n_web::chosen_language(),
+        theme: settings.theme,
     };
     if let Err(e) = config::save_settings(&settings_to_save) {
         log::warn!("Failed to save settings: {}", e);

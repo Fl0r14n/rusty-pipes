@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { App } from './App'
 import { connect, reconnectNow } from './lib/connection'
 import { queryClient } from './lib/queries'
+import { watchTheme } from './lib/theme'
 
 const root = document.getElementById('root')
 if (!root) throw new Error('missing #root in index.html')
@@ -13,6 +14,7 @@ createRoot(root).render(
   </QueryClientProvider>
 )
 
+watchTheme()
 connect()
 window.addEventListener('online', reconnectNow)
 document.addEventListener('visibilitychange', () => {

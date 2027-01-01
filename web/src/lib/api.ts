@@ -272,6 +272,8 @@ export interface Folder {
 
 export interface Translations {
   locale: string
+  /** null if it follows the system */
+  language: string | null
   strings: Record<string, string>
   languages: { code: string; native_name: string; flag: string }[]
 }
@@ -401,7 +403,7 @@ export const api = {
   rescanMidi: () => post('/config/midi/rescan'),
   start: () => post('/config/start'),
   quit: () => post('/config/quit'),
-  setLocale: (locale: string) => post('/config/locale', { locale }),
+  setLocale: (locale: string | null) => post('/config/locale', { locale }),
 
   browse: (path: string | null, exts: string) => {
     const query = new URLSearchParams({ exts })

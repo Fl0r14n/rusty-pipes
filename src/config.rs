@@ -15,6 +15,7 @@ use crate::audio::{
     get_supported_sample_rates, is_same_device,
 };
 use crate::audio_outputs::list_output_counts;
+use crate::gui_theme::WindowTheme;
 use crate::input::KeyboardLayout;
 use crate::midi_devices::{MIDI_SCAN_INTERVAL, list_midi_ports};
 use crate::recordings::RecordingFormat;
@@ -225,6 +226,9 @@ pub struct AppSettings {
     /// language) the system locale is used at startup.
     #[serde(default)]
     pub locale: Option<String>,
+    /// Of the desktop windows. The web UI keeps its own on each device.
+    #[serde(default)]
+    pub theme: WindowTheme,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -339,6 +343,7 @@ impl Default for AppSettings {
             midi_devices: Vec::new(),
             lcd_displays: Vec::new(),
             locale: None,
+            theme: WindowTheme::default(),
         }
     }
 }

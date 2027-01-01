@@ -325,6 +325,12 @@ web:
   # Topbar
   topbar_config: "Configuration"
   topbar_panic: "Stop all notes"
+  theme_title: "Theme"
+  theme_system: "System"
+  theme_light: "Light"
+  theme_dark: "Dark"
+  language_title: "Language"
+  language_system: "System language"
   status_connecting: "Connecting…"
   status_connected: "Connected"
   status_reconnecting_fmt: "Reconnecting in %{secs}s…"

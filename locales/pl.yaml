@@ -307,6 +307,12 @@ organ_manager:
 web:
   topbar_config: "Konfiguracja"
   topbar_panic: "Zatrzymaj wszystkie dźwięki"
+  theme_title: "Motyw"
+  theme_system: "Systemowy"
+  theme_light: "Jasny"
+  theme_dark: "Ciemny"
+  language_title: "Język"
+  language_system: "Język systemu"
   status_connecting: "Łączenie…"
   status_connected: "Połączono"
   status_reconnecting_fmt: "Ponowne łączenie za %{secs}s…"

@@ -307,6 +307,12 @@ organ_manager:
 web:
   topbar_config: "Konfigurace"
   topbar_panic: "Zastavit všechny tóny"
+  theme_title: "Motiv"
+  theme_system: "Systém"
+  theme_light: "Světlý"
+  theme_dark: "Tmavý"
+  language_title: "Jazyk"
+  language_system: "Jazyk systému"
   status_connecting: "Připojování…"
   status_connected: "Připojeno"
   status_reconnecting_fmt: "Opětovné připojení za %{secs}s…"

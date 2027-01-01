@@ -307,6 +307,12 @@ organ_manager:
 web:
   topbar_config: "Configurare"
   topbar_panic: "Oprește toate notele"
+  theme_title: "Temă"
+  theme_system: "Sistem"
+  theme_light: "Luminoasă"
+  theme_dark: "Întunecată"
+  language_title: "Limbă"
+  language_system: "Limba sistemului"
   status_connecting: "Se conectează…"
   status_connected: "Conectat"
   status_reconnecting_fmt: "Reconectare în %{secs}s…"

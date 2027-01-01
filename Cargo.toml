@@ -63,6 +63,10 @@ flate2 = "1.1.9"
 local-ip-address = "0.6"
 actix-files = { version = "0.7", default-features = false }
 
+# Only for the theme of the system, egui already brings it for screen readers
+[target.'cfg(target_os = "linux")'.dependencies]
+zbus = "5.19"
+
 [dev-dependencies]
 wavicle = "0.2"
 

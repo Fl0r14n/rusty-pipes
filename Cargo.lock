@@ -5415,6 +5415,7 @@ dependencies = [
  "vorbis_rs",
  "wavicle",
  "winit",
+ "zbus",
  "zip",
 ]
 

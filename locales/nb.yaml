@@ -307,6 +307,12 @@ organ_manager:
 web:
   topbar_config: "Konfigurasjon"
   topbar_panic: "Stopp alle toner"
+  theme_title: "Tema"
+  theme_system: "System"
+  theme_light: "Lyst"
+  theme_dark: "Mørkt"
+  language_title: "Språk"
+  language_system: "Systemspråk"
   status_connecting: "Kobler til…"
   status_connected: "Tilkoblet"
   status_reconnecting_fmt: "Kobler til på nytt om %{secs}s…"

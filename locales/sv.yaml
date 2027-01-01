@@ -307,6 +307,12 @@ organ_manager:
 web:
   topbar_config: "Konfiguration"
   topbar_panic: "Stoppa alla toner"
+  theme_title: "Tema"
+  theme_system: "System"
+  theme_light: "Ljust"
+  theme_dark: "Mörkt"
+  language_title: "Språk"
+  language_system: "Systemspråk"
   status_connecting: "Ansluter…"
   status_connected: "Ansluten"
   status_reconnecting_fmt: "Återansluter om %{secs}s…"
