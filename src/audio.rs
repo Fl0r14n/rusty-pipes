@@ -20,6 +20,7 @@ use crate::organ::{Microphone, Organ};
 use crate::audio_convolver::StereoConvolver;
 use crate::audio_event::{enforce_voice_limit, list_held_notes, process_message, process_note_on};
 use crate::audio_loader::LoaderPool;
+use crate::audio_pipes::HeldPipes;
 use crate::audio_recorder::AudioRecorder;
 use crate::voice::{CHANNEL_COUNT, ENCLOSURE_TRAVEL_TIME, TREMULANT_AM_BOOST, TremulantLfo, Voice};
 
@@ -303,6 +304,7 @@ fn spawn_audio_processing_thread<P>(
             .collect();
 
         let mut active_notes: HashMap<u8, Vec<ActiveNote>> = HashMap::new();
+        let mut held_pipes = HeldPipes::default();
         let mut voices: HashMap<u64, Voice> = HashMap::with_capacity(128);
         let mut voice_counter: u64 = 0;
 
@@ -388,6 +390,7 @@ fn spawn_audio_processing_thread<P>(
                         sample_rate,
                         buffer_size_frames,
                         &mut active_notes,
+                        &mut held_pipes,
                         &organ,
                         &mut voices,
                         &mut voice_counter,
@@ -409,6 +412,7 @@ fn spawn_audio_processing_thread<P>(
                     new_voice_count += process_note_on(
                         msg,
                         &mut active_notes,
+                        &mut held_pipes,
                         &organ,
                         &mut voices,
                         &mut voice_counter,

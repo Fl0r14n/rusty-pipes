@@ -7,6 +7,7 @@ use crate::TuiMessage;
 use crate::app::{ActiveNote, AppMessage};
 use crate::audio_convolver::StereoConvolver;
 use crate::audio_loader::LoaderPool;
+use crate::audio_pipes::HeldPipes;
 use crate::audio_recorder::AudioRecorder;
 use crate::midi_recorder::MidiRecorder;
 use crate::organ::Organ;
@@ -52,6 +53,7 @@ pub fn enforce_voice_limit(voices: &mut HashMap<u64, Voice>, sample_rate: u32, p
 
 pub fn trigger_note_release(
     stopped_note: ActiveNote,
+    held_pipes: &mut HeldPipes,
     organ: &Arc<Organ>,
     voices: &mut HashMap<u64, Voice>,
     sample_rate: u32,
@@ -63,6 +65,9 @@ pub fn trigger_note_release(
 
     if let Some(rank) = organ.ranks.get(&stopped_note.rank_id) {
         if let Some(pipe) = rank.pipes.get(&note) {
+            if !held_pipes.let_go(pipe.id, stopped_note.voice_id) {
+                return;
+            }
             let release_sample = pipe
                 .releases
                 .iter()
@@ -124,6 +129,7 @@ pub fn handle_note_off(
     organ: &Arc<Organ>,
     voices: &mut HashMap<u64, Voice>,
     active_notes: &mut HashMap<u8, Vec<ActiveNote>>,
+    held_pipes: &mut HeldPipes,
     sample_rate: u32,
     voice_counter: &mut u64,
     loader_pool: &LoaderPool,
@@ -132,6 +138,7 @@ pub fn handle_note_off(
         for stopped_note in notes_to_stop {
             trigger_note_release(
                 stopped_note,
+                held_pipes,
                 organ,
                 voices,
                 sample_rate,
@@ -145,6 +152,7 @@ pub fn handle_note_off(
 pub fn process_note_on(
     msg: AppMessage,
     active_notes: &mut HashMap<u8, Vec<ActiveNote>>,
+    held_pipes: &mut HeldPipes,
     organ: &Arc<Organ>,
     voices: &mut HashMap<u64, Voice>,
     voice_counter: &mut u64,
@@ -176,6 +184,21 @@ pub fn process_note_on(
                         continue;
                     }
                     if let Some(pipe) = rank.pipes.get(&note) {
+                        let is_playing = |voice_id| voices.contains_key(&voice_id);
+                        // Every key strikes a bell again
+                        if !rank.is_percussive
+                            && let Some((voice_id, start_time)) =
+                                held_pipes.join(pipe.id, is_playing)
+                        {
+                            new_notes.push(ActiveNote {
+                                note,
+                                start_time,
+                                stop_index: *stop_index,
+                                rank_id: rank_id.clone(),
+                                voice_id,
+                            });
+                            continue;
+                        }
                         let total_gain = rank.gain_db + pipe.gain_db;
                         match Voice::new(
                             &pipe.attack_sample_path,
@@ -194,6 +217,10 @@ pub fn process_note_on(
                                 let voice_id = *voice_counter;
                                 *voice_counter += 1;
                                 voices.insert(voice_id, voice);
+                                if !rank.is_percussive {
+                                    held_pipes.start(pipe.id, voice_id, note_on_time);
+                                }
+                                voice_count += 1;
                                 new_notes.push(ActiveNote {
                                     note,
                                     start_time: note_on_time,
@@ -207,7 +234,6 @@ pub fn process_note_on(
                     }
                 }
             }
-            voice_count = new_notes.len();
             if !new_notes.is_empty() {
                 active_notes.entry(note).or_default().extend(new_notes);
             }
@@ -242,6 +268,7 @@ pub fn process_message(
     sample_rate: u32,
     buffer_size_frames: usize,
     active_notes: &mut HashMap<u8, Vec<ActiveNote>>,
+    held_pipes: &mut HeldPipes,
     organ: &Arc<Organ>,
     voices: &mut HashMap<u64, Voice>,
     voice_counter: &mut u64,
@@ -279,6 +306,7 @@ pub fn process_message(
                     for stopped in to_release {
                         trigger_note_release(
                             stopped,
+                            held_pipes,
                             organ,
                             voices,
                             sample_rate,
@@ -302,6 +330,7 @@ pub fn process_message(
                     organ,
                     voices,
                     active_notes,
+                    held_pipes,
                     sample_rate,
                     voice_counter,
                     loader_pool,
@@ -380,5 +409,152 @@ pub fn process_message(
             let _ = tui_tx.send(TuiMessage::ForceClose);
         }
         _ => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::organ::{Pipe, PipeId, Rank, Stop};
+
+    struct Player {
+        organ: Arc<Organ>,
+        stop_map: HashMap<String, usize>,
+        active_notes: HashMap<u8, Vec<ActiveNote>>,
+        held_pipes: HeldPipes,
+        voices: HashMap<u64, Voice>,
+        voice_counter: u64,
+        loader_pool: LoaderPool,
+    }
+
+    impl Player {
+        /// A manual stop, and a pedal stop that plays its pipes an octave lower
+        fn new(is_percussive: bool) -> Self {
+            let pipe = |note: u8| Pipe {
+                id: PipeId::new(),
+                attack_sample_path: format!("missing {}", note).into(),
+                gain_db: 0.0,
+                pitch_tuning_cents: 0.0,
+                releases: Vec::new(),
+                preloaded_bytes: None,
+            };
+            let own: HashMap<u8, Pipe> = (36..=72).map(|note| (note, pipe(note))).collect();
+            let borrowed = own.iter().filter(|(note, _)| **note >= 48);
+            let borrowed = borrowed
+                .map(|(note, pipe)| (note - 12, pipe.clone()))
+                .collect();
+            let rank = |id: &str, pipes: HashMap<u8, Pipe>| {
+                let rank = Rank {
+                    name: id.into(),
+                    id_str: id.into(),
+                    division_id: String::new(),
+                    first_midi_note: 36,
+                    pipe_count: pipes.len(),
+                    gain_db: 0.0,
+                    tracker_delay_ms: 0,
+                    windchest_group_id: None,
+                    enclosures: Default::default(),
+                    microphone: None,
+                    pipes,
+                    is_percussive,
+                    length: None,
+                    probes: Default::default(),
+                };
+                (id.to_string(), rank)
+            };
+            let stop = |id: &str| Stop {
+                name: id.into(),
+                rank_ids: vec![id.into()],
+                ..Default::default()
+            };
+            let organ = Organ {
+                stops: vec![stop("Violon"), stop("Cello")],
+                ranks: HashMap::from([rank("Violon", own), rank("Cello", borrowed)]),
+                ..Default::default()
+            };
+            Self {
+                organ: Arc::new(organ),
+                stop_map: HashMap::from([("Violon".into(), 0), ("Cello".into(), 1)]),
+                active_notes: HashMap::new(),
+                held_pipes: HeldPipes::default(),
+                voices: HashMap::new(),
+                voice_counter: 0,
+                loader_pool: LoaderPool::new(),
+            }
+        }
+
+        /// Returns how many pipes have started
+        fn press(&mut self, note: u8, stop: &str) -> usize {
+            process_note_on(
+                AppMessage::NoteOn(note, 100, stop.into()),
+                &mut self.active_notes,
+                &mut self.held_pipes,
+                &self.organ,
+                &mut self.voices,
+                &mut self.voice_counter,
+                &self.stop_map,
+                48_000,
+                &self.loader_pool,
+                &[],
+            )
+        }
+
+        fn release(&mut self, note: u8) {
+            handle_note_off(
+                note,
+                &self.organ,
+                &mut self.voices,
+                &mut self.active_notes,
+                &mut self.held_pipes,
+                48_000,
+                &mut self.voice_counter,
+                &self.loader_pool,
+            )
+        }
+
+        fn count_sounding(&self) -> usize {
+            self.voices.values().filter(|v| !v.is_fading_out).count()
+        }
+    }
+
+    #[test]
+    fn a_shared_pipe_sounds_once_until_the_last_key_is_released() {
+        let mut player = Player::new(false);
+        assert_eq!(player.press(60, "Violon"), 1);
+        assert_eq!(player.press(48, "Cello"), 0);
+        assert_eq!(player.press(60, "Cello"), 1);
+        assert_eq!(player.count_sounding(), 2);
+
+        // Takes away the Violon and the other pipe of the Cello
+        player.release(60);
+        assert_eq!(player.count_sounding(), 1);
+        player.release(48);
+        assert_eq!(player.count_sounding(), 0);
+
+        assert_eq!(player.press(48, "Cello"), 1);
+        assert_eq!(player.count_sounding(), 1);
+    }
+
+    #[test]
+    fn a_pipe_whose_sample_has_ended_starts_again() {
+        let mut player = Player::new(false);
+        player.press(60, "Violon");
+        player.voices.clear();
+        assert_eq!(player.press(48, "Cello"), 1);
+        player.release(60);
+        assert_eq!(player.count_sounding(), 1);
+        player.release(48);
+        assert_eq!(player.count_sounding(), 0);
+    }
+
+    #[test]
+    fn a_bell_is_struck_by_every_key() {
+        let mut player = Player::new(true);
+        assert_eq!(player.press(60, "Violon"), 1);
+        assert_eq!(player.press(48, "Cello"), 1);
+        player.release(60);
+        assert_eq!(player.count_sounding(), 1);
+        player.release(48);
+        assert_eq!(player.count_sounding(), 0);
     }
 }

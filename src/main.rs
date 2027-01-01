@@ -22,6 +22,7 @@ mod audio;
 mod audio_convolver;
 mod audio_event;
 mod audio_loader;
+mod audio_pipes;
 mod audio_recorder;
 mod combinations;
 mod concerts;

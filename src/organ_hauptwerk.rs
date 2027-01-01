@@ -12,8 +12,8 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, mpsc};
 
 use crate::organ::{
-    ConversionTask, CoupleThrough, Coupler, Enclosure, Manual, Organ, Pipe, Rank, ReleaseSample,
-    Stop, SwitchFunction, SwitchLogic, parse_length,
+    ConversionTask, CoupleThrough, Coupler, Enclosure, Manual, Organ, Pipe, PipeId, Rank,
+    ReleaseSample, Stop, SwitchFunction, SwitchLogic, parse_length,
 };
 use crate::organ_cache;
 use crate::organ_combinations::{
@@ -1391,6 +1391,7 @@ pub fn load_hauptwerk(
         rank.pipes.insert(
             pipe_info.midi_note,
             Pipe {
+                id: PipeId::new(),
                 attack_sample_path: final_attack_path,
                 gain_db: 0.0,
                 pitch_tuning_cents: 0.0,
@@ -2227,6 +2228,7 @@ mod tests {
         let rank = |id: &str, name: &str| {
             let to_pipe = |note| {
                 let pipe = Pipe {
+                    id: PipeId::new(),
                     attack_sample_path: format!("{id} {note}").into(),
                     gain_db: 0.0,
                     pitch_tuning_cents: 0.0,
