@@ -29,6 +29,7 @@ use crate::config::{
 };
 use crate::crescendo::MAX_STEPS;
 use crate::gui_config::build_runtime_config;
+use crate::midi_control::Control;
 use crate::midi_file::read_midi_file;
 use crate::organ_library::update_organ_library;
 use crate::recordings::{
@@ -523,6 +524,10 @@ enum WsCommand {
     PressButton {
         button: ConsoleButton,
     },
+    /// Does the same as the MIDI event or key that was learned for it
+    PressControl {
+        control: Control,
+    },
     /// All keys that this client holds now as (virtual channel, MIDI note). Has to be
     /// repeated while there are any, see `KEYS_TIMEOUT`.
     SetKeys {
@@ -715,6 +720,13 @@ macro_rules! require_config {
         clear_stop_binding,
         clear_tremulant_binding,
         clear_button_binding,
+        get_controls,
+        press_control,
+        learn_control,
+        learn_control_key,
+        confirm_control,
+        cancel_control,
+        clear_control,
         get_keyboards,
         add_manual,
         set_manual_order,
@@ -760,6 +772,11 @@ macro_rules! require_config {
             TremulantSetRequest,
             MidiLearnStartRequest,
             MidiLearnStatusResponse,
+            Control,
+            LearnedControlResponse,
+            LearnKeyRequest,
+            LearnedPart,
+            ClearControlRequest,
             KeyboardResponse,
             AddManualRequest,
             ManualOrderRequest,
@@ -2054,20 +2071,11 @@ async fn set_tremulant(
 
 fn describe_event(event: &MidiEventSpec) -> String {
     match event {
-        MidiEventSpec::Note {
-            channel,
-            note,
-            is_note_off,
-        } => format!(
-            "Ch{} Note {} ({})",
-            channel + 1,
-            note,
-            if *is_note_off { "Off" } else { "On" }
-        ),
         MidiEventSpec::SysEx(bytes) => {
             let hex: Vec<String> = bytes.iter().map(|b| format!("{:02X}", b)).collect();
             format!("SysEx: {}", hex.join(" "))
         }
+        other => other.to_string(),
     }
 }
 
@@ -2170,6 +2178,7 @@ async fn midi_learn_start(
         }
     };
 
+    state.cancel_control_learning();
     state.web_learn_session = Some(WebLearnSession {
         target,
         target_name: target_name.clone(),
@@ -2241,7 +2250,6 @@ fn tick_learn_session(state: &mut AppState) -> Option<MidiLearnStatusResponse> {
         .map(|(e, _)| e.clone())?;
 
     let description = describe_event(&event);
-    let organ_id = state.organ_id.clone();
     match &session.target {
         WebLearnTarget::Stop {
             stop_index,
@@ -2263,7 +2271,7 @@ fn tick_learn_session(state: &mut AppState) -> Option<MidiLearnStatusResponse> {
         // Handled above, it needs the device instead of the event
         WebLearnTarget::ConsolePart(_) => {}
     }
-    let _ = state.midi_control_map.save(&organ_id);
+    state.save_controls();
     state.add_midi_log(format!(
         "Web MIDI Learn: {} -> {}",
         session.target_name, description
@@ -2343,8 +2351,7 @@ async fn clear_stop_binding(
     let is_playable = channels.contains(&channel);
     let cleared = if is_playable { channel } else { channels[0] };
     state.midi_control_map.clear_stop(stop_index, cleared);
-    let organ_id = state.organ_id.clone();
-    let _ = state.midi_control_map.save(&organ_id);
+    state.save_controls();
     state.add_midi_log(format!(
         "Cleared MIDI binding for stop {} ch {}",
         stop_index,
@@ -2367,8 +2374,7 @@ async fn clear_tremulant_binding(
     let trem_id = path.into_inner();
     let mut state = play.app_state.lock().unwrap();
     state.midi_control_map.clear_tremulant(&trem_id);
-    let organ_id = state.organ_id.clone();
-    let _ = state.midi_control_map.save(&organ_id);
+    state.save_controls();
     state.add_midi_log(format!("Cleared MIDI binding for tremulant '{}'", trem_id));
     HttpResponse::Ok().json(serde_json::json!({"status": "cleared"}))
 }
@@ -2386,8 +2392,162 @@ async fn clear_button_binding(
     let play = require_play!(data);
     let mut state = play.app_state.lock().unwrap();
     state.midi_control_map.clear_button(&body);
-    let _ = state.midi_control_map.save(&state.organ_id);
+    state.save_controls();
     state.add_midi_log(format!("Cleared MIDI binding for {}", *body));
+    HttpResponse::Ok().json(serde_json::json!({"status": "cleared"}))
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct LearnedControlResponse {
+    control: Control,
+    /// The MIDI events that press it. If there are two, they switch it on and off.
+    events: Vec<String>,
+    /// The key of the computer that presses it
+    key: Option<String>,
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct LearnKeyRequest {
+    /// "F1", "A" or "Home", as browsers name them
+    key: String,
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum LearnedPart {
+    Events,
+    Key,
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct ClearControlRequest {
+    control: Control,
+    /// Without it, both are cleared
+    part: Option<LearnedPart>,
+}
+
+/// Lists what was learned for the stops, couplers, tremulants and buttons.
+#[utoipa::path(
+    get, path = "/controls", tag = "MIDI Learn",
+    responses((status = 200, body = Vec<LearnedControlResponse>))
+)]
+async fn get_controls(data: web::Data<ApiData>) -> impl Responder {
+    let play = require_play!(data);
+    let state = play.app_state.lock().unwrap();
+    let controls = state.midi_control_map.list_controls().into_iter();
+    let controls = controls.map(|learned| LearnedControlResponse {
+        control: learned.control,
+        events: learned.events.iter().map(|e| e.describe()).collect(),
+        key: learned.key,
+    });
+    HttpResponse::Ok().json(controls.collect::<Vec<_>>())
+}
+
+/// Presses a control: a stop, coupler or tremulant changes to the other state.
+#[utoipa::path(
+    post, path = "/controls/press", tag = "MIDI Learn",
+    request_body = Control,
+    responses((status = 200), (status = 400), (status = 404))
+)]
+async fn press_control(body: web::Json<Control>, data: web::Data<ApiData>) -> impl Responder {
+    let play = require_play!(data);
+    let mut state = play.app_state.lock().unwrap();
+    let Some(control) = state.resolve_control(body.into_inner()) else {
+        return HttpResponse::NotFound().body("Control not found");
+    };
+    match state.press_control(control, &play.audio_tx) {
+        Ok(()) => HttpResponse::Ok().json(serde_json::json!({"status": "pressed"})),
+        Err(e) => HttpResponse::BadRequest().body(e.to_string()),
+    }
+}
+
+/// Waits for a MIDI event or a key, and lets it press the control from then on. The progress
+/// is sent to the WebSocket clients as `ControlLearning`.
+#[utoipa::path(
+    post, path = "/controls/learn", tag = "MIDI Learn",
+    request_body = Control,
+    responses((status = 200), (status = 404))
+)]
+async fn learn_control(body: web::Json<Control>, data: web::Data<ApiData>) -> impl Responder {
+    let play = require_play!(data);
+    let mut state = play.app_state.lock().unwrap();
+    let Some(control) = state.resolve_control(body.into_inner()) else {
+        return HttpResponse::NotFound().body("Control not found");
+    };
+    state.start_control_learning(control);
+    HttpResponse::Ok().json(serde_json::json!({"status": "waiting"}))
+}
+
+/// A key was pressed for the control that is being learned.
+#[utoipa::path(
+    post, path = "/controls/learn/key", tag = "MIDI Learn",
+    request_body = LearnKeyRequest,
+    responses((status = 200), (status = 400))
+)]
+async fn learn_control_key(
+    body: web::Json<LearnKeyRequest>,
+    data: web::Data<ApiData>,
+) -> impl Responder {
+    let play = require_play!(data);
+    let result = play.app_state.lock().unwrap().learn_control_key(&body.key);
+    match result {
+        Ok(()) => HttpResponse::Ok().json(serde_json::json!({"status": "received"})),
+        Err(e) => HttpResponse::BadRequest().body(e.to_string()),
+    }
+}
+
+/// Takes the MIDI event or key although it is used already, and away from there.
+#[utoipa::path(
+    post, path = "/controls/learn/confirm", tag = "MIDI Learn",
+    responses((status = 200), (status = 400))
+)]
+async fn confirm_control(data: web::Data<ApiData>) -> impl Responder {
+    let play = require_play!(data);
+    let result = play.app_state.lock().unwrap().confirm_control_learning();
+    match result {
+        Ok(()) => HttpResponse::Ok().json(serde_json::json!({"status": "learned"})),
+        Err(e) => HttpResponse::BadRequest().body(e.to_string()),
+    }
+}
+
+/// Stops waiting for a MIDI event or key for this control.
+#[utoipa::path(
+    post, path = "/controls/learn/cancel", tag = "MIDI Learn",
+    request_body = Control,
+    responses((status = 200))
+)]
+async fn cancel_control(body: web::Json<Control>, data: web::Data<ApiData>) -> impl Responder {
+    let play = require_play!(data);
+    let mut state = play.app_state.lock().unwrap();
+    if let Some(control) = state.resolve_control(body.into_inner()) {
+        state.cancel_learning_of(&control);
+    }
+    HttpResponse::Ok().json(serde_json::json!({"status": "cancelled"}))
+}
+
+/// Forgets the MIDI events of a control, its key, or both.
+#[utoipa::path(
+    delete, path = "/controls", tag = "MIDI Learn",
+    request_body = ClearControlRequest,
+    responses((status = 200), (status = 404))
+)]
+async fn clear_control(
+    body: web::Json<ClearControlRequest>,
+    data: web::Data<ApiData>,
+) -> impl Responder {
+    let play = require_play!(data);
+    let ClearControlRequest { control, part } = body.into_inner();
+    let mut state = play.app_state.lock().unwrap();
+    let Some(control) = state.resolve_control(control) else {
+        return HttpResponse::NotFound().body("Control not found");
+    };
+    if !matches!(part, Some(LearnedPart::Key)) {
+        state.midi_control_map.clear_events(&control);
+    }
+    if !matches!(part, Some(LearnedPart::Events)) {
+        state.midi_control_map.clear_key(&control);
+    }
+    state.save_controls();
     HttpResponse::Ok().json(serde_json::json!({"status": "cleared"}))
 }
 
@@ -3453,6 +3613,10 @@ fn run_command(data: &web::Data<ApiData>, text: &str, held_keys: &mut Keys) -> a
             state.set_enclosure_position(index.context("Enclosure not found")?, position, tx)
         }
         WsCommand::PressButton { button } => state.press_button(button, tx),
+        WsCommand::PressControl { control } => {
+            let control = state.resolve_control(control);
+            state.press_control(control.context("Control not found")?, tx)
+        }
         WsCommand::SetKeys { keys } => {
             let channels: Vec<u8> = state.organ.list_keyboards().map(|(c, _)| c).collect();
             let is_key = |&(channel, note): &(u8, u8)| channels.contains(&channel) && note < 128;
@@ -3685,6 +3849,7 @@ pub fn start_api_server(
                 let Some(app_state) = app_state else { continue };
                 let resp_opt = {
                     let mut state = app_state.lock().unwrap();
+                    state.expire_control_learning();
                     if state.web_learn_session.is_some() {
                         tick_learn_session(&mut state)
                     } else {
@@ -3849,6 +4014,13 @@ pub fn start_api_server(
                     "/midi-bindings/keyboard/{channel}",
                     web::delete().to(clear_keyboard_binding),
                 )
+                .route("/controls", web::get().to(get_controls))
+                .route("/controls", web::delete().to(clear_control))
+                .route("/controls/press", web::post().to(press_control))
+                .route("/controls/learn", web::post().to(learn_control))
+                .route("/controls/learn/key", web::post().to(learn_control_key))
+                .route("/controls/learn/confirm", web::post().to(confirm_control))
+                .route("/controls/learn/cancel", web::post().to(cancel_control))
                 .route("/keyboards", web::get().to(get_keyboards))
                 .route("/keyboards", web::post().to(add_manual))
                 // Before the one with a channel, which would match, too

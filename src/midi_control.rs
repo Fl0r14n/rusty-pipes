@@ -1,9 +1,10 @@
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs::File;
 use std::io::{BufReader, BufWriter};
 use std::path::PathBuf;
+use utoipa::ToSchema;
 
 use crate::combinations::ConsoleButton;
 use crate::config::MidiEventSpec;
@@ -18,11 +19,51 @@ pub struct StopChannelControl {
     pub disable_event: Option<MidiEventSpec>,
 }
 
+impl StopChannelControl {
+    /// One event for both can only mean the other state.
+    fn is_toggled_by(&self, event: &MidiEventSpec) -> bool {
+        self.enable_event.as_ref() == Some(event) && self.disable_event.as_ref() == Some(event)
+    }
+}
+
 /// A button of the combinations with the MIDI event that presses it.
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct LearnedButton {
     pub button: ConsoleButton,
     pub event: MidiEventSpec,
+}
+
+/// Something on the console that a MIDI event or a key can switch or press.
+#[derive(Serialize, Deserialize, ToSchema, Clone, Debug, PartialEq, Eq)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum Control {
+    /// A stop, for the keyboard with this channel
+    Stop {
+        index: usize,
+        channel: u8,
+    },
+    Tremulant {
+        id: String,
+    },
+    Button {
+        button: ConsoleButton,
+    },
+}
+
+/// A control with the key of the computer that presses it.
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct LearnedKey {
+    pub control: Control,
+    pub key: String,
+}
+
+/// Everything that presses a control.
+#[derive(Clone, Debug, PartialEq)]
+pub struct LearnedControl {
+    pub control: Control,
+    /// Two if one switches it on and the other one off
+    pub events: Vec<MidiEventSpec>,
+    pub key: Option<String>,
 }
 
 /// Unified action type returned when checking events
@@ -37,6 +78,8 @@ pub enum ControlAction {
         id: String,
         active: bool,
     },
+    /// Switches it to the other state
+    Toggle(Control),
     PressButton(ConsoleButton),
 }
 
@@ -57,6 +100,9 @@ pub struct MidiControlMap {
     pub buttons: Vec<LearnedButton>,
 
     #[serde(default)]
+    pub keys: Vec<LearnedKey>,
+
+    #[serde(default)]
     pub keyboards: KeyboardInputs,
 
     #[serde(default)]
@@ -74,6 +120,7 @@ impl MidiControlMap {
             tremulants: HashMap::new(),
             presets: HashMap::new(),
             buttons: Vec::new(),
+            keys: Vec::new(),
             keyboards: KeyboardInputs::new(),
             swell_pedals: PedalInputs::new(),
             files: BTreeMap::new(),
@@ -163,6 +210,13 @@ impl MidiControlMap {
         self.buttons.retain(|learned| {
             !matches!(&learned.button, ConsoleButton::Divisional { keyboard, .. } if keyboard == keyboard_id)
         });
+        self.keys.retain(|learned| match &learned.control {
+            Control::Stop { channel, .. } => *channel != internal_channel,
+            Control::Button {
+                button: ConsoleButton::Divisional { keyboard, .. },
+            } => keyboard != keyboard_id,
+            _ => true,
+        });
         self.keyboards.remove(&internal_channel);
         for route in self
             .files
@@ -233,6 +287,138 @@ impl MidiControlMap {
         Some(&buttons.find(|learned| learned.button == *button)?.event)
     }
 
+    /// Forgets the stops that an added manual can't play any more.
+    pub fn retain_stops_of(&mut self, internal_channel: u8, stops: &BTreeSet<usize>) {
+        for (index, controls) in &mut self.stops {
+            if !stops.contains(index) {
+                controls.remove(&internal_channel);
+            }
+        }
+        self.keys.retain(|learned| match &learned.control {
+            Control::Stop { index, channel } => {
+                *channel != internal_channel || stops.contains(index)
+            }
+            _ => true,
+        });
+    }
+
+    /// Lists all controls that something was learned for.
+    pub fn list_controls(&self) -> Vec<LearnedControl> {
+        let stops = self.stops.iter().flat_map(|(&index, controls)| {
+            let channels = controls.keys();
+            channels.map(move |&channel| Control::Stop { index, channel })
+        });
+        let tremulants = self.tremulants.keys();
+        let tremulants = tremulants.map(|id| Control::Tremulant { id: id.clone() });
+        let buttons = self.buttons.iter().map(|learned| Control::Button {
+            button: learned.button.clone(),
+        });
+        let mut controls: Vec<Control> = stops.chain(tremulants).chain(buttons).collect();
+        for learned in &self.keys {
+            if !controls.contains(&learned.control) {
+                controls.push(learned.control.clone());
+            }
+        }
+        let learned = controls.into_iter().map(|control| LearnedControl {
+            events: self.list_events(&control),
+            key: self.find_key(&control).map(str::to_string),
+            control,
+        });
+        learned
+            .filter(|learned| !learned.events.is_empty() || learned.key.is_some())
+            .collect()
+    }
+
+    fn list_events(&self, control: &Control) -> Vec<MidiEventSpec> {
+        let pair = match control {
+            Control::Stop { index, channel } => self.stops.get(index).and_then(|c| c.get(channel)),
+            Control::Tremulant { id } => self.tremulants.get(id),
+            Control::Button { button } => {
+                return self
+                    .find_button_event(button)
+                    .cloned()
+                    .into_iter()
+                    .collect();
+            }
+        };
+        let Some(pair) = pair else {
+            return Vec::new();
+        };
+        let mut events: Vec<_> = [&pair.enable_event, &pair.disable_event]
+            .into_iter()
+            .flatten()
+            .cloned()
+            .collect();
+        events.dedup();
+        events
+    }
+
+    fn find_key(&self, control: &Control) -> Option<&str> {
+        let mut keys = self.keys.iter();
+        Some(&keys.find(|learned| learned.control == *control)?.key)
+    }
+
+    pub fn find_control_of_key(&self, key: &str) -> Option<&Control> {
+        let mut keys = self.keys.iter();
+        Some(&keys.find(|learned| learned.key == key)?.control)
+    }
+
+    pub fn list_controls_of_event(&self, event: &MidiEventSpec) -> Vec<Control> {
+        let controls = self.list_controls().into_iter();
+        controls
+            .filter(|learned| learned.events.iter().any(|e| e.is_same_button(event)))
+            .map(|learned| learned.control)
+            .collect()
+    }
+
+    /// Lets the event press this control and nothing else.
+    pub fn learn_event(&mut self, control: Control, event: MidiEventSpec) {
+        let stops = self.stops.values_mut().flat_map(HashMap::values_mut);
+        for pair in stops.chain(self.tremulants.values_mut()) {
+            for slot in [&mut pair.enable_event, &mut pair.disable_event] {
+                if slot.as_ref().is_some_and(|e| e.is_same_button(&event)) {
+                    *slot = None;
+                }
+            }
+        }
+        self.buttons
+            .retain(|learned| !learned.event.is_same_button(&event));
+
+        let pair = match control {
+            Control::Stop { index, channel } => self
+                .stops
+                .entry(index)
+                .or_default()
+                .entry(channel)
+                .or_default(),
+            Control::Tremulant { id } => self.tremulants.entry(id).or_default(),
+            Control::Button { button } => return self.learn_button(button, event),
+        };
+        // The same event for both switches to the other state
+        pair.enable_event = Some(event.clone());
+        pair.disable_event = Some(event);
+    }
+
+    /// Lets the key press this control and nothing else.
+    pub fn learn_key(&mut self, control: Control, key: &str) {
+        self.clear_key(&control);
+        self.keys.retain(|learned| learned.key != key);
+        let key = key.to_string();
+        self.keys.push(LearnedKey { control, key });
+    }
+
+    pub fn clear_events(&mut self, control: &Control) {
+        match control {
+            Control::Stop { index, channel } => self.clear_stop(*index, *channel),
+            Control::Tremulant { id } => self.clear_tremulant(id),
+            Control::Button { button } => self.clear_button(button),
+        }
+    }
+
+    pub fn clear_key(&mut self, control: &Control) {
+        self.keys.retain(|learned| learned.control != *control);
+    }
+
     /// An input can only play one keyboard, so it's taken away from any other one.
     /// A pedal only moves the enclosure it was assigned to last.
     pub fn learn_swell_pedal(&mut self, enclosure_id: String, input: PedalInput) {
@@ -266,6 +452,13 @@ impl MidiControlMap {
         // Check Stops
         for (stop_idx, channel_map) in &self.stops {
             for (internal_channel, control) in channel_map {
+                if control.is_toggled_by(incoming) {
+                    actions.push(ControlAction::Toggle(Control::Stop {
+                        index: *stop_idx,
+                        channel: *internal_channel,
+                    }));
+                    continue;
+                }
                 if let Some(trigger) = &control.enable_event {
                     if trigger == incoming {
                         actions.push(ControlAction::SetStop {
@@ -289,6 +482,12 @@ impl MidiControlMap {
 
         // Check Tremulants
         for (trem_id, control) in &self.tremulants {
+            if control.is_toggled_by(incoming) {
+                actions.push(ControlAction::Toggle(Control::Tremulant {
+                    id: trem_id.clone(),
+                }));
+                continue;
+            }
             if let Some(trigger) = &control.enable_event {
                 if trigger == incoming {
                     actions.push(ControlAction::SetTremulant {
@@ -380,5 +579,98 @@ mod tests {
         assert_eq!(map.stops[&0][&2].disable_event, event(3));
         // A stop without a keyboard belongs to the first manual, as in the learn window
         assert_eq!(map.stops[&1].keys().collect::<Vec<_>>(), [&1]);
+    }
+
+    fn note(note: u8) -> MidiEventSpec {
+        MidiEventSpec::Note {
+            channel: 0,
+            note,
+            is_note_off: false,
+        }
+    }
+
+    #[test]
+    fn a_learned_event_switches_a_stop_to_the_other_state() {
+        let mut map = MidiControlMap::default();
+        let stop = Control::Stop {
+            index: 3,
+            channel: 1,
+        };
+        map.learn_event(stop.clone(), note(36));
+        let actions = map.check_event(&note(36));
+        assert_eq!(actions, [ControlAction::Toggle(stop.clone())]);
+        assert_eq!(map.list_controls()[0].events, [note(36)]);
+    }
+
+    #[test]
+    fn separate_events_still_switch_a_stop_on_and_off() {
+        let mut map = MidiControlMap::default();
+        map.learn_stop(3, 1, note(36), true);
+        map.learn_stop(3, 1, note(37), false);
+        let set = |active| ControlAction::SetStop {
+            index: 3,
+            internal_channel: 1,
+            active,
+        };
+        assert_eq!(map.check_event(&note(36)), [set(true)]);
+        assert_eq!(map.check_event(&note(37)), [set(false)]);
+        assert_eq!(map.list_controls()[0].events, [note(36), note(37)]);
+    }
+
+    #[test]
+    fn an_input_only_presses_what_it_was_learned_for_last() {
+        let mut map = MidiControlMap::default();
+        let stop = Control::Stop {
+            index: 3,
+            channel: 1,
+        };
+        let button = Control::Button {
+            button: ConsoleButton::Set,
+        };
+        map.learn_event(stop.clone(), note(36));
+        map.learn_key(stop.clone(), "F1");
+        map.learn_event(button.clone(), note(36));
+        map.learn_key(button.clone(), "F1");
+        assert_eq!(map.list_controls_of_event(&note(36)), [button.clone()]);
+        assert_eq!(map.find_control_of_key("F1"), Some(&button));
+        assert_eq!(map.list_controls().len(), 1);
+
+        map.clear_events(&button);
+        assert_eq!(map.list_controls()[0].key.as_deref(), Some("F1"));
+        map.clear_key(&button);
+        assert!(map.list_controls().is_empty());
+    }
+
+    #[test]
+    fn letting_a_button_go_does_nothing_for_the_stop_that_had_it_before() {
+        let release = MidiEventSpec::Note {
+            channel: 0,
+            note: 36,
+            is_note_off: true,
+        };
+        let mut map = MidiControlMap::default();
+        map.learn_stop(3, 1, note(36), true);
+        map.learn_stop(3, 1, release.clone(), false);
+        map.learn_stop(4, 1, release.clone(), false);
+        assert_eq!(map.list_controls_of_event(&note(36)).len(), 2);
+        let stop = Control::Stop {
+            index: 5,
+            channel: 1,
+        };
+        map.learn_event(stop.clone(), note(36));
+        assert_eq!(map.check_event(&release), []);
+        assert_eq!(map.list_controls_of_event(&note(36)), [stop]);
+    }
+
+    #[test]
+    fn keys_of_a_removed_manual_are_forgotten() {
+        let mut map = MidiControlMap::default();
+        let stop = |index| Control::Stop { index, channel: 5 };
+        map.learn_key(stop(1), "F1");
+        map.learn_key(stop(2), "F2");
+        map.retain_stops_of(5, &BTreeSet::from([2]));
+        assert_eq!(map.keys.len(), 1);
+        map.remove_keyboard(5, "added");
+        assert!(map.keys.is_empty());
     }
 }

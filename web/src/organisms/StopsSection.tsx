@@ -5,13 +5,13 @@ import { Button } from '../atoms/button'
 import { Tile } from '../atoms/Tile'
 import { attempt } from '../lib/actions'
 import { api, type Coupler, type Keyboard, type Stop } from '../lib/api'
-import { sendCommand, startLearning } from '../lib/connection'
+import { sendCommand } from '../lib/connection'
 import { listPlayed, stopKey } from '../lib/crescendo'
 import { type Division, isStopOn, listColumns, listDivisions, stopName } from '../lib/format'
 import { t } from '../lib/i18n'
 import { patch, refresh, useCouplers, useEnclosures, useKeyboards, useStops, useTremulants } from '../lib/queries'
-import { ActionDialog } from './ActionDialog'
 import { ChooseStopsDialog } from './ChooseStopsDialog'
+import { ControlDialog } from './ControlDialog'
 import { CrescendoCard } from './CrescendoCard'
 import { LearnableButton } from './LearnableButton'
 import { SwellPedal } from './SwellPedal'
@@ -58,8 +58,7 @@ export const StopsSection = ({ channel }: StopsSectionProps) => {
   const divisions = listDivisions(stops, couplers, keyboards)
   const tremulantsOf = ({ name, added }: Division) => (added ? [] : tremulants.filter(({ keyboard }) => keyboard === name))
   const otherTremulants = tremulants.filter(tremulant => !divisions.some(division => tremulantsOf(division).includes(tremulant)))
-  const learn = (is_enable: boolean) =>
-    selected && void startLearning({ target: 'stop', stop_index: selected.stop.index, channel: selected.channel, is_enable })
+  const firstManual = keyboards.find(({ is_pedal }) => !is_pedal)?.channel ?? 0
 
   return (
     <div className="flex flex-col gap-4">
@@ -91,7 +90,11 @@ export const StopsSection = ({ channel }: StopsSectionProps) => {
                         )}
                         onTap={() => void setStop(stop, played, !active)}
                         onLongPress={() =>
-                          setSelected({ stop, keyboard: added?.name ?? stop.keyboard ?? '', channel: played ?? stop.channel ?? 0 })
+                          setSelected({
+                            stop,
+                            keyboard: added?.name ?? stop.keyboard ?? '',
+                            channel: played ?? stop.channel ?? firstManual
+                          })
                         }>
                         <span className="max-w-full flex-auto truncate">{added ? stop.name : stopName(stop)}</span>
                       </Tile>
@@ -158,26 +161,11 @@ export const StopsSection = ({ channel }: StopsSectionProps) => {
           </section>
         ))}
       {selected && (
-        <ActionDialog
+        <ControlDialog
+          control={{ kind: 'stop', index: selected.stop.index, channel: selected.channel }}
           title={selected.stop.name}
           description={channel === null ? selected.keyboard : t('stop_actions_channel_fmt', { num: channel + 1 })}
           onClose={() => setSelected(undefined)}
-          actions={[
-            { label: t('stop_action_learn_enable'), onSelect: () => learn(true) },
-            { label: t('stop_action_learn_disable'), onSelect: () => learn(false) },
-            {
-              label: t('stop_action_clear'),
-              variant: 'destructive',
-              onSelect: () =>
-                void attempt(
-                  () => api.clearStopBinding(selected.stop.index, selected.channel),
-                  'err_clear_fmt',
-                  channel === null
-                    ? t('toast_cleared_tremulant_fmt', { name: selected.stop.name })
-                    : t('toast_cleared_stop_fmt', { name: selected.stop.name, num: selected.channel + 1 })
-                )
-            }
-          ]}
         />
       )}
       {choosing && <ChooseStopsDialog manual={choosing} onClose={() => setChoosing(undefined)} />}

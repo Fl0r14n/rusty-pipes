@@ -4,7 +4,9 @@ use std::path::PathBuf;
 use std::sync::mpsc::Sender;
 use std::time::Instant;
 
-use crate::recordings::RecordingFormat;
+use crate::{
+    control_learning::LearningState, midi_control::Control, recordings::RecordingFormat,
+};
 
 /// Change hints broadcast to connected web clients. The server sends a hint
 /// and the client refetches the relevant REST endpoint, unless the message
@@ -66,6 +68,16 @@ pub enum WsMessage {
         state: String,
         target_name: Option<String>,
         event_description: Option<String>,
+    },
+    /// What the MIDI events and keys press
+    ControlsChanged,
+    /// How far learning an input for a control is
+    ControlLearning {
+        control: Control,
+        state: LearningState,
+        input: Option<String>,
+        /// What the input is used for already, or why it can't be used
+        detail: Option<String>,
     },
     /// Periodic update from the organ-loading thread, mirroring the local
     /// progress bar. Web clients connected to the (single, long-lived)
@@ -171,6 +183,11 @@ pub enum TuiMessage {
     /// Takes the positions to jump to, in seconds
     MidiSeekChannel(Sender<u32>),
     MidiSysEx(Vec<u8>),
+    /// A control change that isn't a note or an assigned pedal. (controller, value, channel for
+    /// learned controls)
+    MidiController(u8, u8, u8),
+    /// (program, channel for learned controls)
+    MidiProgram(u8, u8),
     /// An assigned swell pedal was moved. (index of the enclosure, position)
     MidiEnclosure(usize, u8),
     ForceClose,

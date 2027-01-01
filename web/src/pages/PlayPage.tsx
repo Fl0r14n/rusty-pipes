@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { Button } from '../atoms/button'
 import { attempt } from '../lib/actions'
 import { api } from '../lib/api'
+import { useLearnedKeys } from '../lib/controls'
 import { channelChoices } from '../lib/format'
 import { t } from '../lib/i18n'
 import { useAudio, useCombinations, useConcerts, useCouplers, useMidiFile, useOrgan, useStops } from '../lib/queries'
@@ -35,6 +36,7 @@ export const PlayPage = ({ tab, onTabChange }: PlayPageProps) => {
   const { data: combinations } = useCombinations()
   const { data: concerts } = useConcerts()
   const recordingSince = audio?.recording_since ?? null
+  useLearnedKeys()
   const [chosenChannel, setChannel] = useState(0)
   const hasOwnKeyboards = stops.some(stop => stop.channel !== null)
   const channel = hasOwnKeyboards ? null : chosenChannel

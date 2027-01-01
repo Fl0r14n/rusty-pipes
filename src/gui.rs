@@ -16,6 +16,7 @@ use crate::{
     app_state::{AppState, describe_file_channel},
     combinations::preset_button,
     config::MidiEventSpec, // Import the new Enum
+    control_learning::find_preset_slot,
     gui_keyboards::KeyboardsUi,
     gui_midi_learn::{LearnTarget, MidiLearnState, draw_midi_learn_modal},
     gui_organ_manager::OrganManagerUi,
@@ -271,37 +272,32 @@ impl App for EguiApp {
                 }
             }
 
-            // --- Function Keys ---
-
-            let function_keys = [
-                egui::Key::F1,
-                egui::Key::F2,
-                egui::Key::F3,
-                egui::Key::F4,
-                egui::Key::F5,
-                egui::Key::F6,
-                egui::Key::F7,
-                egui::Key::F8,
-                egui::Key::F9,
-                egui::Key::F10,
-                egui::Key::F11,
-                egui::Key::F12,
-            ];
-            for (i, &key) in function_keys.iter().enumerate() {
-                if input.key_pressed(key) {
-                    if input.modifiers.shift {
-                        self.preset_save_slot = i;
-                        self.preset_save_name = presets[i].as_ref().map_or_else(
-                            || t!("gui.default_preset_name_fmt", num = i + 1).to_string(),
-                            |name| name.clone(),
-                        );
-                        self.show_preset_save_modal = true;
-                    } else {
-                        let mut app_state = self.app_state.lock().unwrap();
-                        if let Err(e) = app_state.press_button(preset_button(i), &self.audio_tx) {
-                            app_state
-                                .add_midi_log(t!("errors.recall_preset_fail", err = e).to_string());
-                        }
+            // --- Learned keys, and the function keys for the first combinations ---
+            let is_typing = ctx.memory(|m| m.focused().is_some());
+            for event in &input.events {
+                let egui::Event::Key {
+                    key,
+                    pressed: true,
+                    repeat: false,
+                    modifiers,
+                    ..
+                } = event
+                else {
+                    continue;
+                };
+                let slot = find_preset_slot(*key);
+                if let Some(slot) = slot.filter(|_| modifiers.shift) {
+                    self.preset_save_slot = slot;
+                    self.preset_save_name = presets[slot].as_ref().map_or_else(
+                        || t!("gui.default_preset_name_fmt", num = slot + 1).to_string(),
+                        |name| name.clone(),
+                    );
+                    self.show_preset_save_modal = true;
+                } else if slot.is_some() || (!is_typing && modifiers.is_none()) {
+                    let mut app_state = self.app_state.lock().unwrap();
+                    if let Err(e) = app_state.press_key(*key, &self.audio_tx) {
+                        app_state
+                            .add_midi_log(t!("errors.recall_preset_fail", err = e).to_string());
                     }
                 }
             }

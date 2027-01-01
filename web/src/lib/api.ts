@@ -46,6 +46,19 @@ export type ConsoleButton =
   | { kind: 'divisional'; keyboard: string; number: number }
   | { kind: 'coupler'; id: string }
 
+/** Something that a MIDI event or a key can switch or press */
+export type Control =
+  { kind: 'stop'; index: number; channel: number } | { kind: 'tremulant'; id: string } | { kind: 'button'; button: ConsoleButton }
+
+export interface LearnedControl {
+  control: Control
+  /** Two if one switches it on and the other one off */
+  events: string[]
+  key: string | null
+}
+
+export type LearnedPart = 'events' | 'key'
+
 export interface PieceSection {
   /** 0 for a new one */
   id: number
@@ -253,12 +266,7 @@ export interface Translations {
   languages: { code: string; native_name: string; flag: string }[]
 }
 
-export type LearnTarget =
-  | { target: 'stop'; stop_index: number; channel: number; is_enable: boolean }
-  | { target: 'tremulant'; tremulant_id: string; is_enable: boolean }
-  | { target: 'button'; button: ConsoleButton }
-  | { target: 'keyboard'; channel: number }
-  | { target: 'enclosure'; enclosure_id: string }
+export type LearnTarget = { target: 'keyboard'; channel: number } | { target: 'enclosure'; enclosure_id: string }
 
 const request = async <T>(method: string, path: string, body?: unknown) => {
   const response = await fetch(path, {
@@ -357,9 +365,13 @@ export const api = {
   deleteRecording: (name: string) => remove(`/recordings/${encodeURIComponent(name)}`),
   startLearning: (target: LearnTarget) => request<{ target_name: string | null }>('POST', '/midi-learn/start', target),
   cancelLearning: () => post('/midi-learn/cancel'),
-  clearStopBinding: (index: number, channel: number) => remove(`/midi-bindings/stop/${index}/${channel}`),
-  clearTremulantBinding: (id: string) => remove(`/midi-bindings/tremulant/${encodeURIComponent(id)}`),
-  clearButtonBinding: (button: ConsoleButton) => remove('/midi-bindings/button', button),
+  controls: () => get<LearnedControl[]>('/controls'),
+  pressControl: (control: Control) => post('/controls/press', control),
+  learnControl: (control: Control) => post('/controls/learn', control),
+  learnKey: (key: string) => post('/controls/learn/key', { key }),
+  confirmLearning: () => post('/controls/learn/confirm'),
+  cancelControlLearning: (control: Control) => post('/controls/learn/cancel', control),
+  clearControl: (control: Control, part?: LearnedPart) => remove('/controls', { control, part }),
   clearKeyboardBinding: (channel: number) => remove(`/midi-bindings/keyboard/${channel}`),
 
   config: () => get<Config>('/config'),
