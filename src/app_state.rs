@@ -2,7 +2,7 @@ use crate::{
     app::{AppMessage, TuiMessage, WsMessage},
     combinations::{Combination, Combinations, ConsoleButton, MAX_NUMBER, TypedNumber},
     concerts::{Concerts, Place},
-    config::{LcdDisplayConfig, MidiDeviceConfig, MidiEventSpec, load_settings, save_settings},
+    config::{LcdDisplayConfig, MidiDeviceConfig, MidiEventSpec, change_settings_later},
     input::KeyboardLayout,
     console_settings::{AddedManual, ConsoleSettings},
     control_learning::{ControlLearning, ControllerButtons},
@@ -133,6 +133,8 @@ pub struct AppState {
     pub octave_offset: i8, // Octave offset for computer keyboard input
     pub reverb_mix: f32,
     pub reverb_file: Option<PathBuf>,
+    /// What the player chose, also if the file can't be used right now
+    pub reverb_choice: Option<PathBuf>,
     /// IDs of the couplers that are on
     pub active_couplers: BTreeSet<String>,
     sounding_pipes: SoundingPipes,
@@ -384,6 +386,7 @@ impl AppState {
             octave_offset: 0,
             reverb_mix: 0.0,
             reverb_file: None,
+            reverb_choice: None,
             active_couplers: BTreeSet::new(),
             sounding_pipes: SoundingPipes::default(),
             enclosure_positions,
@@ -664,32 +667,37 @@ impl AppState {
     }
 
     pub fn persist_settings(&self) {
-        // Snapshot the fields we want to persist, then perform load+save off-thread.
         // Callers typically hold the AppState mutex while invoking this; doing disk I/O
         // synchronously here would block the audio thread, REST handlers, and the UI.
         let gain = self.gain;
         let polyphony = self.polyphony;
+        let reverb_mix = self.reverb_mix;
         let lcd_displays = self.lcd_displays.clone();
         let recording_format = self.recording_format;
 
-        std::thread::spawn(move || {
-            let mut settings = load_settings().unwrap_or_default();
+        change_settings_later(move |settings| {
             settings.gain = gain;
             settings.polyphony = polyphony;
+            settings.reverb_mix = reverb_mix;
             settings.lcd_displays = lcd_displays;
             settings.recording_format = recording_format;
-            if let Err(e) = save_settings(&settings) {
-                log::error!("Failed to persist settings: {}", e);
-            }
         });
     }
 
-    /// Chooses the reverb file, or no reverb.
-    pub fn select_reverb(&mut self, file: Option<PathBuf>, audio_tx: &Sender<AppMessage>) {
+    /// Chooses the reverb file, or no reverb, and remembers it for the next start.
+    pub fn choose_reverb(&mut self, file: Option<PathBuf>, audio_tx: &Sender<AppMessage>) {
         // Without a mix, the chosen reverb would be silent
         if file.is_some() && self.reverb_mix == 0.0 {
             self.reverb_mix = 0.3;
         }
+        self.reverb_choice = file.clone();
+        self.select_reverb(file.clone(), audio_tx);
+        self.persist_settings();
+        change_settings_later(move |settings| settings.ir_file = file);
+    }
+
+    /// Chooses the reverb file, or no reverb.
+    pub fn select_reverb(&mut self, file: Option<PathBuf>, audio_tx: &Sender<AppMessage>) {
         let _ = audio_tx.send(AppMessage::SetReverbIr(file.clone()));
         let _ = audio_tx.send(AppMessage::SetReverbWetDry(self.reverb_mix));
         self.reverb_file = file;

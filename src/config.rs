@@ -4,7 +4,8 @@ use serde::{Deserialize, Serialize};
 use std::fmt;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, LazyLock, Mutex, mpsc};
+use std::thread;
 use std::time::Instant;
 use tokio::sync::broadcast;
 
@@ -372,14 +373,36 @@ pub fn save_settings(settings: &AppSettings) -> Result<()> {
     Ok(())
 }
 
+/// Changes some of the saved settings and keeps the others.
+pub fn change_settings(change: impl FnOnce(&mut AppSettings)) -> Result<()> {
+    // Two changes at once would undo each other
+    static FILE: Mutex<()> = Mutex::new(());
+    let _guard = FILE.lock().unwrap_or_else(|e| e.into_inner());
+    let mut settings = load_settings()?;
+    change(&mut settings);
+    save_settings(&settings)
+}
+
+/// The same without waiting for the disk. The changes are saved in the order they were made.
+pub fn change_settings_later(change: impl FnOnce(&mut AppSettings) + Send + 'static) {
+    type Change = Box<dyn FnOnce(&mut AppSettings) + Send>;
+    static QUEUE: LazyLock<mpsc::Sender<Change>> = LazyLock::new(|| {
+        let (tx, rx) = mpsc::channel::<Change>();
+        thread::spawn(move || {
+            for change in rx {
+                if let Err(e) = change_settings(change) {
+                    log::error!("Failed to persist settings: {:#}", e);
+                }
+            }
+        });
+        tx
+    });
+    let _ = QUEUE.send(Box::new(change));
+}
+
 /// Remembers the organ for the next start.
 pub fn save_organ_file(organ_file: &Path) -> Result<()> {
-    let mut settings = load_settings()?;
-    if settings.organ_file.as_deref() != Some(organ_file) {
-        settings.organ_file = Some(organ_file.to_path_buf());
-        save_settings(&settings)?;
-    }
-    Ok(())
+    change_settings(|settings| settings.organ_file = Some(organ_file.to_path_buf()))
 }
 
 /// Helper to get the Reverb directory, creating it if it doesn't exist.

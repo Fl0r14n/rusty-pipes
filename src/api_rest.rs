@@ -1717,7 +1717,7 @@ async fn set_reverb(body: web::Json<ReverbRequest>, data: web::Data<ApiData>) ->
 
     if idx < 0 {
         let mut state = play.app_state.lock().unwrap();
-        state.select_reverb(None, &play.audio_tx);
+        state.choose_reverb(None, &play.audio_tx);
         return HttpResponse::Ok().json(serde_json::json!({"status": "disabled"}));
     }
 
@@ -1729,7 +1729,7 @@ async fn set_reverb(body: web::Json<ReverbRequest>, data: web::Data<ApiData>) ->
     let (name, path) = &play.reverb_files[u_idx];
     {
         let mut state = play.app_state.lock().unwrap();
-        state.select_reverb(Some(path.clone()), &play.audio_tx);
+        state.choose_reverb(Some(path.clone()), &play.audio_tx);
         state.add_midi_log(format!("API: Reverb set to '{}'", name));
     }
     HttpResponse::Ok().json(serde_json::json!({"status": "success", "reverb": name}))
@@ -3415,14 +3415,9 @@ async fn config_set_locale(
     // setting sticks if the user changes language in play mode (where
     // the config UI's save path never fires) or quits without going
     // through Start. Read-modify-write so we don't clobber other fields.
-    match config::load_settings() {
-        Ok(mut settings) => {
-            settings.locale = Some(body.locale.clone());
-            if let Err(e) = config::save_settings(&settings) {
-                log::warn!("Failed to persist locale: {}", e);
-            }
-        }
-        Err(e) => log::warn!("Failed to load settings before locale persist: {}", e),
+    let locale = body.locale.clone();
+    if let Err(e) = config::change_settings(|settings| settings.locale = Some(locale)) {
+        log::warn!("Failed to persist locale: {}", e);
     }
 
     broadcast(&data, WsMessage::Refetch);

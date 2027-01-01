@@ -760,12 +760,12 @@ impl EguiApp {
                             .selected_text(current_name)
                             .show_ui(ui, |ui| {
                                 if ui.selectable_label(reverb_file.is_none(), t!("gui.no_reverb")).clicked() {
-                                    self.app_state.lock().unwrap().select_reverb(None, &self.audio_tx);
+                                    self.app_state.lock().unwrap().choose_reverb(None, &self.audio_tx);
                                 }
 
                                 for (name, path) in &self.reverb_files {
                                     if ui.selectable_label(reverb_file.as_ref() == Some(path), name).clicked() {
-                                        self.app_state.lock().unwrap().select_reverb(Some(path.clone()), &self.audio_tx);
+                                        self.app_state.lock().unwrap().choose_reverb(Some(path.clone()), &self.audio_tx);
                                     }
                                 }
                             });
