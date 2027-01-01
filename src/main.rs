@@ -46,6 +46,7 @@ mod midi_file;
 mod midi_keyboards;
 mod midi_recorder;
 mod organ;
+mod organ_cache;
 mod organ_combinations;
 mod organ_couplers;
 mod organ_flac;
