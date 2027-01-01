@@ -2,7 +2,7 @@ use anyhow::{Context, Result, anyhow};
 use bytemuck::{cast_slice, cast_slice_mut};
 use rayon::prelude::*;
 use rust_i18n::t;
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fs;
 use std::io::{BufReader, BufWriter, Read, Write};
 use std::path::{Path, PathBuf};
@@ -232,6 +232,47 @@ pub struct Rank {
     pub probes: Arc<[SoundProbe]>,
 }
 
+impl Rank {
+    /// Whether these keys play all pipes of the rank, each at its own note.
+    pub fn is_whole(&self, note_of_key: &BTreeMap<u8, u8>) -> bool {
+        note_of_key.len() == self.pipes.len() && note_of_key.iter().all(|(key, note)| key == note)
+    }
+
+    /// Returns a rank for a stop that plays only some of the pipes, or plays them with other keys.
+    pub fn borrow_pipes(&self, id_str: String, note_of_key: &BTreeMap<u8, u8>) -> Rank {
+        let to_pipe = |(key, note): (&u8, &u8)| Some((*key, self.pipes.get(note)?.clone()));
+        let pipes: HashMap<u8, Pipe> = note_of_key.iter().filter_map(to_pipe).collect();
+        // The same pipes sound like a 4' if the keys are an octave lower
+        let shift = f32::from(find_usual_shift(note_of_key));
+        Rank {
+            name: self.name.clone(),
+            id_str,
+            division_id: self.division_id.clone(),
+            first_midi_note: pipes.keys().min().copied().unwrap_or(0),
+            pipe_count: pipes.len(),
+            windchest_group_id: self.windchest_group_id.clone(),
+            enclosures: Arc::clone(&self.enclosures),
+            pipes,
+            length: self.length.map(|length| length * 2f32.powf(shift / 12.0)),
+            probes: Default::default(),
+            ..*self
+        }
+    }
+}
+
+/// How many keys most pipes are played above their own one. Some differ, such as a lowest octave
+/// that repeats the one above.
+fn find_usual_shift(note_of_key: &BTreeMap<u8, u8>) -> i16 {
+    let mut counts: BTreeMap<i16, usize> = BTreeMap::new();
+    for (key, note) in note_of_key {
+        *counts
+            .entry(i16::from(*key) - i16::from(*note))
+            .or_default() += 1;
+    }
+    let most = counts.into_iter().max_by_key(|(_, count)| *count);
+    most.map_or(0, |(shift, _)| shift)
+}
+
 /// The length in feet for a harmonic number of an organ definition, which counts from 64'.
 pub fn parse_length(harmonic_number: &str) -> Option<f32> {
     let number: f32 = harmonic_number.trim().parse().ok()?;
@@ -299,6 +340,20 @@ pub struct Pipe {
     pub pitch_tuning_cents: f32,
     pub releases: Vec<ReleaseSample>,
     pub preloaded_bytes: Option<Arc<PreloadedSample>>,
+}
+
+#[cfg(test)]
+impl Pipe {
+    pub fn new_test(note: u8) -> Self {
+        Self {
+            id: PipeId::new(),
+            attack_sample_path: format!("missing {}", note).into(),
+            gain_db: 0.0,
+            pitch_tuning_cents: 0.0,
+            releases: Vec::new(),
+            preloaded_bytes: None,
+        }
+    }
 }
 
 /// Represents a release sample and its trigger condition.
@@ -1541,5 +1596,15 @@ mod tests {
         assert_eq!(manual.key_range(), (36, 61));
         manual.is_pedal = true;
         assert_eq!(manual.key_range(), (36, 32));
+    }
+
+    #[test]
+    fn ignores_a_repeated_octave_for_the_length() {
+        let repeated: BTreeMap<u8, u8> = (36..=96)
+            .map(|k| (k, k.max(48) + 12 * u8::from(k < 48)))
+            .collect();
+        assert_eq!(find_usual_shift(&repeated), 0);
+        let lower: BTreeMap<u8, u8> = (48..=67).map(|key| (key, key - 12)).collect();
+        assert_eq!(find_usual_shift(&lower), 12);
     }
 }

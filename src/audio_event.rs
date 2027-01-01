@@ -415,7 +415,7 @@ pub fn process_message(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::organ::{Pipe, PipeId, Rank, Stop};
+    use crate::organ::{Pipe, Rank, Stop};
 
     struct Player {
         organ: Arc<Organ>,
@@ -430,15 +430,8 @@ mod tests {
     impl Player {
         /// A manual stop, and a pedal stop that plays its pipes an octave lower
         fn new(is_percussive: bool) -> Self {
-            let pipe = |note: u8| Pipe {
-                id: PipeId::new(),
-                attack_sample_path: format!("missing {}", note).into(),
-                gain_db: 0.0,
-                pitch_tuning_cents: 0.0,
-                releases: Vec::new(),
-                preloaded_bytes: None,
-            };
-            let own: HashMap<u8, Pipe> = (36..=72).map(|note| (note, pipe(note))).collect();
+            let own: HashMap<u8, Pipe> =
+                (36..=72).map(|note| (note, Pipe::new_test(note))).collect();
             let borrowed = own.iter().filter(|(note, _)| **note >= 48);
             let borrowed = borrowed
                 .map(|(note, pipe)| (note - 12, pipe.clone()))
