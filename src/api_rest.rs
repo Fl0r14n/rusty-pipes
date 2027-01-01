@@ -28,6 +28,7 @@ use crate::config::{
     load_organ_library,
 };
 use crate::crescendo::MAX_STEPS;
+use crate::crescendo_order::rank_stops;
 use crate::gui_config::build_runtime_config;
 use crate::midi_control::Control;
 use crate::midi_file::read_midi_file;
@@ -709,6 +710,7 @@ macro_rules! require_config {
         change_pedal,
         change_step,
         take_step,
+        fill_steps,
         remove_pedal,
         set_pedal_order,
         clear_enclosure_binding,
@@ -1974,6 +1976,36 @@ async fn take_step(path: web::Path<(String, u8)>, data: web::Data<ApiData>) -> i
     let (id, step) = path.into_inner();
     let mut state = play.app_state.lock().unwrap();
     match state.take_step(&id, step, &play.audio_tx) {
+        Ok(()) => HttpResponse::Ok().json(serde_json::json!({"status": "success"})),
+        Err(e) => HttpResponse::BadRequest().body(e.to_string()),
+    }
+}
+
+/// Replaces all steps of a crescendo pedal by the stops of the organ from soft to loud. Their
+/// samples are measured for it, which takes a moment.
+#[utoipa::path(
+    post, path = "/pedals/{pedal_id}/fill", tag = "Stops",
+    params(("pedal_id" = String, Path, description = "Enclosure ID of the pedal")),
+    responses((status = 200), (status = 400))
+)]
+async fn fill_steps(path: web::Path<String>, data: web::Data<ApiData>) -> impl Responder {
+    let play = require_play!(data);
+    let organ = Arc::clone(&play.app_state.lock().unwrap().organ);
+    let ranked = match web::block(move || rank_stops(&organ)).await {
+        Ok(Ok(ranked)) => ranked,
+        Ok(Err(e)) => return HttpResponse::InternalServerError().body(e.to_string()),
+        Err(e) => return HttpResponse::InternalServerError().body(e.to_string()),
+    };
+    if ranked.is_empty() {
+        return HttpResponse::BadRequest().body("The stops can't be measured");
+    }
+    // The organ may have been closed or loaded again in the meantime
+    let current = require_play!(data);
+    if !Arc::ptr_eq(&current.app_state, &play.app_state) {
+        return HttpResponse::Conflict().body("Another organ has been loaded");
+    }
+    let mut state = play.app_state.lock().unwrap();
+    match state.fill_steps(&path, &ranked, &play.audio_tx) {
         Ok(()) => HttpResponse::Ok().json(serde_json::json!({"status": "success"})),
         Err(e) => HttpResponse::BadRequest().body(e.to_string()),
     }
@@ -3986,6 +4018,7 @@ pub fn start_api_server(
                     "/pedals/{pedal_id}/steps/{step}/take",
                     web::post().to(take_step),
                 )
+                .route("/pedals/{pedal_id}/fill", web::post().to(fill_steps))
                 .route(
                     "/midi-bindings/enclosure/{enclosure_id}",
                     web::delete().to(clear_enclosure_binding),

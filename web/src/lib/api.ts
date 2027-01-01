@@ -314,6 +314,8 @@ export const api = {
   changeStep: (id: string, step: number, change: ({ stop: number; channel?: number } | { coupler: string }) & { active: boolean }) =>
     post(`/pedals/${encodeURIComponent(id)}/steps/${step}`, change),
   takeStep: (id: string, step: number) => post(`/pedals/${encodeURIComponent(id)}/steps/${step}/take`),
+  /** Measures the stops, which takes a moment */
+  fillSteps: (id: string) => post(`/pedals/${encodeURIComponent(id)}/fill`),
   removePedal: (id: string) => remove(`/pedals/${encodeURIComponent(id)}`),
   /** From left to right, or none for the usual order */
   setPedalOrder: (ids: string[]) => post('/pedals/order', { ids }),

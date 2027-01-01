@@ -146,6 +146,9 @@ pub fn web_translations() -> Value {
     s.insert("steps_count".into(), t!("web.steps_count").into());
     s.insert("steps_hint".into(), t!("web.steps_hint").into());
     s.insert("step_take".into(), t!("web.step_take").into());
+    s.insert("steps_fill".into(), t!("web.steps_fill").into());
+    s.insert("steps_fill_ask".into(), t!("web.steps_fill_ask").into());
+    s.insert("steps_fill_hint".into(), t!("web.steps_fill_hint").into());
     s.insert("pedal_remove".into(), t!("web.pedal_remove").into());
     s.insert(
         "pedal_remove_hint".into(),

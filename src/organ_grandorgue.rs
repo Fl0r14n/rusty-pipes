@@ -11,6 +11,7 @@ use std::sync::{Mutex, mpsc};
 use crate::organ::{
     ConversionTask, CoupleThrough, Coupler, CouplerKind, Enclosure, Manual, Organ, Pipe, Rank,
     ReleaseSample, Stop, Switch, SwitchFunction, SwitchLogic, Tremulant, WindchestGroup,
+    parse_length,
 };
 use crate::organ_knobs::Knob;
 use crate::wav_converter;
@@ -754,6 +755,13 @@ where
         let windchest_group_id =
             get_prop("WindchestGroup", "windchestgroup", "").non_empty_or(None);
 
+        let harmonic_number = get_prop("HarmonicNumber", "harmonicnumber", "");
+        let length = parse_length(&get_prop(
+            "Pipe001HarmonicNumber",
+            "pipe001harmonicnumber",
+            &harmonic_number,
+        ));
+
         let tracker_delay_ms: u32 = 0;
         let mut pipes = HashMap::new();
 
@@ -945,6 +953,8 @@ where
                 microphone: None,
                 pipes,
                 is_percussive,
+                length,
+                probes: Default::default(),
             },
         );
     }

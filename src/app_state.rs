@@ -7,6 +7,7 @@ use crate::{
     console_settings::{AddedManual, ConsoleSettings},
     control_learning::{ControlLearning, ControllerButtons},
     crescendo::{AddedPedal, CrescendoKey},
+    crescendo_order::{RankedStop, spread},
     midi,
     midi_control::{ControlAction, MidiControlMap},
     midi_file::{
@@ -1172,6 +1173,19 @@ impl AppState {
         let pedal = self.find_added_pedal(id)?;
         Self::check_step(pedal, step)?;
         pedal.take(&organ, step, &stops, &couplers);
+        self.steps_changed(audio_tx)
+    }
+
+    /// Replaces the steps of a crescendo pedal by all stops, see `crescendo_order::rank_stops`.
+    pub fn fill_steps(
+        &mut self,
+        id: &str,
+        ranked: &[RankedStop],
+        audio_tx: &Sender<AppMessage>,
+    ) -> Result<()> {
+        let organ = Arc::clone(&self.organ);
+        let pedal = self.find_added_pedal(id)?;
+        pedal.fill(&organ, &spread(ranked, pedal.step_count));
         self.steps_changed(audio_tx)
     }
 
