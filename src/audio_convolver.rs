@@ -2,7 +2,7 @@ use anyhow::{Context, Result, anyhow};
 use fft_convolver::FFTConvolver;
 use std::fs::File;
 use std::io::BufReader;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use symphonia::core::codecs::audio::AudioDecoderOptions;
 use symphonia::core::errors::Error;
 
@@ -142,6 +142,9 @@ pub struct StereoConvolver {
     pub is_loaded: bool,
     block_size: usize,
 }
+
+/// A reverb that is ready to use, or the file that can't be used with the reason.
+pub type LoadedReverb = Result<StereoConvolver, (PathBuf, String)>;
 
 impl StereoConvolver {
     pub fn new(block_size: usize) -> Self {

@@ -17,7 +17,7 @@ use crate::app::{ActiveNote, AppMessage};
 use crate::midi_recorder::MidiRecorder;
 use crate::organ::{Microphone, Organ};
 
-use crate::audio_convolver::StereoConvolver;
+use crate::audio_convolver::{LoadedReverb, StereoConvolver};
 use crate::audio_event::{enforce_voice_limit, list_held_notes, process_message, process_note_on};
 use crate::audio_loader::LoaderPool;
 use crate::audio_pipes::HeldPipes;
@@ -287,7 +287,7 @@ fn spawn_audio_processing_thread<P>(
 ) where
     P: Producer<Item = f32> + Send + 'static,
 {
-    let (ir_loader_tx, ir_loader_rx) = mpsc::channel::<(u64, Result<StereoConvolver>)>();
+    let (ir_loader_tx, ir_loader_rx) = mpsc::channel::<(u64, LoadedReverb)>();
     let loader_pool = LoaderPool::new();
 
     // Freeing memory can take a while, so finished voices are dropped on their own thread
@@ -427,13 +427,13 @@ fn spawn_audio_processing_thread<P>(
             }
 
             // Receive Reverb IR
-            if let Ok((request, Ok(conv))) = ir_loader_rx.try_recv()
+            if let Ok((request, loaded)) = ir_loader_rx.try_recv()
                 && request == ir_request
             {
-                convolver = conv;
-                if wet_dry_ratio == 0.0 {
-                    wet_dry_ratio = 0.3;
-                }
+                convolver = loaded.unwrap_or_else(|(path, reason)| {
+                    let _ = tui_tx.send(TuiMessage::ReverbFailed(path, reason));
+                    StereoConvolver::new(buffer_size_frames)
+                });
             }
 
             mix_buffer.fill(0.0);

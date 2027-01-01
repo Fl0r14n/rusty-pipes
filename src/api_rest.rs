@@ -1440,7 +1440,10 @@ async fn get_audio_settings(data: web::Data<ApiData>) -> impl Responder {
         gain: state.gain,
         polyphony: state.polyphony,
         reverb_mix: state.reverb_mix,
-        active_reverb_index: state.selected_reverb_index,
+        active_reverb_index: state
+            .reverb_file
+            .as_ref()
+            .and_then(|file| play.reverb_files.iter().position(|(_, path)| path == file)),
         is_recording_midi: state.is_recording_midi,
         is_recording_audio: state.is_recording_audio,
         recording_format: state.recording_format,
@@ -1713,13 +1716,8 @@ async fn set_reverb(body: web::Json<ReverbRequest>, data: web::Data<ApiData>) ->
     let idx = body.index;
 
     if idx < 0 {
-        {
-            let mut state = play.app_state.lock().unwrap();
-            state.selected_reverb_index = None;
-            let _ = play.audio_tx.send(AppMessage::SetReverbWetDry(0.0));
-            state.persist_settings();
-        }
-        broadcast(&data, WsMessage::AudioChanged);
+        let mut state = play.app_state.lock().unwrap();
+        state.select_reverb(None, &play.audio_tx);
         return HttpResponse::Ok().json(serde_json::json!({"status": "disabled"}));
     }
 
@@ -1731,16 +1729,9 @@ async fn set_reverb(body: web::Json<ReverbRequest>, data: web::Data<ApiData>) ->
     let (name, path) = &play.reverb_files[u_idx];
     {
         let mut state = play.app_state.lock().unwrap();
-        state.selected_reverb_index = Some(u_idx);
-        let _ = play.audio_tx.send(AppMessage::SetReverbIr(path.clone()));
-        let _ = play
-            .audio_tx
-            .send(AppMessage::SetReverbWetDry(state.reverb_mix));
-        state.persist_settings();
+        state.select_reverb(Some(path.clone()), &play.audio_tx);
         state.add_midi_log(format!("API: Reverb set to '{}'", name));
     }
-    broadcast(&data, WsMessage::AudioChanged);
-
     HttpResponse::Ok().json(serde_json::json!({"status": "success", "reverb": name}))
 }
 

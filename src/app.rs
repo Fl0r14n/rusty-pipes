@@ -49,6 +49,10 @@ pub enum WsMessage {
     RecordingFailed {
         reason: String,
     },
+    /// The chosen reverb file can't be used, so there is no reverb
+    ReverbFailed {
+        reason: String,
+    },
     /// Combinations, their buttons or what is typed
     CombinationsChanged,
     TremulantsChanged,
@@ -116,8 +120,8 @@ pub enum AppMessage {
     NoteOff(u8, String),
     /// A command to stop all currently playing notes.
     AllNotesOff,
-    /// Set the reverb impulse response file path.
-    SetReverbIr(PathBuf),
+    /// Set the reverb impulse response file path, or no reverb.
+    SetReverbIr(Option<PathBuf>),
     /// Set the reverb wet/dry mix.
     SetReverbWetDry(f32),
     SetGain(f32),
@@ -159,6 +163,8 @@ pub enum TuiMessage {
     AudioRecordingFailed(String),
     /// A recording couldn't be saved
     RecordingFailed(String),
+    /// The chosen reverb file can't be used. (path, reason)
+    ReverbFailed(PathBuf, String),
     /// Triggered whenever a buffer underrun occurs.
     AudioUnderrun,
     ActiveVoicesUpdate(usize),

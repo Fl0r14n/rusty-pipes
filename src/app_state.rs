@@ -132,7 +132,7 @@ pub struct AppState {
     pub keyboard_layout: KeyboardLayout,
     pub octave_offset: i8, // Octave offset for computer keyboard input
     pub reverb_mix: f32,
-    pub selected_reverb_index: Option<usize>,
+    pub reverb_file: Option<PathBuf>,
     /// IDs of the couplers that are on
     pub active_couplers: BTreeSet<String>,
     sounding_pipes: SoundingPipes,
@@ -383,7 +383,7 @@ impl AppState {
             keyboard_layout,
             octave_offset: 0,
             reverb_mix: 0.0,
-            selected_reverb_index: None,
+            reverb_file: None,
             active_couplers: BTreeSet::new(),
             sounding_pipes: SoundingPipes::default(),
             enclosure_positions,
@@ -684,6 +684,18 @@ impl AppState {
         });
     }
 
+    /// Chooses the reverb file, or no reverb.
+    pub fn select_reverb(&mut self, file: Option<PathBuf>, audio_tx: &Sender<AppMessage>) {
+        // Without a mix, the chosen reverb would be silent
+        if file.is_some() && self.reverb_mix == 0.0 {
+            self.reverb_mix = 0.3;
+        }
+        let _ = audio_tx.send(AppMessage::SetReverbIr(file.clone()));
+        let _ = audio_tx.send(AppMessage::SetReverbWetDry(self.reverb_mix));
+        self.reverb_file = file;
+        self.ws_broadcast(WsMessage::AudioChanged);
+    }
+
     pub fn modify_gain(&mut self, delta: f32, audio_tx: &Sender<AppMessage>) {
         self.gain = (self.gain + delta).clamp(0.0, 1.0);
         let _ = audio_tx.send(AppMessage::SetGain(self.gain));
@@ -848,6 +860,15 @@ impl AppState {
                 self.report_failed_recording(e);
             }
             TuiMessage::RecordingFailed(e) => self.report_failed_recording(e),
+            TuiMessage::ReverbFailed(path, reason) => {
+                // Another one may have been chosen in the meantime
+                if self.reverb_file.as_ref() == Some(&path) {
+                    self.reverb_file = None;
+                }
+                self.add_midi_log(format!("Reverb failed: {}", reason));
+                self.ws_broadcast(WsMessage::AudioChanged);
+                self.ws_broadcast(WsMessage::ReverbFailed { reason });
+            }
             // --- Raw MIDI events ---
             TuiMessage::MidiNoteOn(note, vel, channel, control_channel) => {
                 // Create Spec

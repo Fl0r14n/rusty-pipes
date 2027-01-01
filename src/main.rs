@@ -720,17 +720,6 @@ fn main() -> Result<()> {
             println!("{}", t!("main.audio_running"));
         }
 
-        // --- Load IR file ---
-        if let Some(path) = &config.ir_file {
-            if path.exists() {
-                log::info!("Loading IR file: {}", path.display());
-                audio_tx.send(AppMessage::SetReverbIr(path.clone()))?;
-                audio_tx.send(AppMessage::SetReverbWetDry(config.reverb_mix))?;
-            } else {
-                log::warn!("IR file not found: {}", path.display());
-            }
-        }
-
         // --- Create thread-safe AppState ---
         let organ_id = organ_library::register_organ(&config.organ_file);
         // Only now that it has loaded, so that a damaged file can't stop the next start
@@ -751,6 +740,15 @@ fn main() -> Result<()> {
         app_state.lock().unwrap().ws_broadcaster = Some(ws_broadcaster.clone());
         app_state.lock().unwrap().midi_recorder = Arc::clone(&shared_midi_recorder);
         app_state.lock().unwrap().recording_format = recording_format;
+        {
+            let mut state = app_state.lock().unwrap();
+            state.reverb_mix = config.reverb_mix;
+            match &config.ir_file {
+                Some(path) if path.exists() => state.select_reverb(Some(path.clone()), &audio_tx),
+                Some(path) => log::warn!("IR file not found: {}", path.display()),
+                None => {}
+            }
+        }
         // No key of the previous organ is held any more
         notes_tx.send_replace(Default::default());
         app_state.lock().unwrap().notes_tx = Some(notes_tx.clone());
@@ -915,8 +913,6 @@ fn main() -> Result<()> {
                 organ,
                 gui_ctx_tx,
                 reverb_files,
-                config.ir_file.clone(),
-                config.reverb_mix,
                 gui_is_running.clone(),
                 exit_action.clone(),
             )?
