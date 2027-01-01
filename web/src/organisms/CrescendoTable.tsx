@@ -1,5 +1,6 @@
 import { cn } from 'cn'
-import { SaveIcon } from 'lucide-react'
+import { SaveIcon, WandSparklesIcon } from 'lucide-react'
+import { useState } from 'react'
 import { Button } from '../atoms/button'
 import { attempt } from '../lib/actions'
 import { api, type Crescendo, type Enclosure, type Stop } from '../lib/api'
@@ -9,6 +10,7 @@ import { t } from '../lib/i18n'
 import { usePedal } from '../lib/pedal'
 import { useCouplers, useKeyboards, useStops } from '../lib/queries'
 import { SelectSetting } from '../molecules/SelectSetting'
+import { ConfirmDialog } from './ConfirmDialog'
 
 interface CrescendoTableProps {
   enclosure: Enclosure
@@ -35,7 +37,16 @@ export const CrescendoTable = ({ enclosure, crescendo }: CrescendoTableProps) =>
   const { shown, move } = usePedal(enclosure)
   const { id } = enclosure
   const current = findStep(crescendo, shown)
+  const [isAsking, setIsAsking] = useState(false)
+  const [isFilling, setIsFilling] = useState(false)
+  const isEmpty = crescendo.stops.length === 0 && crescendo.couplers.length === 0
   const numbers = COUNTS.slice(0, crescendo.step_count).map(({ value }) => value)
+
+  const fill = async () => {
+    setIsFilling(true)
+    await attempt(() => api.fillSteps(id), 'err_save_fmt')
+    setIsFilling(false)
+  }
 
   const stepsOf = new Map(crescendo.stops.map(({ index, channel, steps }) => [stopKey(index, channel), steps]))
   const toRow = (stop: Stop, name: string, channel: number | null): Row => ({
@@ -94,6 +105,10 @@ export const CrescendoTable = ({ enclosure, crescendo }: CrescendoTableProps) =>
           <SaveIcon />
           {t('step_take')}
           {current > 0 && ` → ${current}`}
+        </Button>
+        <Button variant="outline" disabled={isFilling} onClick={() => (isEmpty ? void fill() : setIsAsking(true))}>
+          <WandSparklesIcon className={cn(isFilling && 'animate-pulse')} />
+          {t('steps_fill')}
         </Button>
         <p className="basis-full text-sm text-muted-foreground">{t('steps_hint')}</p>
       </div>
@@ -155,6 +170,15 @@ export const CrescendoTable = ({ enclosure, crescendo }: CrescendoTableProps) =>
             ))}
         </table>
       </div>
+      {isAsking && (
+        <ConfirmDialog
+          question={t('steps_fill_ask')}
+          details={t('steps_fill_hint')}
+          confirmLabel={t('steps_fill')}
+          onConfirm={() => void fill()}
+          onClose={() => setIsAsking(false)}
+        />
+      )}
     </div>
   )
 }

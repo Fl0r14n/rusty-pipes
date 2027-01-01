@@ -20,6 +20,7 @@ use crate::organ_hauptwerk;
 use crate::combinations::Combination;
 use crate::crescendo::AddedPedal;
 use crate::organ_knobs::{Knob, find_columns};
+use crate::stop_sound::{SoundProbe, pick_probes};
 
 /// Top-level structure for the entire organ definition.
 #[derive(Debug, Default)]
@@ -223,6 +224,16 @@ pub struct Rank {
     /// Keyed by MIDI note number (e.g., 36)
     pub pipes: HashMap<u8, Pipe>,
     pub is_percussive: bool,
+    /// Of the lowest pipe in feet, if the organ definition says so
+    pub length: Option<f32>,
+    /// To find out how the rank sounds
+    pub probes: Arc<[SoundProbe]>,
+}
+
+/// The length in feet for a harmonic number of an organ definition, which counts from 64'.
+pub fn parse_length(harmonic_number: &str) -> Option<f32> {
+    let number: f32 = harmonic_number.trim().parse().ok()?;
+    (number > 0.0).then(|| 64.0 / number)
 }
 
 /// The microphones of one place, such as close to the pipes or in the back of the church.
@@ -471,6 +482,7 @@ impl Organ {
                 windchest_group_id: rank.windchest_group_id.clone(),
                 enclosures: Arc::clone(&rank.enclosures),
                 pipes: HashMap::new(),
+                probes: Arc::clone(&rank.probes),
                 ..*rank
             };
             (id.clone(), rank)
@@ -749,6 +761,9 @@ impl Organ {
 
         organ.name_unnamed_manuals();
         organ.arrange_stops();
+        for rank in organ.ranks.values_mut() {
+            rank.probes = pick_probes(rank, target_sample_rate).into();
+        }
 
         if compress_precache && !pre_cache {
             log::info!("[Organ] Compression is ignored, as pre-caching is off.");

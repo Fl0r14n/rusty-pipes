@@ -13,7 +13,7 @@ use std::sync::{Arc, mpsc};
 
 use crate::organ::{
     ConversionTask, CoupleThrough, Coupler, Enclosure, Manual, Organ, Pipe, Rank, ReleaseSample,
-    Stop, SwitchFunction, SwitchLogic,
+    Stop, SwitchFunction, SwitchLogic, parse_length,
 };
 use crate::organ_combinations::{
     CombinationReader, Stage, XmlCombination, XmlCombinationElement, XmlControl,
@@ -175,6 +175,9 @@ struct XmlPipe {
     /// Opens the pipe
     #[serde(rename = "ControllingPalletSwitchID", default)]
     pallet_id: String,
+    /// 64 divided by the length of the rank in feet
+    #[serde(rename = "Pitch_Tempered_RankBasePitch64ftHarmonicNum", default)]
+    harmonic_number: String,
 }
 
 /// The switch of a key of a division.
@@ -829,6 +832,7 @@ pub fn load_hauptwerk(
                                             .parse()
                                             .unwrap_or(0),
                                         pallet_id: String::new(),
+                                        harmonic_number: String::new(),
                                     }),
                                     "Pipe_SoundEngine01_Layer" => xml_layers.push(XmlLayer {
                                         id: obj.a.unwrap_or_default(),
@@ -947,6 +951,7 @@ pub fn load_hauptwerk(
                                     rank_id: obj.b.unwrap_or_default(),
                                     midi_note: obj.d.as_deref().unwrap_or("0").parse().unwrap_or(0),
                                     pallet_id: String::new(),
+                                    harmonic_number: String::new(),
                                 }),
                                 "Pipe_SoundEngine01_Layer" => xml_layers.push(XmlLayer {
                                     id: obj.a.unwrap_or_default(),
@@ -1091,6 +1096,8 @@ pub fn load_hauptwerk(
                 enclosures: Default::default(),
                 microphone: None,
                 is_percussive: false,
+                length: None,
+                probes: Default::default(),
             },
         );
     }
@@ -1103,6 +1110,13 @@ pub fn load_hauptwerk(
     for (rank_id, enclosures) in enclosures_of_rank {
         if let Some(rank) = ranks_map.get_mut(&rank_id) {
             rank.enclosures = enclosures.into_iter().collect();
+        }
+    }
+    for pipe in &xml_pipes {
+        if let Some(rank) = ranks_map.get_mut(&pipe.rank_id)
+            && rank.length.is_none()
+        {
+            rank.length = parse_length(&pipe.harmonic_number);
         }
     }
     let sample_map: HashMap<String, &XmlSample> = xml_samples
@@ -2012,6 +2026,8 @@ fn choose_ranks(
             for (number, notes) in lists.iter().enumerate() {
                 let to_pipe = |(key, note): (&u8, &u8)| Some((*key, rank.pipes.get(note)?.clone()));
                 let pipes: HashMap<u8, Pipe> = notes.iter().filter_map(to_pipe).collect();
+                // The same pipes sound like a 4' if the keys are an octave lower
+                let shift = f32::from(find_usual_shift(notes));
                 let id = format!("{} for stop {}, {}", rank.id_str, stop.id, number + 1);
                 ids.push(id.clone());
                 borrowed.push(Rank {
@@ -2023,6 +2039,8 @@ fn choose_ranks(
                     windchest_group_id: rank.windchest_group_id.clone(),
                     enclosures: Arc::clone(&rank.enclosures),
                     pipes,
+                    length: rank.length.map(|length| length * 2f32.powf(shift / 12.0)),
+                    probes: Default::default(),
                     ..*rank
                 });
             }
@@ -2031,6 +2049,19 @@ fn choose_ranks(
         ranks.extend(borrowed.into_iter().map(|rank| (rank.id_str.clone(), rank)));
     }
     ranks_of_stop
+}
+
+/// How many keys most pipes are played above their own one. Some differ, such as a lowest octave
+/// that repeats the one above.
+fn find_usual_shift(notes: &BTreeMap<u8, u8>) -> i16 {
+    let mut counts: BTreeMap<i16, usize> = BTreeMap::new();
+    for (key, note) in notes {
+        *counts
+            .entry(i16::from(*key) - i16::from(*note))
+            .or_default() += 1;
+    }
+    let most = counts.into_iter().max_by_key(|(_, count)| *count);
+    most.map_or(0, |(shift, _)| shift)
 }
 
 /// Returns the playable keyboards, the pedal first, and the keyboard of each division.
@@ -2464,5 +2495,15 @@ mod tests {
         assert_eq!(finder.find("200"), knob);
         assert_eq!(finder.find("7"), None);
         assert_eq!(finder.find(""), None);
+    }
+
+    #[test]
+    fn ignores_a_repeated_octave_for_the_length() {
+        let repeated: BTreeMap<u8, u8> = (36..=96)
+            .map(|k| (k, k.max(48) + 12 * u8::from(k < 48)))
+            .collect();
+        assert_eq!(find_usual_shift(&repeated), 0);
+        let lower: BTreeMap<u8, u8> = (48..=67).map(|key| (key, key - 12)).collect();
+        assert_eq!(find_usual_shift(&lower), 12);
     }
 }

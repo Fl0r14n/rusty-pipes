@@ -169,6 +169,15 @@ impl AddedPedal {
         });
     }
 
+    /// Replaces everything by stops that play from a step on, by their index.
+    pub fn fill(&mut self, organ: &Organ, stops: &[(usize, u8)]) {
+        self.stops.clear();
+        self.couplers.clear();
+        for &(index, step) in stops {
+            self.set_stop(organ, (index, None), step, true);
+        }
+    }
+
     fn is_same_step(&self, a: u8, b: u8) -> bool {
         let stops = self.stops.iter().map(|row| &row.steps);
         stops
