@@ -122,6 +122,8 @@ export interface Enclosure {
 export interface Tremulant {
   id: string
   name: string
+  /** Null if it isn't known or there are several */
+  keyboard: string | null
   active: boolean
 }
 

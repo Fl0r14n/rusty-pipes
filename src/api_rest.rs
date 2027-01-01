@@ -543,6 +543,8 @@ enum WsCommand {
 pub struct TremulantResponse {
     id: String,
     name: String,
+    /// The keyboard whose stops it changes. Empty if it isn't known or there are several.
+    keyboard: Option<String>,
     active: bool,
 }
 
@@ -2009,9 +2011,11 @@ async fn get_tremulants(data: web::Data<ApiData>) -> impl Responder {
     for id in trem_ids {
         let trem = &state.organ.tremulants[id];
         let active = state.active_tremulants.contains(id);
+        let manual = state.organ.find_tremulant_manual(id);
         list.push(TremulantResponse {
             id: id.clone(),
             name: trem.name.clone(),
+            keyboard: manual.map(|m| state.organ.keyboard_name(&m.id_str).to_string()),
             active,
         });
     }

@@ -373,7 +373,6 @@ web:
   section_empty: "Ingen kombination gemt"
   tab_stops: "Registre"
   tab_stops_couplers: "Stemmer og kopler"
-  tab_tremulants: "Tremulanter"
   tab_audio: "Lyd"
   tab_recording: "Afspiller og optagelse"
   tab_organs: "Orgler"
@@ -389,8 +388,7 @@ web:
   channel_fmt: "Kanal %{num}"
   default_division_heading: "Registre"
   key_noise_heading: "Tastelyde"
-  tremulants_hint: "Tryk for at skifte. Lang tryk for at lære en aktiver/deaktiver-trigger."
-  no_tremulants: "Dette orgel har ingen tremulanter."
+  tremulants_title: "Tremulanter"
 
   audio_master_gain: "Hovedlydstyrke"
   audio_polyphony: "Polyfoni"

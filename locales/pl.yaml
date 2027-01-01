@@ -373,7 +373,6 @@ web:
   section_empty: "Brak zapisanej kombinacji"
   tab_stops: "Głosy"
   tab_stops_couplers: "Głosy i połączenia"
-  tab_tremulants: "Tremulanty"
   tab_audio: "Audio"
   tab_recording: "Odtwarzacz i nagrywanie"
   tab_organs: "Organy"
@@ -389,8 +388,7 @@ web:
   channel_fmt: "Kanał %{num}"
   default_division_heading: "Głosy"
   key_noise_heading: "Odgłosy klawiszy"
-  tremulants_hint: "Dotknij, aby przełączyć. Długie naciśnięcie aby uczyć się wyzwalacza włącz/wyłącz."
-  no_tremulants: "Te organy nie mają tremulantów."
+  tremulants_title: "Tremulanty"
 
   audio_master_gain: "Głośność główna"
   audio_polyphony: "Polifonia"

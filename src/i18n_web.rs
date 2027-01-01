@@ -179,7 +179,6 @@ pub fn web_translations() -> Value {
         "tab_stops_couplers".into(),
         t!("web.tab_stops_couplers").into(),
     );
-    s.insert("tab_tremulants".into(), t!("web.tab_tremulants").into());
     s.insert("tab_audio".into(), t!("web.tab_audio").into());
     s.insert("tab_recording".into(), t!("web.tab_recording").into());
     s.insert("tab_organs".into(), t!("web.tab_organs").into());
@@ -213,10 +212,9 @@ pub fn web_translations() -> Value {
         t!("web.key_noise_heading").into(),
     );
     s.insert(
-        "tremulants_hint".into(),
-        t!("web.tremulants_hint").into(),
+        "tremulants_title".into(),
+        t!("web.tremulants_title").into(),
     );
-    s.insert("no_tremulants".into(), t!("web.no_tremulants").into());
     s.insert(
         "audio_master_gain".into(),
         t!("web.audio_master_gain").into(),

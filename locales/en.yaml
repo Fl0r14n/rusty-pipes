@@ -392,7 +392,6 @@ web:
   section_empty: "No combination saved"
   tab_stops: "Stops"
   tab_stops_couplers: "Stops & couplers"
-  tab_tremulants: "Tremulants"
   tab_audio: "Audio"
   tab_recording: "Player & recording"
   tab_organs: "Organs"
@@ -410,8 +409,7 @@ web:
   channel_fmt: "Channel %{num}"
   default_division_heading: "Stops"
   key_noise_heading: "Key noise"
-  tremulants_hint: "Tap to toggle. Long-press to learn an enable/disable trigger."
-  no_tremulants: "This organ has no tremulants."
+  tremulants_title: "Tremulants"
 
   # Audio panel
   audio_master_gain: "Master Gain"

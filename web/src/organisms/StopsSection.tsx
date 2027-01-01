@@ -7,14 +7,15 @@ import { attempt } from '../lib/actions'
 import { api, type Coupler, type Keyboard, type Stop } from '../lib/api'
 import { sendCommand, startLearning } from '../lib/connection'
 import { listPlayed, stopKey } from '../lib/crescendo'
-import { isStopOn, listColumns, listDivisions, stopName } from '../lib/format'
+import { type Division, isStopOn, listColumns, listDivisions, stopName } from '../lib/format'
 import { t } from '../lib/i18n'
-import { patch, refresh, useCouplers, useEnclosures, useKeyboards, useStops } from '../lib/queries'
+import { patch, refresh, useCouplers, useEnclosures, useKeyboards, useStops, useTremulants } from '../lib/queries'
 import { ActionDialog } from './ActionDialog'
 import { ChooseStopsDialog } from './ChooseStopsDialog'
 import { CrescendoCard } from './CrescendoCard'
 import { LearnableButton } from './LearnableButton'
 import { SwellPedal } from './SwellPedal'
+import { TremulantTile } from './TremulantTile'
 
 const setStop = async (stop: Stop, channel: number | null, active: boolean) => {
   const { index } = stop
@@ -49,10 +50,14 @@ export const StopsSection = ({ channel }: StopsSectionProps) => {
   const { data: couplers = [] } = useCouplers()
   const { data: enclosures = [] } = useEnclosures()
   const { data: keyboards = [] } = useKeyboards()
+  const { data: tremulants = [] } = useTremulants()
   const [selected, setSelected] = useState<{ stop: Stop; keyboard: string; channel: number }>()
   const [choosing, setChoosing] = useState<Keyboard>()
   const isUnassigned = keyboards.length > 0 && keyboards.every(keyboard => keyboard.input_device === null)
   const crescendo = listPlayed(enclosures)
+  const divisions = listDivisions(stops, couplers, keyboards)
+  const tremulantsOf = ({ name, added }: Division) => (added ? [] : tremulants.filter(({ keyboard }) => keyboard === name))
+  const otherTremulants = tremulants.filter(tremulant => !divisions.some(division => tremulantsOf(division).includes(tremulant)))
   const learn = (is_enable: boolean) =>
     selected && void startLearning({ target: 'stop', stop_index: selected.stop.index, channel: selected.channel, is_enable })
 
@@ -63,65 +68,83 @@ export const StopsSection = ({ channel }: StopsSectionProps) => {
           {t('stops_assign_hint', { tab: t('keyboards_title') })}
         </p>
       )}
-      {listDivisions(stops, couplers, keyboards).map(({ name: division, stops: group, couplers: divisionCouplers, added }) => (
-        <section key={added ? `added ${added.channel}` : division} className={CARD}>
-          <h3 className={CARD_TITLE}>{division}</h3>
-          <div className="flex flex-col gap-4">
-            {(added ? [group] : listColumns(group)).map(column => (
-              <div key={column[0]?.index} className="grid grid-cols-2 gap-1.5 sm:grid-cols-[repeat(auto-fill,minmax(170px,1fr))]">
-                {column.map(stop => {
-                  const played = added?.channel ?? channel
-                  const active = played === null ? isStopOn(stop, keyboards) : stop.active_channels.includes(played)
-                  return (
-                    <Tile
-                      key={stop.index}
-                      active={active}
-                      title={stop.name}
-                      className={cn(
-                        'flex flex-wrap items-center gap-x-2 rounded-md px-3 py-2.5 text-sm aria-[pressed=false]:bg-secondary',
-                        [null, channel].some(own => crescendo.stops.has(stopKey(stop.index, added?.channel ?? own))) && PLAYED
-                      )}
-                      onTap={() => void setStop(stop, played, !active)}
-                      onLongPress={() =>
-                        setSelected({ stop, keyboard: added?.name ?? stop.keyboard ?? '', channel: played ?? stop.channel ?? 0 })
-                      }>
-                      <span className="max-w-full flex-auto truncate">{added ? stop.name : stopName(stop)}</span>
-                    </Tile>
-                  )
-                })}
-              </div>
-            ))}
-          </div>
-          {added && (
-            <Button variant="ghost" size="sm" className="mt-1.5 text-muted-foreground" onClick={() => setChoosing(added)}>
-              {group.length > 0 ? <PencilIcon /> : <PlusIcon />}
-              {t('stops_choose')}
-            </Button>
-          )}
-          {divisionCouplers.length > 0 && (
-            <div className="mt-3 flex flex-wrap gap-1.5">
-              {divisionCouplers.map(coupler => (
-                <LearnableButton
-                  key={coupler.id}
-                  button={{ kind: 'coupler', id: coupler.id }}
-                  title={coupler.name}
-                  isActive={coupler.active}
-                  className={cn('px-4 py-2 text-sm', crescendo.couplers.has(coupler.id) && PLAYED)}
-                  onPress={() => void setCoupler(coupler.id, !coupler.active)}>
-                  {coupler.label}
-                </LearnableButton>
+      {divisions.map(division => {
+        const { name, stops: group, couplers: divisionCouplers, added } = division
+        const divisionTremulants = tremulantsOf(division)
+        return (
+          <section key={added ? `added ${added.channel}` : name} className={CARD}>
+            <h3 className={CARD_TITLE}>{name}</h3>
+            <div className="flex flex-col gap-4">
+              {(added ? [group] : listColumns(group)).map(column => (
+                <div key={column[0]?.index} className="grid grid-cols-2 gap-1.5 sm:grid-cols-[repeat(auto-fill,minmax(170px,1fr))]">
+                  {column.map(stop => {
+                    const played = added?.channel ?? channel
+                    const active = played === null ? isStopOn(stop, keyboards) : stop.active_channels.includes(played)
+                    return (
+                      <Tile
+                        key={stop.index}
+                        active={active}
+                        title={stop.name}
+                        className={cn(
+                          'flex flex-wrap items-center gap-x-2 rounded-md px-3 py-2.5 text-sm aria-[pressed=false]:bg-secondary',
+                          [null, channel].some(own => crescendo.stops.has(stopKey(stop.index, added?.channel ?? own))) && PLAYED
+                        )}
+                        onTap={() => void setStop(stop, played, !active)}
+                        onLongPress={() =>
+                          setSelected({ stop, keyboard: added?.name ?? stop.keyboard ?? '', channel: played ?? stop.channel ?? 0 })
+                        }>
+                        <span className="max-w-full flex-auto truncate">{added ? stop.name : stopName(stop)}</span>
+                      </Tile>
+                    )
+                  })}
+                </div>
               ))}
             </div>
-          )}
-          {enclosures
-            .filter(
-              ({ channels }) => !added && group.some(stop => !stop.is_key_noise && stop.channel !== null && channels.includes(stop.channel))
-            )
-            .map(enclosure => (
-              <SwellPedal key={enclosure.id} enclosure={enclosure} />
+            {added && (
+              <Button variant="ghost" size="sm" className="mt-1.5 text-muted-foreground" onClick={() => setChoosing(added)}>
+                {group.length > 0 ? <PencilIcon /> : <PlusIcon />}
+                {t('stops_choose')}
+              </Button>
+            )}
+            {divisionCouplers.length + divisionTremulants.length > 0 && (
+              <div className="mt-3 flex flex-wrap gap-1.5">
+                {divisionCouplers.map(coupler => (
+                  <LearnableButton
+                    key={coupler.id}
+                    button={{ kind: 'coupler', id: coupler.id }}
+                    title={coupler.name}
+                    isActive={coupler.active}
+                    className={cn('px-4 py-2 text-sm', crescendo.couplers.has(coupler.id) && PLAYED)}
+                    onPress={() => void setCoupler(coupler.id, !coupler.active)}>
+                    {coupler.label}
+                  </LearnableButton>
+                ))}
+                {divisionTremulants.map(tremulant => (
+                  <TremulantTile key={tremulant.id} tremulant={tremulant} />
+                ))}
+              </div>
+            )}
+            {enclosures
+              .filter(
+                ({ channels }) =>
+                  !added && group.some(stop => !stop.is_key_noise && stop.channel !== null && channels.includes(stop.channel))
+              )
+              .map(enclosure => (
+                <SwellPedal key={enclosure.id} enclosure={enclosure} />
+              ))}
+          </section>
+        )
+      })}
+      {otherTremulants.length > 0 && (
+        <section className={CARD}>
+          <h3 className={CARD_TITLE}>{t('tremulants_title')}</h3>
+          <div className="flex flex-wrap gap-1.5">
+            {otherTremulants.map(tremulant => (
+              <TremulantTile key={tremulant.id} tremulant={tremulant} />
             ))}
+          </div>
         </section>
-      ))}
+      )}
       {enclosures
         .filter(({ channels }) => channels.length === 0)
         .map(enclosure => (

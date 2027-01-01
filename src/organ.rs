@@ -552,21 +552,20 @@ impl Organ {
 
     /// Finds the swell pedals of each rank through its windchest group.
     pub fn link_enclosures(&mut self) {
-        let without_zeros = |id: &str| id.trim_start_matches('0').to_string();
-        for rank in self.ranks.values_mut() {
-            let Some(group_id) = rank.windchest_group_id.as_deref().map(without_zeros) else {
+        let mut enclosures_by_rank: HashMap<String, Arc<[usize]>> = HashMap::new();
+        for (id, rank) in &self.ranks {
+            let Some(group) = self.find_windchest_group(rank) else {
                 continue;
             };
-            let group = self
-                .windchest_groups
-                .iter()
-                .find(|(id, _)| without_zeros(id) == group_id);
-            let Some((_, group)) = group else {
-                continue;
-            };
-            rank.enclosures = (0..self.enclosures.len())
+            let enclosures = (0..self.enclosures.len())
                 .filter(|&index| group.enclosure_ids.contains(&self.enclosures[index].id_str))
                 .collect();
+            enclosures_by_rank.insert(id.clone(), enclosures);
+        }
+        for (id, enclosures) in enclosures_by_rank {
+            if let Some(rank) = self.ranks.get_mut(&id) {
+                rank.enclosures = enclosures;
+            }
         }
     }
 
@@ -576,12 +575,39 @@ impl Organ {
 
     /// The channels of the keyboards that have stops behind a swell pedal.
     pub fn list_enclosure_channels(&self, index: usize) -> BTreeSet<u8> {
-        let is_enclosed = |stop: &&Stop| {
+        self.list_channels_with(|rank| rank.enclosures.contains(&index))
+    }
+
+    /// The channels of the keyboards that have stops with ranks like these.
+    fn list_channels_with(&self, is_wanted: impl Fn(&Rank) -> bool) -> BTreeSet<u8> {
+        let has_rank = |stop: &&Stop| {
             let mut ranks = stop.rank_ids.iter().filter_map(|id| self.ranks.get(id));
-            !stop.is_key_noise && ranks.any(|rank| rank.enclosures.contains(&index))
+            !stop.is_key_noise && ranks.any(&is_wanted)
         };
-        let stops = self.stops.iter().filter(is_enclosed);
+        let stops = self.stops.iter().filter(has_rank);
         stops.filter_map(|s| self.channel_of_stop(s)).collect()
+    }
+
+    /// The keyboard whose stops a tremulant changes. None if it isn't known or there are several.
+    pub fn find_tremulant_manual(&self, id: &str) -> Option<&Manual> {
+        let channels = self.list_channels_with(|rank| {
+            let group = self.find_windchest_group(rank);
+            group.is_some_and(|group| group.tremulant_ids.iter().any(|other| other == id))
+        });
+        match channels.len() {
+            1 => self.manuals.get(*channels.first()? as usize),
+            _ => None,
+        }
+    }
+
+    /// Ranks sometimes name their group without the leading zeros.
+    fn find_windchest_group(&self, rank: &Rank) -> Option<&WindchestGroup> {
+        let without_zeros = |id: &str| id.trim_start_matches('0').to_string();
+        let id = without_zeros(rank.windchest_group_id.as_deref()?);
+        let mut groups = self.windchest_groups.iter();
+        groups
+            .find(|(other, _)| without_zeros(other) == id)
+            .map(|(_, group)| group)
     }
 
     /// Names a swell pedal after its keyboards, unless that isn't clear.

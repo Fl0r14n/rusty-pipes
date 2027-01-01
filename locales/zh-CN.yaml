@@ -373,7 +373,6 @@ web:
   section_empty: "没有保存组合"
   tab_stops: "音栓"
   tab_stops_couplers: "音栓与联键"
-  tab_tremulants: "颤音"
   tab_audio: "音频"
   tab_recording: "播放与录制"
   tab_organs: "管风琴"
@@ -389,8 +388,7 @@ web:
   channel_fmt: "通道 %{num}"
   default_division_heading: "音栓"
   key_noise_heading: "琴键噪音"
-  tremulants_hint: "点击切换。长按可学习启用/禁用触发器。"
-  no_tremulants: "此管风琴没有颤音。"
+  tremulants_title: "颤音"
 
   audio_master_gain: "主音量"
   audio_polyphony: "复音数"

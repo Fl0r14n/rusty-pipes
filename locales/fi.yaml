@@ -373,7 +373,6 @@ web:
   section_empty: "Ei tallennettua yhdistelmää"
   tab_stops: "Äänikertimet"
   tab_stops_couplers: "Äänikerrat ja yhdistimet"
-  tab_tremulants: "Tremulantit"
   tab_audio: "Ääni"
   tab_recording: "Soitin ja tallennus"
   tab_organs: "Urut"
@@ -389,8 +388,7 @@ web:
   channel_fmt: "Kanava %{num}"
   default_division_heading: "Äänikertimet"
   key_noise_heading: "Koskettimien äänet"
-  tremulants_hint: "Napauta vaihtaaksesi. Pitkä painallus käytössä/pois-liipaisimen oppimiseen."
-  no_tremulants: "Näissä uruissa ei ole tremulantteja."
+  tremulants_title: "Tremulantit"
 
   audio_master_gain: "Pääsanaltavuus"
   audio_polyphony: "Polyfonia"

@@ -373,7 +373,6 @@ web:
   section_empty: "Geen combinatie opgeslagen"
   tab_stops: "Registers"
   tab_stops_couplers: "Registers en koppelingen"
-  tab_tremulants: "Tremulanten"
   tab_audio: "Audio"
   tab_recording: "Speler en opname"
   tab_organs: "Orgels"
@@ -389,8 +388,7 @@ web:
   channel_fmt: "Kanaal %{num}"
   default_division_heading: "Registers"
   key_noise_heading: "Toetsgeluiden"
-  tremulants_hint: "Tik om te schakelen. Lang ingedrukt houden om een aan/uit-trigger te leren."
-  no_tremulants: "Dit orgel heeft geen tremulanten."
+  tremulants_title: "Tremulanten"
 
   audio_master_gain: "Hoofdvolume"
   audio_polyphony: "Polyfonie"

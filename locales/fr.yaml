@@ -373,7 +373,6 @@ web:
   section_empty: "Aucune combinaison enregistrée"
   tab_stops: "Jeux"
   tab_stops_couplers: "Jeux et accouplements"
-  tab_tremulants: "Tremblants"
   tab_audio: "Audio"
   tab_recording: "Lecteur et enregistrement"
   tab_organs: "Orgues"
@@ -389,8 +388,7 @@ web:
   channel_fmt: "Canal %{num}"
   default_division_heading: "Jeux"
   key_noise_heading: "Bruits de touches"
-  tremulants_hint: "Touchez pour basculer. Appui long pour apprendre un déclencheur d'activation/désactivation."
-  no_tremulants: "Cet orgue n'a pas de tremblants."
+  tremulants_title: "Tremblants"
 
   audio_master_gain: "Volume principal"
   audio_polyphony: "Polyphonie"

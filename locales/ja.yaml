@@ -373,7 +373,6 @@ web:
   section_empty: "コンビネーションが保存されていません"
   tab_stops: "ストップ"
   tab_stops_couplers: "ストップとカプラー"
-  tab_tremulants: "トレモロ"
   tab_audio: "オーディオ"
   tab_recording: "再生と録音"
   tab_organs: "オルガン"
@@ -389,8 +388,7 @@ web:
   channel_fmt: "チャンネル %{num}"
   default_division_heading: "ストップ"
   key_noise_heading: "鍵盤の動作音"
-  tremulants_hint: "タップで切り替え。長押しで有効化/無効化トリガーを学習します。"
-  no_tremulants: "このオルガンにはトレモロがありません。"
+  tremulants_title: "トレモロ"
 
   audio_master_gain: "マスターゲイン"
   audio_polyphony: "ポリフォニー"
