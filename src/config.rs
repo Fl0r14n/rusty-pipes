@@ -3,7 +3,7 @@ use midir::{MidiInput, MidiInputPort};
 use serde::{Deserialize, Serialize};
 use std::fmt;
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 use tokio::sync::broadcast;
@@ -319,6 +319,16 @@ pub fn load_settings() -> Result<AppSettings> {
 /// Saves settings to disk.
 pub fn save_settings(settings: &AppSettings) -> Result<()> {
     confy::store("rusty-pipes", "settings", settings)?;
+    Ok(())
+}
+
+/// Remembers the organ for the next start.
+pub fn save_organ_file(organ_file: &Path) -> Result<()> {
+    let mut settings = load_settings()?;
+    if settings.organ_file.as_deref() != Some(organ_file) {
+        settings.organ_file = Some(organ_file.to_path_buf());
+        save_settings(&settings)?;
+    }
     Ok(())
 }
 
