@@ -1495,6 +1495,18 @@ Enclosure001=001
         organ.link_enclosures();
         assert_eq!(*organ.ranks["a"].enclosures, [0]);
         assert!(organ.ranks["b"].enclosures.is_empty());
+
+        // A tremulant belongs to a keyboard if it only changes stops of that one
+        let group = organ.windchest_groups.get_mut("001").unwrap();
+        group.tremulant_ids = vec!["005".to_string()];
+        assert!(organ.find_tremulant_manual("005").is_none());
+        organ.stops[1].rank_ids = vec!["a".to_string()];
+        assert_eq!(organ.find_tremulant_manual("005").unwrap().name, "Great");
+        assert!(organ.find_tremulant_manual("006").is_none());
+        organ.stops[0].rank_ids = vec!["b".to_string(), "a".to_string()];
+        assert!(organ.find_tremulant_manual("005").is_none());
+        organ.stops[0].is_key_noise = true;
+        assert_eq!(organ.find_tremulant_manual("005").unwrap().name, "Great");
     }
 
     #[test]

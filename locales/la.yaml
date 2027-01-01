@@ -373,7 +373,6 @@ web:
   section_empty: "Nulla coniunctio servata"
   tab_stops: "Registra"
   tab_stops_couplers: "Registra et copulae"
-  tab_tremulants: "Tremulantes"
   tab_audio: "Sonus"
   tab_recording: "Lusor et inscriptio"
   tab_organs: "Organa"
@@ -389,8 +388,7 @@ web:
   channel_fmt: "Canalis %{num}"
   default_division_heading: "Registra"
   key_noise_heading: "Strepitus clavium"
-  tremulants_hint: "Tange ad permutandum. Diutius preme ad discendum exsuscitatorium activationis/deactivationis."
-  no_tremulants: "Hoc organum tremulantes non habet."
+  tremulants_title: "Tremulantes"
 
   audio_master_gain: "Volumen Generale"
   audio_polyphony: "Polyphonia"

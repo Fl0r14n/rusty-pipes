@@ -373,7 +373,6 @@ web:
   section_empty: "저장된 콤비네이션 없음"
   tab_stops: "스톱"
   tab_stops_couplers: "스톱 및 커플러"
-  tab_tremulants: "트레뮬런트"
   tab_audio: "오디오"
   tab_recording: "재생 및 녹음"
   tab_organs: "오르간"
@@ -389,8 +388,7 @@ web:
   channel_fmt: "채널 %{num}"
   default_division_heading: "스톱"
   key_noise_heading: "건반 소음"
-  tremulants_hint: "탭하여 토글합니다. 길게 눌러 활성화/비활성화 트리거를 학습합니다."
-  no_tremulants: "이 오르간에는 트레뮬런트가 없습니다."
+  tremulants_title: "트레뮬런트"
 
   audio_master_gain: "마스터 게인"
   audio_polyphony: "폴리포니"

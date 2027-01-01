@@ -27,7 +27,7 @@ export const stopName = ({ name, division }: Stop) => {
   return /^[\s.:]/.test(rest) ? rest.replace(/^[\s.:]+/, '') : name
 }
 
-interface Division {
+export interface Division {
   name: string
   stops: Stop[]
   couplers: Coupler[]

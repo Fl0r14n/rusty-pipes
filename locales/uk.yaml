@@ -373,7 +373,6 @@ web:
   section_empty: "Комбінацію не збережено"
   tab_stops: "Регістри"
   tab_stops_couplers: "Регістри та копули"
-  tab_tremulants: "Тремулянти"
   tab_audio: "Звук"
   tab_recording: "Програвач і запис"
   tab_organs: "Органи"
@@ -389,8 +388,7 @@ web:
   channel_fmt: "Канал %{num}"
   default_division_heading: "Регістри"
   key_noise_heading: "Шум клавіш"
-  tremulants_hint: "Торкніться, щоб перемкнути. Довге натискання — навчання тригера увімк/вимк."
-  no_tremulants: "Цей орган не має тремулянтів."
+  tremulants_title: "Тремулянти"
 
   audio_master_gain: "Загальна гучність"
   audio_polyphony: "Поліфонія"

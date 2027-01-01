@@ -373,7 +373,6 @@ web:
   section_empty: "Nessuna combinazione salvata"
   tab_stops: "Registri"
   tab_stops_couplers: "Registri e accoppiamenti"
-  tab_tremulants: "Tremoli"
   tab_audio: "Audio"
   tab_recording: "Lettore e registrazione"
   tab_organs: "Organi"
@@ -389,8 +388,7 @@ web:
   channel_fmt: "Canale %{num}"
   default_division_heading: "Registri"
   key_noise_heading: "Rumore dei tasti"
-  tremulants_hint: "Tocca per attivare/disattivare. Pressione lunga per apprendere un trigger di attivazione/disattivazione."
-  no_tremulants: "Questo organo non ha tremoli."
+  tremulants_title: "Tremoli"
 
   audio_master_gain: "Volume principale"
   audio_polyphony: "Polifonia"

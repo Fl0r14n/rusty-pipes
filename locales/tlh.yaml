@@ -373,7 +373,6 @@ web:
   section_empty: "DuHmey tay' polbe'lu'"
   tab_stops: "ghu'"
   tab_stops_couplers: "wab rarwI' je"
-  tab_tremulants: "tremulants"
   tab_audio: "wab"
   tab_recording: "QoQ chu'wI' ghItlh je"
   tab_organs: "'o'rghanmey"
@@ -389,8 +388,7 @@ web:
   channel_fmt: "Hap %{num}"
   default_division_heading: "ghu'"
   key_noise_heading: "leQ wab"
-  tremulants_hint: "yIqIp lan; nI' yIqIp lan vum/qul loQ yIghoj."
-  no_tremulants: "'o'rghan vam tremulants ghajbe'."
+  tremulants_title: "tremulants"
 
   audio_master_gain: "wabHom"
   audio_polyphony: "polyphony"

@@ -19,7 +19,6 @@ import { PlayerBar } from '../organisms/PlayerBar'
 import { RecordingBar } from '../organisms/RecordingBar'
 import { RecordingSection } from '../organisms/RecordingSection'
 import { StopsSection } from '../organisms/StopsSection'
-import { TremulantsSection } from '../organisms/TremulantsSection'
 import { type Section, Shell } from '../templates/Shell'
 
 interface PlayPageProps {
@@ -50,12 +49,6 @@ export const PlayPage = ({ tab, onTabChange }: PlayPageProps) => {
         <SelectSetting label={t('stops_channel_label')} value={channel} choices={channelChoices()} onSelect={setChannel} />
       ),
       content: <StopsSection channel={channel} />
-    },
-    {
-      id: 'tremulants',
-      label: t('tab_tremulants'),
-      hint: t('tremulants_hint'),
-      content: <TremulantsSection />
     },
     {
       id: 'keyboards',

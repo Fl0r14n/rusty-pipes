@@ -373,7 +373,6 @@ web:
   section_empty: "Keine Kombination gespeichert"
   tab_stops: "Register"
   tab_stops_couplers: "Register und Koppeln"
-  tab_tremulants: "Tremulanten"
   tab_audio: "Audio"
   tab_recording: "Player & Aufnahme"
   tab_organs: "Orgeln"
@@ -389,8 +388,7 @@ web:
   channel_fmt: "Kanal %{num}"
   default_division_heading: "Register"
   key_noise_heading: "Tastengeräusche"
-  tremulants_hint: "Tippen zum Umschalten. Lange drücken, um einen Aktivieren/Deaktivieren-Trigger zu lernen."
-  no_tremulants: "Diese Orgel hat keine Tremulanten."
+  tremulants_title: "Tremulanten"
 
   audio_master_gain: "Gesamtlautstärke"
   audio_polyphony: "Polyphonie"

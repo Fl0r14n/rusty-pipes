@@ -373,7 +373,6 @@ web:
   section_empty: "Cap combinació desada"
   tab_stops: "Registres"
   tab_stops_couplers: "Registres i acoblaments"
-  tab_tremulants: "Trèmols"
   tab_audio: "Àudio"
   tab_recording: "Reproductor i gravació"
   tab_organs: "Orgues"
@@ -389,8 +388,7 @@ web:
   channel_fmt: "Canal %{num}"
   default_division_heading: "Registres"
   key_noise_heading: "Soroll de les tecles"
-  tremulants_hint: "Toca per alternar. Pulsació llarga per aprendre un disparador d'activar/desactivar."
-  no_tremulants: "Aquest orgue no té trèmols."
+  tremulants_title: "Trèmols"
 
   audio_master_gain: "Volum principal"
   audio_polyphony: "Polifonia"

@@ -373,7 +373,6 @@ web:
   section_empty: "Nicio combinație salvată"
   tab_stops: "Registre"
   tab_stops_couplers: "Registre și cuplaje"
-  tab_tremulants: "Tremoluri"
   tab_audio: "Audio"
   tab_recording: "Player și înregistrare"
   tab_organs: "Orgi"
@@ -389,8 +388,7 @@ web:
   channel_fmt: "Canal %{num}"
   default_division_heading: "Registre"
   key_noise_heading: "Zgomotul clapelor"
-  tremulants_hint: "Atinge pentru a comuta. Apasă lung pentru a învăța un declanșator de activare/dezactivare."
-  no_tremulants: "Această orgă nu are tremoluri."
+  tremulants_title: "Tremoluri"
 
   audio_master_gain: "Volum principal"
   audio_polyphony: "Polifonie"

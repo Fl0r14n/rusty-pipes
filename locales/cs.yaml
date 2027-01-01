@@ -373,7 +373,6 @@ web:
   section_empty: "Žádná uložená kombinace"
   tab_stops: "Rejstříky"
   tab_stops_couplers: "Rejstříky a spojky"
-  tab_tremulants: "Tremulanty"
   tab_audio: "Zvuk"
   tab_recording: "Přehrávač a nahrávání"
   tab_organs: "Varhany"
@@ -389,8 +388,7 @@ web:
   channel_fmt: "Kanál %{num}"
   default_division_heading: "Rejstříky"
   key_noise_heading: "Zvuky kláves"
-  tremulants_hint: "Klepnutím přepnete. Dlouhé stisknutí pro naučení spouštěče zapnout/vypnout."
-  no_tremulants: "Tyto varhany nemají žádné tremulanty."
+  tremulants_title: "Tremulanty"
 
   audio_master_gain: "Hlavní hlasitost"
   audio_polyphony: "Polyfonie"
