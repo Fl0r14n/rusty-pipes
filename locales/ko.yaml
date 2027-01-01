@@ -160,7 +160,7 @@ config:
   tooltip_sample_rate: "오디오 믹싱 주파수입니다. 값이 높으면 CPU 사용량이 증가합니다."
   tooltip_midi_inputs: "오르간 연주에 사용할 MIDI 장치를 선택하세요."
   tooltip_midi_file: "재생할 MIDI 파일을 선택하세요."
-  tooltip_ir_file: "컨볼루션 리버브용 임펄스 응답 파일(WAV)입니다."
+  tooltip_ir_file: "컨볼루션 리버브용 임펄스 응답 파일(WAV, FLAC, MP3)입니다."
   tooltip_ir_folder: "리버브 폴더 열기"
   tooltip_reverb_mix: "리버브 적용 양입니다. 0.0 = 드라이(리버브 없음), 1.0 = 웻(리버브만)."
   tooltip_gain: "전체 출력 볼륨입니다."

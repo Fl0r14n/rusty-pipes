@@ -160,7 +160,7 @@ config:
   tooltip_sample_rate: "Frekvensen som ljudet mixas vid. Högre värden kräver mer CPU."
   tooltip_midi_inputs: "Välj vilka MIDI-enheter som ska användas för att styra orgeln."
   tooltip_midi_file: "Välj en MIDI-fil att spela upp."
-  tooltip_ir_file: "Impulssvarsfil för konvolutionsreverb (WAV)."
+  tooltip_ir_file: "Impulssvarsfil för konvolutionsreverb (WAV, FLAC, MP3)."
   tooltip_ir_folder: "Öppna Reverb-mapp"
   tooltip_reverb_mix: "Mängd reverb som appliceras. 0.0 = torrt, 1.0 = blött (endast reverb)."
   tooltip_gain: "Övergripande utgångsvolym."

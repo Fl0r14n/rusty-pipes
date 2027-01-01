@@ -160,7 +160,7 @@ config:
   tooltip_sample_rate: "De frequentie waarop de audio wordt gemixt. Hogere waarden gebruiken meer CPU."
   tooltip_midi_inputs: "Selecteer welke MIDI-apparaten worden gebruikt om het orgel te bedienen."
   tooltip_midi_file: "Selecteer een MIDI-bestand om af te spelen."
-  tooltip_ir_file: "Impulsresponsbestand voor convolutiegalm (WAV)."
+  tooltip_ir_file: "Impulsresponsbestand voor convolutiegalm (WAV, FLAC, MP3)."
   tooltip_ir_folder: "Map met galm openen"
   tooltip_reverb_mix: "Hoeveelheid galm toegepast. 0.0 = droog (geen galm), 1.0 = nat (alleen galm)."
   tooltip_gain: "Algemeen uitgangsvolume."

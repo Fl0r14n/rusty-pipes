@@ -160,7 +160,7 @@ config:
   tooltip_sample_rate: "Am tricead aig an tèid an fhuaim a mheasgachadh. Cleachdaidh luachan nas àirde barrachd CPU."
   tooltip_midi_inputs: "Tagh dè na h-uidheaman MIDI a thèid a chleachdadh gus an t-oargan a chluich."
   tooltip_midi_file: "Tagh faidhle MIDI airson a chluich."
-  tooltip_ir_file: "Faidhle freagairt sparradh airson ath-fhuaim (WAV)."
+  tooltip_ir_file: "Faidhle freagairt sparradh airson ath-fhuaim (WAV, FLAC, MP3)."
   tooltip_ir_folder: "Fosgail Pasgan Ath-fhuaim"
   tooltip_reverb_mix: "Uiread de dh'ath-fhuaim ga chur an sàs. 0.0 = tioram (gun ath-fhuaim), 1.0 = fliuch (ath-fhuaim a-mhàin)."
   tooltip_gain: "Meud iomlan na fuaime."

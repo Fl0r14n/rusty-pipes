@@ -160,7 +160,7 @@ config:
   tooltip_sample_rate: "Frecvența la care va fi mixat sunetul. Valori mai mari utilizează mai mult CPU."
   tooltip_midi_inputs: "Selectați ce dispozitive MIDI vor fi utilizate pentru a controla orga."
   tooltip_midi_file: "Selectați un fișier MIDI de redat."
-  tooltip_ir_file: "Fișier de răspuns la impuls pentru reverberație prin convoluție (WAV)."
+  tooltip_ir_file: "Fișier de răspuns la impuls pentru reverberație prin convoluție (WAV, FLAC, MP3)."
   tooltip_ir_folder: "Deschide Dosar Reverb"
   tooltip_reverb_mix: "Cantitatea de reverberație aplicată. 0.0 = uscat (fără reverb), 1.0 = umed (doar reverb)."
   tooltip_gain: "Volumul general de ieșire."

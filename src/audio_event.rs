@@ -237,7 +237,8 @@ pub fn process_message(
     wet_dry_ratio: &mut f32,
     system_gain: &mut f32,
     polyphony: &mut usize,
-    ir_loader_tx: &mpsc::Sender<Result<StereoConvolver, anyhow::Error>>,
+    ir_loader_tx: &mpsc::Sender<(u64, Result<StereoConvolver, anyhow::Error>)>,
+    ir_request: &mut u64,
     sample_rate: u32,
     buffer_size_frames: usize,
     active_notes: &mut HashMap<u8, Vec<ActiveNote>>,
@@ -361,13 +362,14 @@ pub fn process_message(
         }
         AppMessage::SetReverbWetDry(r) => *wet_dry_ratio = r.clamp(0.0, 1.0),
         AppMessage::SetReverbIr(p) => {
+            // Files take different times to load, so only the last one that was asked for counts
+            *ir_request += 1;
+            let request = *ir_request;
             let tx = ir_loader_tx.clone();
             thread::spawn(move || {
-                let _ = tx.send(StereoConvolver::from_file(
-                    &p,
-                    sample_rate,
-                    buffer_size_frames,
-                ));
+                let convolver = StereoConvolver::from_file(&p, sample_rate, buffer_size_frames)
+                    .inspect_err(|e| log::error!("The reverb file can't be used: {:#}", e));
+                let _ = tx.send((request, convolver));
             });
         }
         AppMessage::SetGain(g) => *system_gain = g,

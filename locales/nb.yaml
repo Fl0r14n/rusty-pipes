@@ -160,7 +160,7 @@ config:
   tooltip_sample_rate: "Frekvensen lyden mikses ved. Høyere verdier bruker mer CPU."
   tooltip_midi_inputs: "Velg hvilke MIDI-enheter som skal brukes til å styre orgelet."
   tooltip_midi_file: "Velg en MIDI-fil som skal spilles av."
-  tooltip_ir_file: "Impulsresponsfil for konvolusjonsromklang (WAV)."
+  tooltip_ir_file: "Impulsresponsfil for konvolusjonsromklang (WAV, FLAC, MP3)."
   tooltip_ir_folder: "Åpne Romklang-mappe"
   tooltip_reverb_mix: "Mengde romklang som brukes. 0.0 = tørr (ingen romklang), 1.0 = våt (bare romklang)."
   tooltip_gain: "Overordnet utgangsvolum."

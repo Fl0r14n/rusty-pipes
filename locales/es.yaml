@@ -160,7 +160,7 @@ config:
   tooltip_sample_rate: "La frecuencia a la que se mezclará el audio. Valores más altos usan más CPU."
   tooltip_midi_inputs: "Selecciona qué dispositivos MIDI se usarán para controlar y tocar el órgano."
   tooltip_midi_file: "Selecciona un archivo MIDI para reproducir a través del órgano virtual."
-  tooltip_ir_file: "Archivo de respuesta de impulso para reverberación por convolución (WAV)."
+  tooltip_ir_file: "Archivo de respuesta de impulso para reverberación por convolución (WAV, FLAC, MP3)."
   tooltip_ir_folder: "Abrir Carpeta de Reverb"
   tooltip_reverb_mix: "Cantidad de reverberación aplicada. 0.0 = seco (sin reverb), 1.0 = húmedo (solo reverb)."
   tooltip_gain: "Volumen general de salida. Ajústalo para evitar distorsión o aumentar el volumen."

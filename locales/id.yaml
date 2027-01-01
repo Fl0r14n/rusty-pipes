@@ -160,7 +160,7 @@ config:
   tooltip_sample_rate: "Frekuensi pencampuran audio. Nilai yang lebih tinggi menggunakan lebih banyak CPU."
   tooltip_midi_inputs: "Pilih perangkat MIDI yang akan digunakan untuk mengontrol organ."
   tooltip_midi_file: "Pilih file MIDI untuk diputar."
-  tooltip_ir_file: "File respons impuls reverb konvolusi (WAV)."
+  tooltip_ir_file: "File respons impuls reverb konvolusi (WAV, FLAC, MP3)."
   tooltip_ir_folder: "Buka Folder Reverb"
   tooltip_reverb_mix: "Jumlah reverb yang diterapkan. 0.0 = kering (tanpa reverb), 1.0 = basah (hanya reverb)."
   tooltip_gain: "Volume output keseluruhan."

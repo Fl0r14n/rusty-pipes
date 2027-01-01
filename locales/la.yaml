@@ -160,7 +160,7 @@ config:
   tooltip_sample_rate: "Frequentia qua auditio miscebitur. Altiores valores plus CPU consumunt."
   tooltip_midi_inputs: "Selige quae instrumenta MIDI ad organum ludendum adhibebuntur."
   tooltip_midi_file: "Selige plicam MIDI ad ludendum."
-  tooltip_ir_file: "Plica responsi impulsus pro resonantia convolutionis (WAV)."
+  tooltip_ir_file: "Plica responsi impulsus pro resonantia convolutionis (WAV, FLAC, MP3)."
   tooltip_ir_folder: "Aperire Folder Resonantiae"
   tooltip_reverb_mix: "Quantitas resonantiae applicata. 0.0 = siccus (sine resonantia), 1.0 = humidus (solum resonantia)."
   tooltip_gain: "Volumen output totum."

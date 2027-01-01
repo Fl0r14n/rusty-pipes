@@ -160,7 +160,7 @@ config:
   tooltip_sample_rate: "La frequenza a cui l'audio sarà mixato. Valori più alti usano più CPU."
   tooltip_midi_inputs: "Seleziona quali dispositivi MIDI usare per controllare l'organo."
   tooltip_midi_file: "Seleziona un file MIDI da riprodurre."
-  tooltip_ir_file: "File di risposta all'impulso per riverbero a convoluzione (WAV)."
+  tooltip_ir_file: "File di risposta all'impulso per riverbero a convoluzione (WAV, FLAC, MP3)."
   tooltip_ir_folder: "Apri Cartella Riverbero"
   tooltip_reverb_mix: "Quantità di riverbero applicata. 0.0 = dry (no riverbero), 1.0 = wet (solo riverbero)."
   tooltip_gain: "Volume generale di uscita."

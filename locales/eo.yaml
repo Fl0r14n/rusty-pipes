@@ -160,7 +160,7 @@ config:
   tooltip_sample_rate: "La ofteco je kiu la aŭdio estos miksita. Pli altaj valoroj uzas pli da CPU."
   tooltip_midi_inputs: "Elektu kiujn MIDI-aparatojn uzi por ludi la orgenon."
   tooltip_midi_file: "Elektu MIDI-dosieron por ludi."
-  tooltip_ir_file: "Dosiero de impulsa respondo por konvolucia reversono (WAV)."
+  tooltip_ir_file: "Dosiero de impulsa respondo por konvolucia reversono (WAV, FLAC, MP3)."
   tooltip_ir_folder: "Malfermi Dosierujon de Reversono"
   tooltip_reverb_mix: "Kvanto de reversono aplikata. 0.0 = seka (neniu reversono), 1.0 = malseka (nur reversono)."
   tooltip_gain: "Ĝenerala eliga laŭteco."

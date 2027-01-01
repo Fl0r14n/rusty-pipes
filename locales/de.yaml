@@ -160,7 +160,7 @@ config:
   tooltip_sample_rate: "Die Frequenz, mit der das Audio gemischt wird. Höhere Werte verbrauchen mehr CPU."
   tooltip_midi_inputs: "Wählen Sie, welche MIDI-Geräte zum Spielen der Orgel verwendet werden sollen."
   tooltip_midi_file: "Wählen Sie eine MIDI-Datei zur Wiedergabe aus."
-  tooltip_ir_file: "Impulsantwortdatei für Faltungshall (WAV)."
+  tooltip_ir_file: "Impulsantwortdatei für Faltungshall (WAV, FLAC, MP3)."
   tooltip_ir_folder: "Hall-Ordner öffnen"
   tooltip_reverb_mix: "Anteil des Halls am Ausgangssignal. 0.0 = trocken (kein Hall), 1.0 = nass (nur Hall)."
   tooltip_gain: "Gesamtlautstärke. Passen Sie dies an, um Übersteuerung zu vermeiden."

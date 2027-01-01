@@ -286,7 +286,7 @@ fn spawn_audio_processing_thread<P>(
 ) where
     P: Producer<Item = f32> + Send + 'static,
 {
-    let (ir_loader_tx, ir_loader_rx) = mpsc::channel::<Result<StereoConvolver>>();
+    let (ir_loader_tx, ir_loader_rx) = mpsc::channel::<(u64, Result<StereoConvolver>)>();
     let loader_pool = LoaderPool::new();
 
     // Freeing memory can take a while, so finished voices are dropped on their own thread
@@ -315,6 +315,7 @@ fn spawn_audio_processing_thread<P>(
 
         let mut convolver = StereoConvolver::new(buffer_size_frames);
         let mut wet_dry_ratio: f32 = 0.0;
+        let mut ir_request = 0;
 
         let mut voices_to_remove: Vec<u64> = Vec::with_capacity(32);
         let buffer_duration_secs = buffer_size_frames as f32 / sample_rate as f32;
@@ -383,6 +384,7 @@ fn spawn_audio_processing_thread<P>(
                         &mut system_gain,
                         &mut polyphony,
                         &ir_loader_tx,
+                        &mut ir_request,
                         sample_rate,
                         buffer_size_frames,
                         &mut active_notes,
@@ -421,7 +423,9 @@ fn spawn_audio_processing_thread<P>(
             }
 
             // Receive Reverb IR
-            if let Ok(Ok(conv)) = ir_loader_rx.try_recv() {
+            if let Ok((request, Ok(conv))) = ir_loader_rx.try_recv()
+                && request == ir_request
+            {
                 convolver = conv;
                 if wet_dry_ratio == 0.0 {
                     wet_dry_ratio = 0.3;

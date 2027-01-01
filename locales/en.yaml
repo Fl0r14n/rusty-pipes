@@ -161,7 +161,7 @@ config:
   tooltip_sample_rate: "The sample rate at which the audio shall be mixed. Higher values use more CPU."
   tooltip_midi_inputs: "Select which MIDI devices shall be used to control and play the organ."
   tooltip_midi_file: "Select a MIDI file to play. This file will be played back through the virtual organ."
-  tooltip_ir_file: "Convolution reverb impulse response file. Select an IR (WAV) file to apply reverb to the output."
+  tooltip_ir_file: "Convolution reverb impulse response file. Select an IR (WAV, FLAC, MP3) file to apply reverb to the output."
   tooltip_ir_folder: "Open Reverb Folder"
   tooltip_reverb_mix: "Amount of convolution reverb applied to the output. 0.0 = dry (no reverb), 1.0 = fully wet (only reverb). Adjust to taste."
   tooltip_gain: "Overall output volume. Adjust this to prevent clipping or to increase loudness."

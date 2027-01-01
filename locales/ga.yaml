@@ -160,7 +160,7 @@ config:
   tooltip_sample_rate: "An minicíocht ag a meascfar an fhuaim. Úsáideann luachanna níos airde níos mó LAP."
   tooltip_midi_inputs: "Roghnaigh na gléasanna MIDI a úsáidfear chun an t-orgán a rialú."
   tooltip_midi_file: "Roghnaigh comhad MIDI le seinm."
-  tooltip_ir_file: "Comhad freagartha ríog le haghaidh athshondas comhfhilleadh (WAV)."
+  tooltip_ir_file: "Comhad freagartha ríog le haghaidh athshondas comhfhilleadh (WAV, FLAC, MP3)."
   tooltip_ir_folder: "Oscail Fillteán Athshondais"
   tooltip_reverb_mix: "Méid an athshondais curtha i bhfeidhm. 0.0 = tirim (gan athshondas), 1.0 = fliuch (athshondas amháin)."
   tooltip_gain: "Toirt aschuir iomlán."

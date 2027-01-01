@@ -160,7 +160,7 @@ config:
   tooltip_sample_rate: "Taajuus, jolla ääni miksataan. Korkeammat arvot käyttävät enemmän CPU:ta."
   tooltip_midi_inputs: "Valitse MIDI-laitteet, joilla urkuja ohjataan."
   tooltip_midi_file: "Valitse toistettava MIDI-tiedosto."
-  tooltip_ir_file: "Impulssivastetiedosto konvoluutiokaiulle (WAV)."
+  tooltip_ir_file: "Impulssivastetiedosto konvoluutiokaiulle (WAV, FLAC, MP3)."
   tooltip_ir_folder: "Avaa kaikukansio"
   tooltip_reverb_mix: "Käytetyn kaiun määrä. 0.0 = kuiva (ei kaikua), 1.0 = märkä (vain kaiku)."
   tooltip_gain: "Yleinen lähtövoimakkuus."

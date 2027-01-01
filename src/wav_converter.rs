@@ -270,10 +270,10 @@ fn scale_cue_chunk_markers(cue_data: &mut Vec<u8>, ratio: f64) -> Result<()> {
 
 // --- WAVPACK SUPPORT ---
 
-/// Opens a WavPack file. Returns its reader, the ID and the parameters of its audio track.
-fn open_wavpack(path: &Path) -> Result<(Box<dyn FormatReader>, u32, AudioCodecParameters)> {
+/// Opens a compressed file, such as WavPack, FLAC or MP3. Returns its reader, the ID and the parameters of its audio track.
+pub fn open_audio_file(path: &Path) -> Result<(Box<dyn FormatReader>, u32, AudioCodecParameters)> {
     let src =
-        File::open(path).with_context(|| format!("Failed to open WavPack file: {:?}", path))?;
+        File::open(path).with_context(|| format!("Failed to open audio file: {:?}", path))?;
     let mss = MediaSourceStream::new(Box::new(src), Default::default());
 
     let mut hint = Hint::new();
@@ -283,23 +283,23 @@ fn open_wavpack(path: &Path) -> Result<(Box<dyn FormatReader>, u32, AudioCodecPa
 
     let format = symphonia::default::get_probe()
         .probe(&hint, mss, Default::default(), Default::default())
-        .with_context(|| format!("Failed to probe WavPack format: {:?}", path))?;
+        .with_context(|| format!("Unknown audio format: {:?}", path))?;
     let track = format
         .default_track(TrackType::Audio)
-        .ok_or_else(|| anyhow!("No default track in WavPack file"))?;
+        .ok_or_else(|| anyhow!("No default track in audio file"))?;
     let track_id = track.id;
     let params = track
         .codec_params
         .as_ref()
         .and_then(|params| params.audio())
         .cloned()
-        .ok_or_else(|| anyhow!("Unknown codec in WavPack file"))?;
+        .ok_or_else(|| anyhow!("Unknown codec in audio file"))?;
     Ok((format, track_id, params))
 }
 
 /// Fast probe to get metadata without decoding the whole file.
 fn peek_wavpack_info(path: &Path) -> Result<(u32, u16, u16, bool)> {
-    let (_, _, params) = open_wavpack(path)?;
+    let (_, _, params) = open_audio_file(path)?;
 
     let sample_rate = params.sample_rate.unwrap_or(48000);
     let channels = params.channels.as_ref().map_or(2, |c| c.count() as u16);
@@ -315,7 +315,7 @@ fn peek_wavpack_info(path: &Path) -> Result<(u32, u16, u16, bool)> {
 /// Uses Symphonia to read audio data. This supports WavPack and others.
 /// Returns (Interleaved Samples, Sample Rate, Channel Count, BitsPerSample)
 fn read_wavpack_file(path: &Path) -> Result<(Vec<Vec<f32>>, u32, u16, u16)> {
-    let (mut format, track_id, params) = open_wavpack(path)?;
+    let (mut format, track_id, params) = open_audio_file(path)?;
 
     let sample_rate = params.sample_rate.unwrap_or(48000);
     let channels = params.channels.as_ref().map_or(2, |c| c.count() as u16);
@@ -822,7 +822,7 @@ pub fn load_sample_head(
         Err(e) if e.is::<IsWavPackError>() => {
             // --- WAVPACK PATH ---
             // Use Symphonia, but stop early
-            let (mut format, track_id, params) = open_wavpack(path)?;
+            let (mut format, track_id, params) = open_audio_file(path)?;
 
             let sample_rate = params.sample_rate.unwrap_or(48000);
             if sample_rate != target_sample_rate {
