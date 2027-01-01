@@ -13,6 +13,7 @@ use crate::organ::{
     ReleaseSample, Stop, Switch, SwitchFunction, SwitchLogic, Tremulant, WindchestGroup,
     parse_length,
 };
+use crate::organ_cache;
 use crate::organ_knobs::Knob;
 use crate::wav_converter;
 
@@ -251,7 +252,7 @@ pub fn load_grandorgue_dir(
     let file_content = resolve_definition_content(file_bytes)?;
 
     let organ_name = get_organ_name(&logical_path);
-    let cache_path = Organ::get_organ_cache_dir(&organ_name)?;
+    let cache_path = organ_cache::prepare_sample_folder(path)?;
 
     // For standard files, the provisioner is a no-op (files exist)
     let file_provisioner = |_tasks: &HashSet<ConversionTask>| -> Result<()> { Ok(()) };
@@ -289,11 +290,6 @@ pub fn load_grandorgue_zip(
     let mut archive = zip::ZipArchive::new(zip_file)?;
 
     let organ_name = get_organ_name(zip_path);
-    let cache_path = Organ::get_organ_cache_dir(&organ_name)?;
-
-    // Create extraction root
-    let extracted_source_path = cache_path.join("extracted_source");
-    fs::create_dir_all(&extracted_source_path)?;
 
     // Find definition file
     let definition_filename = {
@@ -324,6 +320,11 @@ pub fn load_grandorgue_zip(
         // Use helper to resolve content (handles if the inner .organ file is itself a zip)
         resolve_definition_content(buffer)?
     };
+
+    // Create extraction root
+    let cache_path = organ_cache::prepare_sample_folder(zip_path)?;
+    let extracted_source_path = cache_path.join("extracted_source");
+    fs::create_dir_all(&extracted_source_path)?;
 
     // Prepare Closure
     // We clone the path so the closure owns its own copy, allowing the original to be moved later.

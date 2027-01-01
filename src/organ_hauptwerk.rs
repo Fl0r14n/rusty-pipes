@@ -15,6 +15,7 @@ use crate::organ::{
     ConversionTask, CoupleThrough, Coupler, Enclosure, Manual, Organ, Pipe, Rank, ReleaseSample,
     Stop, SwitchFunction, SwitchLogic, parse_length,
 };
+use crate::organ_cache;
 use crate::organ_combinations::{
     CombinationReader, Stage, XmlCombination, XmlCombinationElement, XmlControl,
 };
@@ -540,7 +541,7 @@ pub fn load_hauptwerk(
         .unwrap_or_default()
         .to_string_lossy()
         .replace(".Organ_Hauptwerk_xml", "");
-    let cache_path = Organ::get_organ_cache_dir(&organ_name)?;
+    let cache_path = organ_cache::prepare_sample_folder(path)?;
 
     let mut organ = Organ {
         base_path: organ_root_path.to_path_buf(),
