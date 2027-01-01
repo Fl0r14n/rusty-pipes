@@ -514,6 +514,11 @@ impl Organ {
         self.stops.iter().any(|s| self.channel_of_stop(s).is_some())
     }
 
+    /// The steps of a crescendo pedal as the builder has set them, if it came with the organ.
+    pub fn find_crescendo(&self, id: &str) -> Option<&AddedPedal> {
+        self.crescendos.iter().find(|pedal| pedal.id == id)
+    }
+
     /// The virtual MIDI channel of the keyboard to play if none was chosen.
     pub fn channel_of_first_manual(&self) -> u8 {
         let manual = self.list_keyboards().find(|(_, m)| !m.is_pedal);

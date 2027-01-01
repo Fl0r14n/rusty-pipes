@@ -423,6 +423,8 @@ pub struct CrescendoResponse {
     step_count: u8,
     stops: Vec<CrescendoStopResponse>,
     couplers: Vec<CrescendoCouplerResponse>,
+    /// Whether the steps are those that the organ came with. Unset if it has none for the pedal.
+    is_default: Option<bool>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -711,6 +713,7 @@ macro_rules! require_config {
         change_step,
         take_step,
         fill_steps,
+        reset_steps,
         remove_pedal,
         set_pedal_order,
         clear_enclosure_binding,
@@ -1826,8 +1829,10 @@ async fn get_enclosures(data: web::Data<ApiData>) -> impl Responder {
         let pedal = added.find(|pedal| pedal.id == id)?;
         let stops = pedal.list_stops(organ).into_iter();
         let couplers = pedal.couplers.iter();
+        let default = organ.find_crescendo(id);
         Some(CrescendoResponse {
             step_count: pedal.step_count,
+            is_default: default.map(|default| pedal.has_same_steps(default, organ)),
             stops: stops
                 .map(|((index, channel), steps)| CrescendoStopResponse {
                     index,
@@ -2006,6 +2011,21 @@ async fn fill_steps(path: web::Path<String>, data: web::Data<ApiData>) -> impl R
     }
     let mut state = play.app_state.lock().unwrap();
     match state.fill_steps(&path, &ranked, &play.audio_tx) {
+        Ok(()) => HttpResponse::Ok().json(serde_json::json!({"status": "success"})),
+        Err(e) => HttpResponse::BadRequest().body(e.to_string()),
+    }
+}
+
+/// Gives a crescendo pedal the steps back that the organ came with.
+#[utoipa::path(
+    post, path = "/pedals/{pedal_id}/reset", tag = "Stops",
+    params(("pedal_id" = String, Path, description = "Enclosure ID of the pedal")),
+    responses((status = 200), (status = 400))
+)]
+async fn reset_steps(path: web::Path<String>, data: web::Data<ApiData>) -> impl Responder {
+    let play = require_play!(data);
+    let mut state = play.app_state.lock().unwrap();
+    match state.reset_steps(&path, &play.audio_tx) {
         Ok(()) => HttpResponse::Ok().json(serde_json::json!({"status": "success"})),
         Err(e) => HttpResponse::BadRequest().body(e.to_string()),
     }
@@ -4019,6 +4039,7 @@ pub fn start_api_server(
                     web::post().to(take_step),
                 )
                 .route("/pedals/{pedal_id}/fill", web::post().to(fill_steps))
+                .route("/pedals/{pedal_id}/reset", web::post().to(reset_steps))
                 .route(
                     "/midi-bindings/enclosure/{enclosure_id}",
                     web::delete().to(clear_enclosure_binding),

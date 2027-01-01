@@ -1,5 +1,5 @@
 import { cn } from 'cn'
-import { SaveIcon, WandSparklesIcon } from 'lucide-react'
+import { RotateCcwIcon, SaveIcon, WandSparklesIcon } from 'lucide-react'
 import { useState } from 'react'
 import { Button } from '../atoms/button'
 import { attempt } from '../lib/actions'
@@ -37,7 +37,7 @@ export const CrescendoTable = ({ enclosure, crescendo }: CrescendoTableProps) =>
   const { shown, move } = usePedal(enclosure)
   const { id } = enclosure
   const current = findStep(crescendo, shown)
-  const [isAsking, setIsAsking] = useState(false)
+  const [asking, setAsking] = useState<'fill' | 'reset'>()
   const [isFilling, setIsFilling] = useState(false)
   const isEmpty = crescendo.stops.length === 0 && crescendo.couplers.length === 0
   const numbers = COUNTS.slice(0, crescendo.step_count).map(({ value }) => value)
@@ -47,6 +47,7 @@ export const CrescendoTable = ({ enclosure, crescendo }: CrescendoTableProps) =>
     await attempt(() => api.fillSteps(id), 'err_save_fmt')
     setIsFilling(false)
   }
+  const reset = () => void attempt(() => api.resetSteps(id), 'err_save_fmt')
 
   const stepsOf = new Map(crescendo.stops.map(({ index, channel, steps }) => [stopKey(index, channel), steps]))
   const toRow = (stop: Stop, name: string, channel: number | null): Row => ({
@@ -106,10 +107,16 @@ export const CrescendoTable = ({ enclosure, crescendo }: CrescendoTableProps) =>
           {t('step_take')}
           {current > 0 && ` → ${current}`}
         </Button>
-        <Button variant="outline" disabled={isFilling} onClick={() => (isEmpty ? void fill() : setIsAsking(true))}>
+        <Button variant="outline" disabled={isFilling} onClick={() => (isEmpty ? void fill() : setAsking('fill'))}>
           <WandSparklesIcon className={cn(isFilling && 'animate-pulse')} />
           {t('steps_fill')}
         </Button>
+        {crescendo.is_default !== null && (
+          <Button variant="outline" disabled={crescendo.is_default} onClick={() => (isEmpty ? reset() : setAsking('reset'))}>
+            <RotateCcwIcon />
+            {t('steps_reset')}
+          </Button>
+        )}
         <p className="basis-full text-sm text-muted-foreground">{t('steps_hint')}</p>
       </div>
       <div className="max-h-[70dvh] min-h-0 overflow-auto">
@@ -170,13 +177,13 @@ export const CrescendoTable = ({ enclosure, crescendo }: CrescendoTableProps) =>
             ))}
         </table>
       </div>
-      {isAsking && (
+      {asking && (
         <ConfirmDialog
-          question={t('steps_fill_ask')}
-          details={t('steps_fill_hint')}
-          confirmLabel={t('steps_fill')}
-          onConfirm={() => void fill()}
-          onClose={() => setIsAsking(false)}
+          question={t(`steps_${asking}_ask`)}
+          details={t(`steps_${asking}_hint`)}
+          confirmLabel={t(`steps_${asking}`)}
+          onConfirm={() => (asking === 'fill' ? void fill() : reset())}
+          onClose={() => setAsking(undefined)}
         />
       )}
     </div>

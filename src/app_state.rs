@@ -1189,6 +1189,15 @@ impl AppState {
         self.steps_changed(audio_tx)
     }
 
+    /// Gives a crescendo pedal of the organ the steps back that its builder has set.
+    pub fn reset_steps(&mut self, id: &str, audio_tx: &Sender<AppMessage>) -> Result<()> {
+        let organ = Arc::clone(&self.organ);
+        let default = organ.find_crescendo(id);
+        let default = default.ok_or_else(|| anyhow!("The organ has no steps for this pedal"))?;
+        self.find_added_pedal(id)?.copy_steps(default);
+        self.steps_changed(audio_tx)
+    }
+
     fn steps_changed(&mut self, audio_tx: &Sender<AppMessage>) -> Result<()> {
         self.console_writer.save(self.console_settings.clone());
         self.ws_broadcast(WsMessage::KeyboardsChanged);
