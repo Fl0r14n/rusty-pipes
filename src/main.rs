@@ -744,6 +744,7 @@ fn main() -> Result<()> {
         {
             let mut state = app_state.lock().unwrap();
             state.reverb_mix = config.reverb_mix;
+            state.reverb_choice = config.ir_file.clone();
             match &config.ir_file {
                 Some(path) if path.exists() => state.select_reverb(Some(path.clone()), &audio_tx),
                 Some(path) => log::warn!("IR file not found: {}", path.display()),
@@ -923,7 +924,14 @@ fn main() -> Result<()> {
         drop(midi_device_watcher);
         app_state.lock().unwrap().flush_organ_state();
         // May have been changed while this organ was loaded
-        recording_format = app_state.lock().unwrap().recording_format;
+        {
+            let state = app_state.lock().unwrap();
+            recording_format = state.recording_format;
+            config.gain = state.gain;
+            config.polyphony = state.polyphony;
+            config.reverb_mix = state.reverb_mix;
+            config.ir_file = state.reverb_choice.clone();
+        }
 
         match loop_action {
             app::MainLoopAction::ReloadOrgan { file } => {
