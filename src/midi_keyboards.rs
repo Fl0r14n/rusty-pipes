@@ -90,6 +90,18 @@ impl KeyboardRouter {
         index
     }
 
+    /// Exact pedals send the fine half of their position with another controller.
+    pub fn is_fine_half(&self, device: &str, channel: u8, controller: u8) -> bool {
+        let device = stable_midi_name(device);
+        let mut pedals = self.pedals.iter().map(|(_, pedal)| pedal);
+        pedals.any(|pedal| {
+            pedal.device == device
+                && pedal.channel == channel
+                && pedal.controller < 32
+                && pedal.controller + 32 == controller
+        })
+    }
+
     /// Returns the pedal that was moved last, if that was after `since`.
     pub fn get_pedal_moved_after(&self, since: Instant) -> Option<PedalInput> {
         self.last_pedal
@@ -132,6 +144,9 @@ mod tests {
         let pedal = router.get_pedal_moved_after(started).unwrap();
         router.set_pedals(vec![(1, pedal)]);
         assert_eq!(router.pedal_moved("Piano", 0, 11), Some(1));
+        assert!(router.is_fine_half("Piano", 0, 43));
+        assert!(!router.is_fine_half("Piano", 0, 44));
+        assert!(!router.is_fine_half("Organ", 0, 43));
         assert_eq!(router.pedal_moved("Piano", 0, 64), None);
         assert_eq!(router.pedal_moved("Piano", 1, 11), None);
         assert_eq!(router.pedal_moved("Organ", 0, 11), None);

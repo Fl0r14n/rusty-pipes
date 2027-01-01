@@ -1,10 +1,8 @@
 import { type ReactNode, useState } from 'react'
 import { Tile } from '../atoms/Tile'
-import { attempt } from '../lib/actions'
-import { api, type ConsoleButton } from '../lib/api'
-import { startLearning } from '../lib/connection'
-import { t } from '../lib/i18n'
-import { type Action, ActionDialog } from './ActionDialog'
+import type { ConsoleButton } from '../lib/api'
+import type { Action } from './ActionDialog'
+import { ControlDialog } from './ControlDialog'
 
 interface LearnableButtonProps {
   button: ConsoleButton
@@ -32,15 +30,7 @@ export const LearnableButton = ({
         {children}
       </Tile>
       {isOpen && (
-        <ActionDialog
-          title={title}
-          onClose={() => setIsOpen(false)}
-          actions={[
-            { label: t('preset_action_learn'), onSelect: () => void startLearning({ target: 'button', button }) },
-            { label: t('preset_action_clear'), onSelect: () => void attempt(() => api.clearButtonBinding(button), 'err_clear_fmt') },
-            ...moreActions
-          ]}
-        />
+        <ControlDialog control={{ kind: 'button', button }} title={title} moreActions={moreActions} onClose={() => setIsOpen(false)} />
       )}
     </>
   )

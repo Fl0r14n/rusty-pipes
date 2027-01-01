@@ -466,25 +466,9 @@ pub fn web_translations() -> Value {
         "preset_action_load".into(),
         t!("web.preset_action_load").into(),
     );
-    s.insert(
-        "preset_action_learn".into(),
-        t!("web.preset_action_learn").into(),
-    );
-    s.insert(
-        "preset_action_clear".into(),
-        t!("web.preset_action_clear").into(),
-    );
 
     // Modal — stop actions
     s.insert("modal_stop_title".into(), t!("web.modal_stop_title").into());
-    s.insert(
-        "stop_action_learn_enable".into(),
-        t!("web.stop_action_learn_enable").into(),
-    );
-    s.insert(
-        "stop_action_learn_disable".into(),
-        t!("web.stop_action_learn_disable").into(),
-    );
     s.insert("stop_action_clear".into(), t!("web.stop_action_clear").into());
 
     // Modal — tremulant actions
@@ -492,21 +476,24 @@ pub fn web_translations() -> Value {
         "modal_tremulant_title".into(),
         t!("web.modal_tremulant_title").into(),
     );
-    s.insert(
-        "trem_action_learn_enable".into(),
-        t!("web.trem_action_learn_enable").into(),
-    );
-    s.insert(
-        "trem_action_learn_disable".into(),
-        t!("web.trem_action_learn_disable").into(),
-    );
-    s.insert("trem_action_clear".into(), t!("web.trem_action_clear").into());
 
     // Modal — MIDI learn
     s.insert(
         "modal_learn_title".into(),
         t!("web.modal_learn_title").into(),
     );
+    s.insert("btn_learn".into(), t!("midi_learn.btn_learn").into());
+    s.insert("btn_clear".into(), t!("midi_learn.btn_clear").into());
+    s.insert("binding_key".into(), t!("web.binding_key").into());
+    s.insert(
+        "learn_control_waiting".into(),
+        t!("web.learn_control_waiting").into(),
+    );
+    s.insert(
+        "learn_conflict_fmt".into(),
+        t!("web.learn_conflict_fmt").into(),
+    );
+    s.insert("learn_use_here".into(), t!("web.learn_use_here").into());
     s.insert("learn_waiting".into(), t!("web.learn_waiting").into());
     s.insert("swell_pedal".into(), t!("gui.swell_pedal").into());
     s.insert("file_title".into(), t!("keyboards.file_title").into());
@@ -584,18 +571,6 @@ pub fn web_translations() -> Value {
         t!("web.config_midi_summary_complex_fmt").into(),
     );
     s.insert("toast_loaded_fmt".into(), t!("web.toast_loaded_fmt").into());
-    s.insert(
-        "toast_cleared_stop_fmt".into(),
-        t!("web.toast_cleared_stop_fmt").into(),
-    );
-    s.insert(
-        "toast_cleared_tremulant_fmt".into(),
-        t!("web.toast_cleared_tremulant_fmt").into(),
-    );
-    s.insert(
-        "toast_cleared_preset_fmt".into(),
-        t!("web.toast_cleared_preset_fmt").into(),
-    );
     s.insert("toast_learned_fmt".into(), t!("web.toast_learned_fmt").into());
     s.insert(
         "organ_already_loaded_fmt".into(),

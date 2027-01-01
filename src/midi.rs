@@ -87,11 +87,14 @@ fn process_live_midi_message(
     held_notes: &HeldNotes,
     keyboard_router: &SharedKeyboardRouter,
 ) {
-    if message.len() < 3 {
+    let Some(&status) = message.first() else {
+        return;
+    };
+    let is_program = status & 0xF0 == 0xC0;
+    if message.len() < if is_program { 2 } else { 3 } {
         return;
     }
 
-    let status = message[0];
     // Ignore system real-time messages (0xF8-0xFF)
     if status >= 0xF8 {
         return;
@@ -107,14 +110,17 @@ fn process_live_midi_message(
 
     // --- APPLY MAPPING ---
     let mut default_channel = None;
+    let mut is_pedal = false;
     let assigned_channel = keyboard_router.lock().ok().and_then(|mut router| {
         default_channel = router.get_default_channel();
         if msg_type == 0x90 && message[2] > 0 {
             router.key_pressed(device_name, raw_channel);
         }
         if msg_type == 0xB0 {
+            is_pedal = router.is_fine_half(device_name, raw_channel, message[1]);
             if let Some(index) = router.pedal_moved(device_name, raw_channel, message[1]) {
                 let _ = tui_tx.send(TuiMessage::MidiEnclosure(index, message[2]));
+                is_pedal = true;
             }
         }
         router.get_channel(device_name, raw_channel)
@@ -131,6 +137,15 @@ fn process_live_midi_message(
                 .unwrap_or(raw_channel)
         }
     });
+    if is_program {
+        let _ = tui_tx.send(TuiMessage::MidiProgram(message[1], control_channel));
+        return;
+    }
+    if msg_type == 0xB0 && !is_pedal && can_be_button(message[1]) {
+        let (controller, value) = (message[1], message[2]);
+        let message = TuiMessage::MidiController(controller, value, control_channel);
+        let _ = tui_tx.send(message);
+    }
     // Channel 1 is the preset, not a choice. Learned controls keep the mapped channel.
     let is_preset =
         config.mapping_mode == MidiMappingMode::Simple && config.simple_target_channel == 0;
@@ -178,6 +193,12 @@ fn process_live_midi_message(
             control_channel,
         );
     }
+}
+
+/// Some controllers only belong to other messages: the bank before a program, the exact
+/// velocity before a note, the numbers of parameters, and the channel modes.
+fn can_be_button(controller: u8) -> bool {
+    !matches!(controller, 0 | 6 | 32 | 38 | 88 | 96..=101 | 120..)
 }
 
 /// Updates the held keys and returns the internal channels the message is for.
@@ -770,5 +791,30 @@ mod tests {
         assert_eq!(play(&config), (1, 0));
         config.simple_target_channel = 3;
         assert_eq!(play(&config), (3, 3));
+    }
+
+    #[test]
+    fn buttons_can_send_control_and_program_changes() {
+        let router = SharedKeyboardRouter::default();
+        let send = |message: &[u8]| {
+            let (tui_tx, rx) = std::sync::mpsc::channel();
+            process_live_midi_message(
+                message,
+                &tui_tx,
+                &MidiDeviceConfig::default(),
+                "Console",
+                &Arc::default(),
+                &HeldNotes::default(),
+                &router,
+            );
+            rx.try_iter().collect::<Vec<_>>()
+        };
+        let sent = send(&[0xB0, 80, 127]);
+        assert!(matches!(sent[..], [TuiMessage::MidiController(80, 127, 0)]));
+        // Only two bytes long
+        let sent = send(&[0xC0, 5]);
+        assert!(matches!(sent[..], [TuiMessage::MidiProgram(5, 0)]));
+        // The bank comes before each program
+        assert!(send(&[0xB0, 0, 127]).is_empty());
     }
 }

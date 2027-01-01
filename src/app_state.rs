@@ -5,6 +5,7 @@ use crate::{
     config::{LcdDisplayConfig, MidiDeviceConfig, MidiEventSpec, load_settings, save_settings},
     input::KeyboardLayout,
     console_settings::{AddedManual, ConsoleSettings},
+    control_learning::{ControlLearning, ControllerButtons},
     crescendo::{AddedPedal, CrescendoKey},
     midi,
     midi_control::{ControlAction, MidiControlMap},
@@ -177,6 +178,9 @@ pub struct AppState {
     /// Active MIDI-learn session initiated from the web UI. The REST poll
     /// handler resolves it when a new MIDI event arrives.
     pub web_learn_session: Option<WebLearnSession>,
+    /// The control that the web page learns an input for
+    pub control_learning: Option<ControlLearning>,
+    controller_buttons: ControllerButtons,
     last_part_removal: Option<Instant>,
 
     /// Broadcast channel used to push state-change hints to connected web
@@ -406,6 +410,8 @@ impl AppState {
             midi_out: Vec::new(),
             lcd_displays: Vec::new(),
             web_learn_session: None,
+            control_learning: None,
+            controller_buttons: ControllerButtons::default(),
             last_part_removal: None,
             ws_broadcaster: None,
             notes_tx: None,
@@ -850,28 +856,7 @@ impl AppState {
                     is_note_off: false,
                 };
 
-                // MIDI control learning / Organ switching detection
-                self.last_midi_event_received = Some((spec.clone(), Instant::now()));
-
-                // Check if this triggers any stop changes
-                let actions = self.midi_control_map.check_event(&spec);
-                for action in actions {
-                    match action {
-                        ControlAction::SetStop {
-                            index,
-                            internal_channel,
-                            active,
-                        } => {
-                            self.set_stop_channel_state(index, internal_channel, active, audio_tx)?;
-                        }
-                        ControlAction::SetTremulant { id, active } => {
-                            self.set_tremulant_active(id, active, audio_tx);
-                        }
-                        ControlAction::PressButton(button) => {
-                            self.press_learned_button(button, audio_tx);
-                        }
-                    }
-                }
+                self.handle_control_event(spec, audio_tx)?;
 
                 // Track the active note (for visuals/logic)
                 self.hold_key(channel, note, vel, audio_tx)?;
@@ -884,28 +869,7 @@ impl AppState {
                     is_note_off: true,
                 };
 
-                // MIDI control learning / Organ switching detection
-                self.last_midi_event_received = Some((spec.clone(), Instant::now()));
-
-                // Check if this triggers any stop changes
-                let actions = self.midi_control_map.check_event(&spec);
-                for action in actions {
-                    match action {
-                        ControlAction::SetStop {
-                            index,
-                            internal_channel,
-                            active,
-                        } => {
-                            self.set_stop_channel_state(index, internal_channel, active, audio_tx)?;
-                        }
-                        ControlAction::SetTremulant { id, active } => {
-                            self.set_tremulant_active(id, active, audio_tx);
-                        }
-                        ControlAction::PressButton(button) => {
-                            self.press_learned_button(button, audio_tx);
-                        }
-                    }
-                }
+                self.handle_control_event(spec, audio_tx)?;
 
                 // Stop tracking the active note
                 self.release_key(channel, note, audio_tx)?;
@@ -920,29 +884,25 @@ impl AppState {
                 // Create Spec
                 let spec = MidiEventSpec::SysEx(data.clone());
 
-                // Store for "Learn" UI and Organ Switching
-                self.last_midi_event_received = Some((spec.clone(), Instant::now()));
-                self.last_sysex = Some(data); // Kept for legacy if needed
-
-                // Check if this SysEx triggers any stop changes (e.g. Stop Toggle via SysEx)
-                let actions = self.midi_control_map.check_event(&spec);
-                for action in actions {
-                    match action {
-                        ControlAction::SetStop {
-                            index,
-                            internal_channel,
-                            active,
-                        } => {
-                            self.set_stop_channel_state(index, internal_channel, active, audio_tx)?;
-                        }
-                        ControlAction::SetTremulant { id, active } => {
-                            self.set_tremulant_active(id, active, audio_tx);
-                        }
-                        ControlAction::PressButton(button) => {
-                            self.press_learned_button(button, audio_tx);
-                        }
-                    }
+                if !self.is_learning_control() {
+                    self.last_sysex = Some(data); // Kept for legacy if needed
                 }
+                self.handle_control_event(spec, audio_tx)?;
+            }
+            TuiMessage::MidiController(controller, value, channel) => {
+                if self
+                    .controller_buttons
+                    .is_pressed(channel, controller, value)
+                {
+                    let spec = MidiEventSpec::Controller {
+                        channel,
+                        controller,
+                    };
+                    self.handle_control_event(spec, audio_tx)?;
+                }
+            }
+            TuiMessage::MidiProgram(program, channel) => {
+                self.handle_control_event(MidiEventSpec::Program { channel, program }, audio_tx)?;
             }
             TuiMessage::MidiEnclosure(index, position) => {
                 self.set_enclosure_position(index, position, audio_tx)?;
@@ -1063,11 +1023,7 @@ impl AppState {
                     channels.remove(&channel);
                 }
             }
-            for (index, controls) in &mut self.midi_control_map.stops {
-                if !stops.contains(index) {
-                    controls.remove(&channel);
-                }
-            }
+            self.midi_control_map.retain_stops_of(channel, stops);
             for pedal in &mut self.console_settings.pedals {
                 pedal.retain_stops_of(&organ, channel, stops);
             }
@@ -1613,7 +1569,7 @@ impl AppState {
     }
 
     /// The channel itself if the stop can be played on it, or else that of its own keyboard.
-    fn find_playable_channel(&self, stop_index: usize, channel: u8) -> u8 {
+    pub fn find_playable_channel(&self, stop_index: usize, channel: u8) -> u8 {
         let playable = self.organ.list_stop_channels(stop_index);
         match playable.contains(&channel) {
             true => channel,
@@ -2129,6 +2085,36 @@ impl AppState {
             self.save_combination(number, None);
         } else {
             self.call_combination(number, audio_tx)?;
+        }
+        Ok(())
+    }
+
+    /// Does what was learned for the event, or learns it.
+    fn handle_control_event(
+        &mut self,
+        event: MidiEventSpec,
+        audio_tx: &Sender<AppMessage>,
+    ) -> Result<()> {
+        if self.learn_control_event(&event) {
+            return Ok(());
+        }
+        // For the learn windows and the triggers that load an organ
+        self.last_midi_event_received = Some((event.clone(), Instant::now()));
+        for action in self.midi_control_map.check_event(&event) {
+            match action {
+                ControlAction::SetStop {
+                    index,
+                    internal_channel,
+                    active,
+                } => {
+                    self.set_stop_channel_state(index, internal_channel, active, audio_tx)?;
+                }
+                ControlAction::SetTremulant { id, active } => {
+                    self.set_tremulant_active(id, active, audio_tx);
+                }
+                ControlAction::Toggle(control) => self.press_control(control, audio_tx)?,
+                ControlAction::PressButton(button) => self.press_learned_button(button, audio_tx),
+            }
         }
         Ok(())
     }

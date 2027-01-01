@@ -28,6 +28,7 @@ use crate::app::{AppMessage, MainLoopAction};
 use crate::app_state::AppState;
 use crate::combinations::preset_button;
 use crate::config::{MidiEventSpec, load_organ_library};
+use crate::control_learning::PRESET_KEYS;
 use crate::input::MusicCommand;
 use crate::tui_keyboards::{KeyboardsTuiState, draw_keyboards};
 use crate::tui_midi_learn::{MidiLearnTuiState, draw_midi_learn_modal};
@@ -715,8 +716,8 @@ pub fn run_tui_loop(
                                                         .app_state
                                                         .lock()
                                                         .unwrap()
-                                                        .press_button(
-                                                            preset_button(n as usize - 1),
+                                                        .press_key(
+                                                            PRESET_KEYS[n as usize - 1],
                                                             &audio_tx,
                                                         )
                                                     {

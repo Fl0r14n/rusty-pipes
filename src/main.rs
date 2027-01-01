@@ -27,6 +27,7 @@ mod combinations;
 mod concerts;
 mod config;
 mod console_settings;
+mod control_learning;
 mod crescendo;
 mod gui;
 mod gui_config;

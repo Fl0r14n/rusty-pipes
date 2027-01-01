@@ -1,7 +1,7 @@
-import { useEffect } from 'react'
 import { attempt } from './actions'
 import { api, type ConsoleButton } from './api'
 import { sendCommand } from './connection'
+import { useShortcuts } from './shortcuts'
 
 // No letters: in the main window, they play notes
 const BUTTONS = new Map<string, ConsoleButton>([
@@ -22,24 +22,16 @@ export const pressButton = (button: ConsoleButton) => {
   void attempt(() => api.pressButton(button), 'err_update_fmt')
 }
 
-const KEEPS_ITS_KEYS = 'input:not([type=checkbox], [type=range], [data-keypad]), textarea, select, [contenteditable=true]'
 /** Takes digits itself, because the number pad of a phone may not report its keys */
 const NUMBER_FIELD = '[data-keypad]'
-const OPEN_ABOVE_THE_PAGE = '[role=dialog], [role=alertdialog], [role=listbox]'
 
 const pressKey = (event: KeyboardEvent) => {
-  if (event.ctrlKey || event.metaKey || event.altKey || event.repeat) return
-  if (event.target instanceof Element && event.target.matches(KEEPS_ITS_KEYS)) return
   const button = buttonOfKey(event)
-  if (!button || document.querySelector(OPEN_ABOVE_THE_PAGE)) return
+  if (!button) return
   const isTyped = button.kind === 'digit' || button.kind === 'backspace'
   if (isTyped && event.target instanceof Element && event.target.matches(NUMBER_FIELD)) return
   event.preventDefault()
   pressButton(button)
 }
 
-export const useCombinationKeys = () =>
-  useEffect(() => {
-    addEventListener('keydown', pressKey)
-    return () => removeEventListener('keydown', pressKey)
-  }, [])
+export const useCombinationKeys = () => useShortcuts(pressKey)

@@ -1,7 +1,8 @@
 import { useSyncExternalStore } from 'react'
 import { attempt, notify, notifyError } from './actions'
-import { api, type ConsoleButton, type LearnTarget, type Mode, type PlayerProgress } from './api'
+import { api, type ConsoleButton, type Control, type LearnTarget, type Mode, type PlayerProgress } from './api'
 import { setTranslations, t } from './i18n'
+import { isSameControl } from './learned'
 import { setHeldNotes } from './notes'
 import { queryClient, setActiveChannels, setActiveCouplers, setEnclosurePosition, setPlayerProgress } from './queries'
 
@@ -26,12 +27,24 @@ type ServerMessage =
   | { type: 'LoadingProgress'; percent: number; message: string }
   | { type: 'LoadingComplete' }
   | { type: 'MidiLearn'; state: string; event_description: string | null }
+  | { type: 'ControlsChanged' }
+  | ({ type: 'ControlLearning' } & ControlLearning)
+
+interface ControlLearning {
+  control: Control
+  state: 'waiting' | 'learned' | 'conflict' | 'refused' | 'timed_out' | 'cancelled'
+  /** The MIDI event or key that was pressed */
+  input: string | null
+  /** What it is used for already, or why it can't be used */
+  detail: string | null
+}
 
 type Command =
   | { type: 'SetStop'; index: number; active: boolean; channel: number | null }
   | { type: 'SetCoupler' | 'SetTremulant'; id: string; active: boolean }
   | { type: 'SetEnclosure'; id: string; position: number }
   | { type: 'PressButton'; button: ConsoleButton }
+  | { type: 'PressControl'; control: Control }
   | { type: 'SetKeys'; keys: [channel: number, note: number][] }
 
 interface State {
@@ -39,6 +52,7 @@ interface State {
   mode: Mode | 'unknown'
   loading: { percent: number; message: string } | null
   learning: { target: string; state: 'waiting' | 'captured' | 'timed_out'; event: string } | null
+  controlLearning: ControlLearning | null
 }
 
 const MIN_DELAY_MS = 500
@@ -49,7 +63,7 @@ const ANSWER_TIMEOUT_MS = 2000
 /** Keeps the loading dialog open until the organ is shown, or the next one starts loading. */
 const LOADING_GRACE_MS = 800
 
-let state: State = { status: 'connecting', mode: 'unknown', loading: null, learning: null }
+let state: State = { status: 'connecting', mode: 'unknown', loading: null, learning: null, controlLearning: null }
 const listeners = new Set<() => void>()
 
 const update = (change: Partial<State>) => {
@@ -131,6 +145,30 @@ const handleLearning = (learnState: string, event: string) => {
   }
 }
 
+export const startControlLearning = async (control: Control) => {
+  update({ controlLearning: { control, state: 'waiting', input: null, detail: null } })
+  const isStarted = await attempt(() => api.learnControl(control), 'err_learn_fmt')
+  if (!isStarted) update({ controlLearning: null })
+}
+
+export const cancelControlLearning = () => {
+  if (!state.controlLearning) return
+  const { control } = state.controlLearning
+  update({ controlLearning: null })
+  api.cancelControlLearning(control).catch(console.warn)
+}
+
+const handleControlLearning = ({ control, state: learnState, input, detail }: ControlLearning) => {
+  if (!state.controlLearning) return
+  if (!isSameControl(control, state.controlLearning.control)) {
+    // Another page has started to learn, which ends it here
+    if (learnState === 'waiting') update({ controlLearning: null })
+    return
+  }
+  const isOver = learnState === 'learned' || learnState === 'timed_out' || learnState === 'cancelled'
+  update({ controlLearning: isOver ? null : { control, state: learnState, input, detail } })
+}
+
 const handleMessage = (message: ServerMessage) => {
   const refresh = (key: string) => queryClient.invalidateQueries({ queryKey: [key] })
   switch (message.type) {
@@ -161,6 +199,7 @@ const handleMessage = (message: ServerMessage) => {
       break
     case 'KeyboardsChanged':
       void refresh('keyboards')
+      void refresh('controls')
       void refresh('enclosures')
       break
     case 'MidiFileChanged':
@@ -188,6 +227,12 @@ const handleMessage = (message: ServerMessage) => {
       break
     case 'MidiLearn':
       handleLearning(message.state, message.event_description ?? '')
+      break
+    case 'ControlsChanged':
+      void refresh('controls')
+      break
+    case 'ControlLearning':
+      handleControlLearning(message)
       break
     case 'LoadingProgress':
       setLoading({ percent: message.percent, message: message.message })
@@ -228,7 +273,8 @@ export const connect = () => {
     clearTimeout(answerTimer)
     answerTimer = undefined
     socket = undefined
-    update({ status: 'reconnecting' })
+    // The progress of learning only comes over this connection
+    update({ status: 'reconnecting', controlLearning: null })
     setHeldNotes({})
     // A proxy may let only the REST requests through
     void refetchAll()

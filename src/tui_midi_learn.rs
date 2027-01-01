@@ -143,7 +143,7 @@ impl MidiLearnTuiState {
                                 state.midi_control_map.clear_button(&preset_button(*slot));
                             }
                         }
-                        let _ = state.midi_control_map.save(&state.organ_id);
+                        state.save_controls();
                     }
                     _ => {}
                 }
@@ -186,7 +186,7 @@ impl MidiLearnTuiState {
                         }
                     }
 
-                    let _ = state.midi_control_map.save(&state.organ_id);
+                    state.save_controls();
                     self.learning_slot = None;
 
                     let action_text = if is_enable {
