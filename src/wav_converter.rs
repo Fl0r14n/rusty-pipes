@@ -16,6 +16,7 @@ use symphonia::core::io::MediaSourceStream;
 
 use crate::organ_cache::{self, NewFile};
 use crate::wav::{IsWavPackError, OtherChunk, WavFmt, WavSampleReader, parse_smpl_chunk};
+use crate::wavpack;
 
 const I16_MAX_F: f32 = 32768.0; // 2^15
 const I24_MAX_F: f32 = 8388608.0; // 2^23
@@ -36,6 +37,9 @@ fn read_i24<R: Read>(reader: &mut R) -> std::io::Result<i32> {
     let sample = (b1 | (b2 << 8) | (b3 << 16)) << 8 >> 8;
     Ok(sample)
 }
+
+trait ReadSeek: Read + Seek {}
+impl<T: Read + Seek> ReadSeek for T {}
 
 /// Helper to read all audio data from a reader into f32 waves
 fn read_f32_waves<R: Read>(mut reader: R, format: WavFmt, data_size: u32) -> Result<Vec<Vec<f32>>> {
@@ -270,9 +274,7 @@ fn scale_cue_chunk_markers(cue_data: &mut Vec<u8>, ratio: f64) -> Result<()> {
     Ok(())
 }
 
-// --- WAVPACK SUPPORT ---
-
-/// Opens a compressed file, such as WavPack, FLAC or MP3. Returns its reader, the ID and the parameters of its audio track.
+/// Opens a compressed file, such as FLAC or MP3. Returns its reader, the ID and the parameters of its audio track.
 pub fn open_audio_file(path: &Path) -> Result<(Box<dyn FormatReader>, u32, AudioCodecParameters)> {
     let src =
         File::open(path).with_context(|| format!("Failed to open audio file: {:?}", path))?;
@@ -299,30 +301,12 @@ pub fn open_audio_file(path: &Path) -> Result<(Box<dyn FormatReader>, u32, Audio
     Ok((format, track_id, params))
 }
 
-/// Fast probe to get metadata without decoding the whole file.
-fn peek_wavpack_info(path: &Path) -> Result<(u32, u16, u16, bool)> {
-    let (_, _, params) = open_audio_file(path)?;
-
-    let sample_rate = params.sample_rate.unwrap_or(48000);
-    let channels = params.channels.as_ref().map_or(2, |c| c.count() as u16);
-    let bits_per_sample = params.bits_per_sample.unwrap_or(24) as u16;
-
-    // WavPack decodes to float in our pipeline, but source might be integer.
-    // We treat it as potential float for conversion logic purposes.
-    let is_float = true;
-
-    Ok((sample_rate, channels, bits_per_sample, is_float))
-}
-
-/// Uses Symphonia to read audio data. This supports WavPack and others.
-/// Returns (Interleaved Samples, Sample Rate, Channel Count, BitsPerSample)
-fn read_wavpack_file(path: &Path) -> Result<(Vec<Vec<f32>>, u32, u16, u16)> {
+/// Uses Symphonia to read audio data. It knows more WAV formats than `read_f32_waves`, and keeps
+/// what there is of an incomplete file.
+fn read_with_symphonia(path: &Path) -> Result<Vec<Vec<f32>>> {
     let (mut format, track_id, params) = open_audio_file(path)?;
 
-    let sample_rate = params.sample_rate.unwrap_or(48000);
     let channels = params.channels.as_ref().map_or(2, |c| c.count() as u16);
-    // WavPack bits_per_sample might be None, default to 24 for safety if unknown
-    let bits_per_sample = params.bits_per_sample.unwrap_or(24) as u16;
 
     let mut decoder =
         symphonia::default::get_codecs().make_audio_decoder(&params, &Default::default())?;
@@ -373,7 +357,7 @@ fn read_wavpack_file(path: &Path) -> Result<(Vec<Vec<f32>>, u32, u16, u16)> {
         }
     }
 
-    Ok((output_waves, sample_rate, channels, bits_per_sample))
+    Ok(output_waves)
 }
 
 /// Loads a sample and verifies it matches the target sample rate.
@@ -429,45 +413,7 @@ pub fn load_sample_as_f32(
             }
             Ok((interleaved, metadata))
         }
-        Err(e) => {
-            // If it's a WavPack file, load using Symphonia
-            if e.is::<IsWavPackError>() {
-                log::debug!("Detected WavPack file: {:?}", path);
-                let (waves, rate, channels, _) = read_wavpack_file(path)?;
-
-                if rate != target_sample_rate {
-                    return Err(anyhow!(
-                        "Sample rate mismatch in cache (WV): {} != {}",
-                        rate,
-                        target_sample_rate
-                    ));
-                }
-
-                // TODO: extracting loop points from WavPack is complex via Symphonia.
-                // For now, we assume 0 loops or rely on ODF override.
-                let metadata = SampleMetadata {
-                    loop_info: None,
-                    channel_count: channels,
-                };
-
-                if waves.is_empty() || waves[0].is_empty() {
-                    return Ok((Vec::new(), metadata));
-                }
-
-                // Interleave
-                let num_frames = waves[0].len();
-                let mut interleaved = vec![0.0f32; num_frames * channels as usize];
-                for i in 0..num_frames {
-                    for ch in 0..channels as usize {
-                        interleaved[i * channels as usize + ch] = waves[ch][i];
-                    }
-                }
-                Ok((interleaved, metadata))
-            } else {
-                // Real error
-                Err(e)
-            }
-        }
+        Err(e) => Err(e),
     }
 }
 
@@ -506,12 +452,12 @@ pub fn process_sample_file(
 
     // --- Format Detection Phase ---
     // We need format details to decide if we skip processing.
-    let mut input_waves: Vec<Vec<f32>> = Vec::new();
     let sample_rate;
     let bits_per_sample;
     let channels;
     let is_float;
     let mut other_chunks: Vec<OtherChunk> = Vec::new();
+    let mut is_wavpack = false;
 
     let file = File::open(&full_source_path)
         .with_context(|| format!("Failed to open source file: {:?}", full_source_path))?;
@@ -525,14 +471,14 @@ pub fn process_sample_file(
             channels = fmt.num_channels;
             is_float = fmt.audio_format == 3;
             other_chunks = chunks;
-            input_waves = Vec::new();
         }
         Err(e) if e.is::<IsWavPackError>() => {
-            let (rate, ch, bits, float) = peek_wavpack_info(&full_source_path)?;
-            sample_rate = rate;
-            channels = ch;
-            bits_per_sample = bits;
-            is_float = float;
+            let fmt = wavpack::read_format(&full_source_path)?;
+            sample_rate = fmt.sample_rate;
+            channels = fmt.num_channels;
+            bits_per_sample = fmt.bits_per_sample;
+            is_float = fmt.audio_format == 3;
+            is_wavpack = true;
         }
         Err(e) => {
             return Err(e)
@@ -552,9 +498,10 @@ pub fn process_sample_file(
 
     let needs_resample = sample_rate != target_sample_rate || pitch_tuning_cents != 0.0;
     let needs_bit_change = target_bits != bits_per_sample || (is_float && !target_is_float);
-    let is_source_wavpack = other_chunks.is_empty() && input_waves.is_empty();
+    // WAV files without other chunks are always copied too
+    let needs_copy = is_wavpack || other_chunks.is_empty();
 
-    if !needs_resample && !needs_bit_change && !is_source_wavpack {
+    if !needs_resample && !needs_bit_change && !needs_copy {
         return Ok(full_source_path);
     }
 
@@ -584,15 +531,17 @@ pub fn process_sample_file(
     );
 
     // Now we actually read the data
-    if is_source_wavpack {
-        // Full decode of WavPack
-        let (waves, _, _, _) = read_wavpack_file(&full_source_path)?;
-        input_waves = waves;
+    let input_waves = if !is_wavpack && other_chunks.is_empty() {
+        read_with_symphonia(&full_source_path)?
     } else {
-        let file = File::open(&full_source_path)?;
-        let mut reader = BufReader::new(file);
-        let (_, _, data_offset, data_size) =
+        let mut reader: Box<dyn ReadSeek> = if is_wavpack {
+            Box::new(Cursor::new(wavpack::restore_wav(&full_source_path)?))
+        } else {
+            Box::new(BufReader::new(File::open(&full_source_path)?))
+        };
+        let (_, chunks, data_offset, data_size) =
             crate::wav::parse_wav_metadata(&mut reader, &full_source_path)?;
+        other_chunks = chunks;
         let fmt = WavFmt {
             audio_format: if is_float { 3 } else { 1 },
             num_channels: channels,
@@ -600,9 +549,9 @@ pub fn process_sample_file(
             bits_per_sample,
         };
         reader.seek(SeekFrom::Start(data_offset))?;
-        input_waves = read_f32_waves(reader, fmt, data_size)
-            .with_context(|| format!("Failed to read PCM data from {:?}", full_source_path))?;
-    }
+        read_f32_waves(reader, fmt, data_size)
+            .with_context(|| format!("Failed to read PCM data from {:?}", full_source_path))?
+    };
 
     let resample_ratio = if needs_resample {
         let pitch_factor = 2.0f64.powf(-pitch_tuning_cents as f64 / 1200.0);
@@ -713,7 +662,6 @@ pub fn process_sample_file(
     };
 
     // If we have 'smpl' chunks from a WAV source, scale them.
-    // If source was WavPack, we currently lose loops unless we implement APE tag parsing.
     if needs_resample && !other_chunks.is_empty() {
         for chunk in other_chunks.iter_mut() {
             if &chunk.id == b"smpl" {
@@ -822,64 +770,51 @@ pub fn load_sample_head(
 
             Ok(interleaved_stereo)
         }
-        Err(e) if e.is::<IsWavPackError>() => {
-            // --- WAVPACK PATH ---
-            // Use Symphonia, but stop early
-            let (mut format, track_id, params) = open_audio_file(path)?;
-
-            let sample_rate = params.sample_rate.unwrap_or(48000);
-            if sample_rate != target_sample_rate {
-                return Err(anyhow!(
-                    "Sample rate mismatch in head load (WV): {} != {}",
-                    sample_rate,
-                    target_sample_rate
-                ));
-            }
-
-            let mut decoder =
-                symphonia::default::get_codecs()
-        .make_audio_decoder(&params, &Default::default())?;
-            let mut interleaved_stereo = Vec::with_capacity(max_frames * 2);
-            let source_channels = params.channels.as_ref().map_or(2, |c| c.count());
-
-            // Decode loop
-            while interleaved_stereo.len() < max_frames * 2 {
-                let packet = match format.next_packet() {
-                    Ok(Some(p)) => p,
-                    Ok(None) | Err(_) => break,
-                };
-                if packet.track_id != track_id {
-                    continue;
-                }
-
-                if let Ok(decoded) = decoder.decode(&packet) {
-                    let mut samples: Vec<f32> = Vec::new();
-                    decoded.copy_to_vec_interleaved(&mut samples);
-
-                    // Process these samples into our output
-                    // samples is interleaved source data
-                    for frame in samples.chunks(source_channels) {
-                        if interleaved_stereo.len() >= max_frames * 2 {
-                            break;
-                        }
-
-                        if source_channels == 1 {
-                            interleaved_stereo.push(frame[0]); // L
-                            interleaved_stereo.push(frame[0]); // R
-                        } else {
-                            interleaved_stereo.push(frame[0]); // L
-                            interleaved_stereo.push(frame[1]); // R
-                        }
-                    }
-                }
-            }
-
-            Ok(interleaved_stereo)
-        }
         Err(e) => {
             Err(e).with_context(|| format!("Failed to parse metadata for head load: {:?}", path))
         }
     }
+}
+
+fn is_wavpack_file(path: &Path) -> Result<bool> {
+    let mut reader = BufReader::new(File::open(path)?);
+    let result = crate::wav::parse_wav_metadata(&mut reader, path);
+    Ok(result.is_err_and(|e| e.is::<IsWavPackError>()))
+}
+
+/// Finds the marker where the release starts, if there is one.
+fn find_release_start(chunks: &[OtherChunk]) -> Option<u32> {
+    // Find Loop End
+    let mut loop_end = 0;
+    for chunk in chunks {
+        if &chunk.id == b"smpl" {
+            if let Some((_, end)) = crate::wav::parse_smpl_chunk(&chunk.data) {
+                loop_end = end;
+            }
+        }
+    }
+
+    // If no loop, we probably shouldn't try to split it (it might be a one-shot percussive)
+    if loop_end == 0 {
+        return None;
+    }
+
+    // Find a valid Split Point (Cue)
+    let mut split_point = None;
+    for chunk in chunks {
+        if &chunk.id == b"cue " {
+            let cues = crate::wav::parse_cue_chunk(&chunk.data);
+            // We look for the first marker that is >= loop_end
+            // This handles cases where the marker is exactly at the end of the loop
+            for pos in cues {
+                if pos >= loop_end {
+                    split_point = Some(pos);
+                    break;
+                }
+            }
+        }
+    }
+    split_point
 }
 
 /// Attempts to extract a release tail from the attack sample if a valid CUE marker exists.
@@ -897,50 +832,32 @@ pub fn try_extract_release_sample(
     if !full_source_path.exists() {
         return Ok(None);
     }
+    // The markers of a WavPack file are only known after decoding it, but the converted attack has
+    // them too
+    let is_wavpack = is_wavpack_file(&full_source_path)?;
+    let marked_path = if is_wavpack {
+        process_sample_file(
+            relative_path,
+            base_dir,
+            cache_dir,
+            pitch_tuning_cents,
+            convert_to_16_bit,
+            target_sample_rate,
+        )?
+    } else {
+        full_source_path.clone()
+    };
 
     // Parse Metadata to find Loops and Cues
-    let file = File::open(&full_source_path)?;
-    let mut reader = BufReader::new(file);
+    let mut reader: Box<dyn ReadSeek> = Box::new(BufReader::new(File::open(&marked_path)?));
 
-    // We only support this for standard WAV files (legacy sets are usually WAV)
-    let (fmt, chunks, data_offset, data_size) =
-        match crate::wav::parse_wav_metadata(&mut reader, &full_source_path) {
+    let (mut fmt, chunks, mut data_offset, mut data_size) =
+        match crate::wav::parse_wav_metadata(&mut reader, &marked_path) {
             Ok(res) => res,
-            Err(_) => return Ok(None), // Skip if not a valid WAV or is WavPack
+            Err(_) => return Ok(None), // Skip if not a valid WAV
         };
 
-    // Find Loop End
-    let mut loop_end = 0;
-    for chunk in &chunks {
-        if &chunk.id == b"smpl" {
-            if let Some((_, end)) = crate::wav::parse_smpl_chunk(&chunk.data) {
-                loop_end = end;
-            }
-        }
-    }
-
-    // If no loop, we probably shouldn't try to split it (it might be a one-shot percussive)
-    if loop_end == 0 {
-        return Ok(None);
-    }
-
-    // Find a valid Split Point (Cue)
-    let mut split_point = None;
-    for chunk in &chunks {
-        if &chunk.id == b"cue " {
-            let cues = crate::wav::parse_cue_chunk(&chunk.data);
-            // We look for the first marker that is >= loop_end
-            // This handles cases where the marker is exactly at the end of the loop
-            for pos in cues {
-                if pos >= loop_end {
-                    split_point = Some(pos);
-                    break;
-                }
-            }
-        }
-    }
-
-    let Some(split_frame) = split_point else {
+    let Some(mut split_frame) = find_release_start(&chunks) else {
         return Ok(None);
     };
 
@@ -971,6 +888,20 @@ pub fn try_extract_release_sample(
         "[WavConvert] Extracting legacy release -> {:?}",
         cache_full_path.file_name().unwrap_or_default()
     );
+
+    if is_wavpack {
+        // The converted attack is already resampled
+        reader = Box::new(Cursor::new(wavpack::restore_wav(&full_source_path)?));
+        let chunks;
+        (_, chunks, data_offset, data_size) =
+            crate::wav::parse_wav_metadata(&mut reader, &full_source_path)?;
+        // The original header can describe it in a way that isn't supported
+        fmt = wavpack::read_format(&full_source_path)?;
+        let Some(original_split_frame) = find_release_start(&chunks) else {
+            return Ok(None);
+        };
+        split_frame = original_split_frame;
+    }
 
     // Read and Slice Audio
     reader.seek(SeekFrom::Start(data_offset))?;

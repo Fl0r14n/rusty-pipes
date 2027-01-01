@@ -73,6 +73,7 @@ mod tui_progress;
 mod voice;
 mod wav;
 mod wav_converter;
+mod wavpack;
 
 use app::{AppMessage, TuiMessage};
 use app_state::AppState;
