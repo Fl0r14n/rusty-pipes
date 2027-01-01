@@ -178,6 +178,26 @@ impl AddedPedal {
         }
     }
 
+    /// Takes over the steps of another pedal. The name stays.
+    pub fn copy_steps(&mut self, other: &AddedPedal) {
+        *self = AddedPedal {
+            id: std::mem::take(&mut self.id),
+            name: std::mem::take(&mut self.name),
+            ..other.clone()
+        };
+    }
+
+    /// Whether both play the same in every step.
+    pub fn has_same_steps(&self, other: &AddedPedal, organ: &Organ) -> bool {
+        let sorted = |pedal: &AddedPedal| -> BTreeMap<CrescendoKey, BTreeSet<u8>> {
+            let stops = pedal.list_stops(organ).into_iter();
+            stops.map(|(key, steps)| (key, steps.clone())).collect()
+        };
+        self.step_count == other.step_count
+            && self.couplers == other.couplers
+            && sorted(self) == sorted(other)
+    }
+
     fn is_same_step(&self, a: u8, b: u8) -> bool {
         let stops = self.stops.iter().map(|row| &row.steps);
         stops
@@ -345,5 +365,31 @@ mod tests {
         assert_eq!(steps_of(&pedal, &organ, (2, None)), [2]);
         assert_eq!(steps_of(&pedal, &organ, (0, None)), [1, 2]);
         assert_eq!(pedal.stops.len(), 2);
+    }
+
+    #[test]
+    fn gets_the_steps_of_the_organ_back() {
+        let organ = organ_with(&["Flute", "Trumpet"]);
+        let mut default = pedal_with(4);
+        default.set_stop(&organ, (1, None), 3, true);
+        default.set_stop(&organ, (0, None), 1, true);
+        default.set_coupler("c1", 2, true);
+        let mut pedal = AddedPedal {
+            name: "Mine".to_string(),
+            ..default.clone()
+        };
+        assert!(pedal.has_same_steps(&default, &organ));
+
+        pedal.fill(&organ, &[(0, 2)]);
+        pedal.set_step_count(6);
+        assert!(!pedal.has_same_steps(&default, &organ));
+        pedal.copy_steps(&default);
+        assert!(pedal.has_same_steps(&default, &organ));
+        assert_eq!((pedal.name.as_str(), pedal.step_count), ("Mine", 4));
+
+        // Taken out and added again, which changes the order of the rows
+        pedal.set_stop(&organ, (1, None), 3, false);
+        pedal.set_stop(&organ, (1, None), 3, true);
+        assert!(pedal.has_same_steps(&default, &organ));
     }
 }

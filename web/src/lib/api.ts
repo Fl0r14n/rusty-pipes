@@ -117,6 +117,8 @@ export interface Crescendo {
   /** The channel is that of an added manual, or null for the own keyboard of the stop */
   stops: { index: number; channel: number | null; steps: number[] }[]
   couplers: { id: string; steps: number[] }[]
+  /** Whether these are the steps that the organ came with, or null if it has none for the pedal */
+  is_default: boolean | null
 }
 
 export interface Enclosure {
@@ -316,6 +318,7 @@ export const api = {
   takeStep: (id: string, step: number) => post(`/pedals/${encodeURIComponent(id)}/steps/${step}/take`),
   /** Measures the stops, which takes a moment */
   fillSteps: (id: string) => post(`/pedals/${encodeURIComponent(id)}/fill`),
+  resetSteps: (id: string) => post(`/pedals/${encodeURIComponent(id)}/reset`),
   removePedal: (id: string) => remove(`/pedals/${encodeURIComponent(id)}`),
   /** From left to right, or none for the usual order */
   setPedalOrder: (ids: string[]) => post('/pedals/order', { ids }),

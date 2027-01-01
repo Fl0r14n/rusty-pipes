@@ -4,6 +4,7 @@ import { describePosition, findStep, listPlayed, stopKey, toPosition } from './c
 
 const crescendo = {
   step_count: 3,
+  is_default: null,
   stops: [
     { index: 0, channel: null, steps: [1, 2, 3] },
     { index: 0, channel: 4, steps: [3] },
