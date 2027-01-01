@@ -1,8 +1,13 @@
 //! Where the converted and preloaded samples of each organ are kept. Organs are told apart by
 //! their ID, because several can have the same name.
 
-use std::fs;
+use std::fs::{self, File, Metadata};
+use std::io::{self, Write};
 use std::path::{Component, Path, PathBuf};
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::time::SystemTime;
+#[cfg(unix)]
+use std::time::{Duration, UNIX_EPOCH};
 
 use anyhow::{Result, anyhow};
 
@@ -84,6 +89,90 @@ fn prepare_folder(
     Ok(folder)
 }
 
+/// A file that is made from another one. It only gets its name when it is complete, so that one
+/// that was interrupted is never used.
+#[derive(Debug)]
+pub struct NewFile {
+    file: File,
+    path: PathBuf,
+    temp_path: PathBuf,
+    read_since: SystemTime,
+}
+
+impl NewFile {
+    /// `read_since` is the time before the source was opened.
+    pub fn create(path: &Path, read_since: SystemTime) -> io::Result<Self> {
+        static COUNT: AtomicU32 = AtomicU32::new(0);
+        let number = COUNT.fetch_add(1, Ordering::Relaxed);
+        let temp_path = path.with_file_name(format!("{}-{}.tmp", std::process::id(), number));
+        Ok(Self {
+            file: File::create(&temp_path)?,
+            path: path.to_path_buf(),
+            temp_path,
+            read_since,
+        })
+    }
+
+    /// Everything has to be written before.
+    pub fn finish(self) -> io::Result<()> {
+        set_made_time(&self.file, self.read_since);
+        fs::rename(&self.temp_path, &self.path)
+    }
+}
+
+impl Write for NewFile {
+    fn write(&mut self, data: &[u8]) -> io::Result<usize> {
+        self.file.write(data)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        self.file.flush()
+    }
+}
+
+impl Drop for NewFile {
+    fn drop(&mut self) {
+        // Already renamed if it was finished
+        let _ = fs::remove_file(&self.temp_path);
+    }
+}
+
+/// The source can be replaced while a file is made from it, so the time when reading it started
+/// is the one to compare with.
+pub fn set_made_time(file: &File, read_since: SystemTime) {
+    if let Err(e) = file.set_modified(read_since) {
+        log::warn!("[Cache] Could not set the time of a file: {}", e);
+    }
+}
+
+/// Whether a file that was made from another one exists and is newer than the last change of it.
+pub fn is_up_to_date(file: &Path, source: &Path) -> bool {
+    let Ok(made) = fs::metadata(file).and_then(|metadata| metadata.modified()) else {
+        return false;
+    };
+    fs::metadata(source).is_ok_and(|source| find_last_change(&source) <= Some(made))
+}
+
+/// Files from an archive often keep an old modification time, so the time when they were put
+/// there counts too. Times in the future would make everything that is made from them outdated.
+fn find_last_change(metadata: &Metadata) -> Option<SystemTime> {
+    let now = SystemTime::now();
+    #[cfg(unix)]
+    let status_changed = {
+        use std::os::unix::fs::MetadataExt;
+        let seconds = u64::try_from(metadata.ctime()).ok();
+        seconds.map(|s| UNIX_EPOCH + Duration::new(s, metadata.ctime_nsec() as u32))
+    };
+    #[cfg(not(unix))]
+    let status_changed = None;
+    let times = [
+        metadata.modified().ok(),
+        metadata.created().ok(),
+        status_changed,
+    ];
+    times.into_iter().flatten().filter(|t| *t <= now).max()
+}
+
 /// Returns the file for the preloaded samples of an organ. Compressed ones are kept next to it.
 pub fn prepare_preload_file(organ_id: &str, organ_name: &str) -> Result<PathBuf> {
     let root = get_cache_root("transientcache")?;
@@ -147,6 +236,66 @@ mod tests {
             folder
         );
         assert!(!folder.join("b.wav").exists() && root.join("Friesach/b.wav").exists());
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn notices_a_replaced_sample() {
+        let root = make_root("replaced");
+        let (source, made) = (root.join("a.wav"), root.join("made.wav"));
+        let pause = || std::thread::sleep(std::time::Duration::from_millis(30));
+        write(source.clone());
+        assert!(!is_up_to_date(&made, &source));
+        pause();
+        write(made.clone());
+        assert!(is_up_to_date(&made, &source));
+        pause();
+        write(source.clone());
+        assert!(!is_up_to_date(&made, &source));
+
+        // From an archive, with the time when it was recorded
+        #[cfg(unix)]
+        {
+            write(made.clone());
+            pause();
+            let file = fs::File::options().write(true).open(&source).unwrap();
+            file.set_modified(SystemTime::UNIX_EPOCH).unwrap();
+            assert!(!is_up_to_date(&made, &source));
+        }
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn notices_a_sample_that_is_replaced_while_it_is_read() {
+        let root = make_root("meanwhile");
+        let (source, made) = (root.join("a.wav"), root.join("made.wav"));
+        let pause = || std::thread::sleep(std::time::Duration::from_millis(30));
+        write(source.clone());
+        pause();
+        let mut file = NewFile::create(&made, SystemTime::now()).unwrap();
+        file.write_all(b"sound").unwrap();
+        file.finish().unwrap();
+        assert!(is_up_to_date(&made, &source));
+
+        let mut file = NewFile::create(&made, SystemTime::now()).unwrap();
+        pause();
+        write(source.clone());
+        file.write_all(b"old sound").unwrap();
+        file.finish().unwrap();
+        assert!(!is_up_to_date(&made, &source));
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn keeps_the_old_file_if_a_new_one_is_interrupted() {
+        let root = make_root("interrupted");
+        let made = root.join("made.wav");
+        write(made.clone());
+        let mut file = NewFile::create(&made, SystemTime::now()).unwrap();
+        file.write_all(b"half").unwrap();
+        drop(file);
+        assert_eq!(fs::read(&made).unwrap(), b"sound");
+        assert_eq!(fs::read_dir(&root).unwrap().count(), 1);
         fs::remove_dir_all(root).unwrap();
     }
 

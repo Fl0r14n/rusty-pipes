@@ -8,6 +8,7 @@ use std::io::{BufReader, BufWriter, Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
 use std::sync::{Arc, mpsc};
+use std::time::SystemTime;
 
 use crate::wav::read_sample_info;
 use crate::wav_converter;
@@ -1122,6 +1123,7 @@ impl Organ {
         original_tuning: bool,
         sample_rate: u32,
         to_16bit: bool,
+        read_since: SystemTime,
         progress_tx: &Option<mpsc::Sender<(f32, String)>>,
     ) -> Result<()> {
         let file = fs::File::create(path)?;
@@ -1174,6 +1176,7 @@ impl Organ {
         }
 
         writer.flush()?;
+        organ_cache::set_made_time(writer.get_ref(), read_since);
         log::info!(
             "[Cache] Wrote {} samples to transient cache at {:?}",
             total_count,
@@ -1191,6 +1194,7 @@ impl Organ {
         original_tuning: bool,
         convert_to_16bit: bool,
     ) -> Result<()> {
+        let read_since = SystemTime::now();
         log::info!(
             "[Cache] Calculating pre-load budget based on {} MB limit...",
             max_preload_ram_mb
@@ -1274,9 +1278,13 @@ impl Organ {
         }
 
         // The cache may come from another organ, or have the paths from before the samples were
-        // moved. Those entries have to go first, the RAM is only enough for one set.
+        // moved. Those entries have to go first, the RAM is only enough for one set. The same goes
+        // for samples that were replaced.
         let needed: HashSet<&PathBuf> = unique_paths.iter().collect();
-        chunks_map.retain(|path, _| needed.contains(path));
+        chunks_map.retain(|path, _| {
+            let is_current = |cache: &PathBuf| organ_cache::is_up_to_date(cache, path);
+            needed.contains(path) && cache_path_result.as_ref().is_ok_and(is_current)
+        });
 
         // Load the wav files that aren't in the cache
         let missing: Vec<&PathBuf> = unique_paths
@@ -1336,6 +1344,7 @@ impl Organ {
                         original_tuning,
                         target_sample_rate,
                         convert_to_16bit,
+                        read_since,
                         &progress_tx,
                     )
                 {

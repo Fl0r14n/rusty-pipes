@@ -7,13 +7,14 @@ use std::fs::{self, canonicalize};
 use std::io::{Cursor, Read};
 use std::path::{Component, Path, PathBuf};
 use std::sync::{Mutex, mpsc};
+use std::time::SystemTime;
 
 use crate::organ::{
     ConversionTask, CoupleThrough, Coupler, CouplerKind, Enclosure, Manual, Organ, Pipe, PipeId, Rank,
     ReleaseSample, Stop, Switch, SwitchFunction, SwitchLogic, Tremulant, WindchestGroup,
     parse_length,
 };
-use crate::organ_cache;
+use crate::organ_cache::{self, NewFile};
 use crate::organ_knobs::Knob;
 use crate::wav_converter;
 
@@ -286,6 +287,7 @@ pub fn load_grandorgue_zip(
     target_sample_rate: u32,
     progress_tx: &Option<mpsc::Sender<(f32, String)>>,
 ) -> Result<Organ> {
+    let opened = SystemTime::now();
     let zip_file = fs::File::open(zip_path)?;
     let mut archive = zip::ZipArchive::new(zip_file)?;
 
@@ -329,6 +331,7 @@ pub fn load_grandorgue_zip(
     // Prepare Closure
     // We clone the path so the closure owns its own copy, allowing the original to be moved later.
     let source_path_for_closure = extracted_source_path.clone();
+    let archive_path = zip_path.to_path_buf();
     let archive_mutex = Mutex::new(archive);
 
     let zip_provisioner = move |tasks: &HashSet<ConversionTask>| -> Result<()> {
@@ -350,7 +353,7 @@ pub fn load_grandorgue_zip(
             let dest_path = source_path_for_closure.join(&task.relative_path);
 
             // Skip if already extracted
-            if dest_path.exists() {
+            if organ_cache::is_up_to_date(&dest_path, &archive_path) {
                 continue;
             }
 
@@ -362,8 +365,9 @@ pub fn load_grandorgue_zip(
             let mut extracted = false;
             // Create a scope so 'file' is dropped immediately after use
             if let Ok(mut file) = archive.by_name(&entry_name) {
-                let mut out = fs::File::create(&dest_path)?;
+                let mut out = NewFile::create(&dest_path, opened)?;
                 std::io::copy(&mut file, &mut out)?;
+                out.finish()?;
                 extracted = true;
             }
 
@@ -378,9 +382,10 @@ pub fn load_grandorgue_zip(
                         .name()
                         .is_ok_and(|name| name.eq_ignore_ascii_case(&entry_name))
                     {
-                        let mut out = fs::File::create(&dest_path)?;
+                        let mut out = NewFile::create(&dest_path, opened)?;
                         // We use the same file handle we just checked
                         std::io::copy(&mut file, &mut out)?;
+                        out.finish()?;
                         extracted = true;
                         break;
                     }
