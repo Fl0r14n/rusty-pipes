@@ -6,7 +6,7 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fs;
 use std::io::{BufReader, BufWriter, Read, Write};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
 use std::sync::{Arc, mpsc};
 
 use crate::wav::read_sample_info;
@@ -277,10 +277,23 @@ pub struct Tremulant {
     pub switch_ids: Vec<String>, // Switches that activate this tremulant
 }
 
+/// Tells the pipes of an organ apart. A copy has the same ID, because it is the same pipe, played
+/// by another stop or key.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct PipeId(u32);
+
+impl PipeId {
+    pub fn new() -> Self {
+        static NEXT: AtomicU32 = AtomicU32::new(0);
+        Self(NEXT.fetch_add(1, Ordering::Relaxed))
+    }
+}
+
 /// Represents a single pipe with its attack and release samples.
 #[allow(dead_code)]
 #[derive(Debug, Clone)]
 pub struct Pipe {
+    pub id: PipeId,
     pub attack_sample_path: PathBuf,
     pub gain_db: f32,
     pub pitch_tuning_cents: f32,

@@ -9,7 +9,7 @@ use std::path::{Component, Path, PathBuf};
 use std::sync::{Mutex, mpsc};
 
 use crate::organ::{
-    ConversionTask, CoupleThrough, Coupler, CouplerKind, Enclosure, Manual, Organ, Pipe, Rank,
+    ConversionTask, CoupleThrough, Coupler, CouplerKind, Enclosure, Manual, Organ, Pipe, PipeId, Rank,
     ReleaseSample, Stop, Switch, SwitchFunction, SwitchLogic, Tremulant, WindchestGroup,
     parse_length,
 };
@@ -929,6 +929,7 @@ where
                 pipes.insert(
                     midi_note,
                     Pipe {
+                        id: PipeId::new(),
                         attack_sample_path: final_attack_path,
                         gain_db: 0.0,
                         pitch_tuning_cents: 0.0,
