@@ -41,6 +41,7 @@ hotpath = { version = "0.34", optional = true }
 rayon = "1.11"
 realfft = "3.5"
 symphonia = { version = "0.6", features = ["wav", "mp3"] }
+wavicle = { version = "0.2", default-features = false, features = ["decode"] }
 sys-locale = "0.3.2"
 open = "5.3.3"
 chrono = "0.4.44"
@@ -60,6 +61,9 @@ zip = "9.10"
 flate2 = "1.1.9"
 local-ip-address = "0.6"
 actix-files = { version = "0.7", default-features = false }
+
+[dev-dependencies]
+wavicle = "0.2"
 
 [features]
 hotpath = ["dep:hotpath", "hotpath/hotpath"]

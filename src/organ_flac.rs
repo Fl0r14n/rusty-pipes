@@ -24,7 +24,7 @@ use symphonia::default::codecs::FlacDecoder;
 use symphonia::default::formats::FlacReader;
 
 use crate::organ::PreloadedSample;
-use crate::wav::{IsWavPackError, WavSampleReader, find_loop_info, parse_wav_metadata};
+use crate::wav::{WavSampleReader, find_loop_info, parse_wav_metadata};
 use crate::wav_converter;
 
 /// Frames per FLAC block. Only the last block of a sample is shorter.
@@ -243,10 +243,7 @@ fn encode(
 /// Compresses a WAV file. Returns None if FLAC can't store its samples exactly.
 fn compress_sample(path: &Path, sample_rate: u32) -> Result<Option<CompressedSample>> {
     let mut reader = BufReader::with_capacity(256 * 1024, File::open(path)?);
-    let (fmt, chunks, data_start, data_size) = match parse_wav_metadata(&mut reader, path) {
-        Err(e) if e.is::<IsWavPackError>() => return Ok(None),
-        result => result?,
-    };
+    let (fmt, chunks, data_start, data_size) = parse_wav_metadata(&mut reader, path)?;
     if fmt.sample_rate != sample_rate {
         return Err(anyhow!(
             "Sample rate mismatch: {} != {}",
