@@ -18,7 +18,10 @@ use crate::midi_recorder::MidiRecorder;
 use crate::organ::{Microphone, Organ};
 
 use crate::audio_convolver::{LoadedReverb, StereoConvolver};
-use crate::audio_event::{enforce_voice_limit, list_held_notes, process_message, process_note_on};
+use crate::audio_event::{
+    enforce_voice_limit, list_held_notes, prepare_switches, process_message, process_note_on,
+    start_switches,
+};
 use crate::audio_loader::LoaderPool;
 use crate::audio_pipes::HeldPipes;
 use crate::audio_recorder::AudioRecorder;
@@ -332,6 +335,7 @@ fn spawn_audio_processing_thread<P>(
         let mut tremulant_lfos: HashMap<String, TremulantLfo> = HashMap::new();
         let mut prev_windchest_mods: HashMap<String, f32> = HashMap::new();
         let mut audio_recorder: Option<AudioRecorder> = None;
+        let mut has_to_switch = false;
 
         let mut enclosure_targets = vec![1.0f32; organ.enclosures.len()];
         let mut enclosure_volumes = enclosure_targets.clone();
@@ -361,6 +365,7 @@ fn spawn_audio_processing_thread<P>(
                     log::info!("[AudioThread] Stop signal received. Exiting.");
                     break;
                 }
+                has_to_switch |= matches!(msg, AppMessage::SetTremulantActive(..));
                 match msg {
                     AppMessage::NoteOn(..) => pending_note_queue.push_back(msg),
                     AppMessage::SetEnclosureVolume(index, volume) => {
@@ -420,11 +425,34 @@ fn spawn_audio_processing_thread<P>(
                         sample_rate,
                         &loader_pool,
                         &microphone_targets,
+                        &active_tremulants_ids,
                     );
                 } else {
                     break;
                 }
             }
+
+            if has_to_switch {
+                has_to_switch = !prepare_switches(
+                    &active_tremulants_ids,
+                    &mut active_notes,
+                    &mut held_pipes,
+                    &organ,
+                    &mut voices,
+                    &mut voice_counter,
+                    sample_rate,
+                    &loader_pool,
+                    max_new_voices_per_block.saturating_sub(new_voice_count),
+                );
+            }
+            start_switches(
+                &mut active_notes,
+                &mut held_pipes,
+                &organ,
+                &mut voices,
+                sample_rate,
+                buffer_size_frames,
+            );
 
             // Receive Reverb IR
             if let Ok((request, loaded)) = ir_loader_rx.try_recv()
@@ -559,6 +587,9 @@ fn spawn_audio_processing_thread<P>(
 
             // Voice Processing Loop
             for (voice_id, voice) in voices.iter_mut() {
+                if voice.waits_to_replace.is_some() {
+                    continue;
+                }
                 if voice.is_fading_out && voice.fade_level <= 0.0001 {
                     voices_to_remove.push(*voice_id);
                     continue;
@@ -599,19 +630,17 @@ fn spawn_audio_processing_thread<P>(
                 let input_slice = &voice.input_buffer[voice.buffer_start_idx..];
 
                 // Envelope
-                let env_start = voice.fade_level;
-                let mut env_end = env_start;
+                let env_start = voice.fade_gain();
+                let fade_step = voice.fade_increment * buffer_size_frames as f32;
                 if voice.is_fading_in {
-                    env_end =
-                        (env_start + voice.fade_increment * buffer_size_frames as f32).min(1.0);
-                    if env_end >= 1.0 {
+                    voice.fade_level = (voice.fade_level + fade_step).min(1.0);
+                    if voice.fade_level >= 1.0 {
                         voice.is_fading_in = false;
                     }
                 } else if voice.is_fading_out {
-                    env_end =
-                        (env_start - voice.fade_increment * buffer_size_frames as f32).max(0.0);
+                    voice.fade_level = (voice.fade_level - fade_step).max(0.0);
                 }
-                voice.fade_level = env_end;
+                let env_end = voice.fade_gain();
 
                 let volume_in = |enclosures: &[f32], microphones: &[f32]| -> f32 {
                     let swell: f32 = voice.enclosures.iter().map(|&i| enclosures[i]).product();
@@ -709,6 +738,8 @@ fn spawn_audio_processing_thread<P>(
             if !voices_to_remove.is_empty() {
                 for vid in voices_to_remove.iter() {
                     if let Some(voice) = voices.remove(vid) {
+                        // One with a loop would be loaded forever
+                        voice.cancel_stream();
                         let _ = finished_voice_tx.send(voice);
                     }
                 }

@@ -317,6 +317,8 @@ pub struct Tremulant {
     pub stop_rate: f32,
     pub amp_mod_depth: f32,      // Amplitude modulation depth
     pub switch_ids: Vec<String>, // Switches that activate this tremulant
+    /// Ranks that were also recorded with it
+    pub recorded_rank_ids: HashSet<String>,
 }
 
 /// Tells the pipes of an organ apart. A copy has the same ID, because it is the same pipe, played
@@ -341,6 +343,36 @@ pub struct Pipe {
     pub pitch_tuning_cents: f32,
     pub releases: Vec<ReleaseSample>,
     pub preloaded_bytes: Option<Arc<PreloadedSample>>,
+    /// Sounds instead while the tremulant is on
+    pub with_tremulant: Option<Box<TremulantRecording>>,
+}
+
+/// A pipe that was also recorded while a tremulant shook its wind.
+#[derive(Debug, Clone)]
+pub struct TremulantRecording {
+    /// Any of them makes it sound
+    pub tremulant_ids: Vec<String>,
+    pub pipe: Pipe,
+}
+
+impl Pipe {
+    fn list_sample_paths(&self, paths: &mut HashSet<PathBuf>) {
+        paths.insert(self.attack_sample_path.clone());
+        paths.extend(self.releases.iter().map(|release| release.path.clone()));
+        if let Some(recording) = &self.with_tremulant {
+            recording.pipe.list_sample_paths(paths);
+        }
+    }
+
+    fn assign_preloaded_samples(&mut self, samples: &HashMap<PathBuf, Arc<PreloadedSample>>) {
+        self.preloaded_bytes = samples.get(&self.attack_sample_path).cloned();
+        for release in &mut self.releases {
+            release.preloaded_bytes = samples.get(&release.path).cloned();
+        }
+        if let Some(recording) = &mut self.with_tremulant {
+            recording.pipe.assign_preloaded_samples(samples);
+        }
+    }
 }
 
 #[cfg(test)]
@@ -353,6 +385,7 @@ impl Pipe {
             pitch_tuning_cents: 0.0,
             releases: Vec::new(),
             preloaded_bytes: None,
+            with_tremulant: None,
         }
     }
 }
@@ -680,7 +713,9 @@ impl Organ {
     pub fn find_tremulant_manual(&self, id: &str) -> Option<&Manual> {
         let channels = self.list_channels_with(|rank| {
             let group = self.find_windchest_group(rank);
+            let tremulant = self.tremulants.get(id);
             group.is_some_and(|group| group.tremulant_ids.iter().any(|other| other == id))
+                || tremulant.is_some_and(|t| t.recorded_rank_ids.contains(&rank.id_str))
         });
         match channels.len() {
             1 => self.manuals.get(*channels.first()? as usize),
@@ -1201,16 +1236,7 @@ impl Organ {
         );
 
         // Collect all paths that need loading
-        let mut paths = HashSet::new();
-        for rank in self.ranks.values() {
-            for pipe in rank.pipes.values() {
-                paths.insert(pipe.attack_sample_path.clone());
-                for r in &pipe.releases {
-                    paths.insert(r.path.clone());
-                }
-            }
-        }
-        let unique_paths: Vec<PathBuf> = paths.into_iter().collect();
+        let unique_paths: Vec<PathBuf> = self.get_all_unique_sample_paths().into_iter().collect();
         let total_files = unique_paths.len();
 
         if total_files == 0 {
@@ -1367,10 +1393,7 @@ impl Organ {
     fn assign_preloaded_samples(&mut self, samples: &HashMap<PathBuf, Arc<PreloadedSample>>) {
         for rank in self.ranks.values_mut() {
             for pipe in rank.pipes.values_mut() {
-                pipe.preloaded_bytes = samples.get(&pipe.attack_sample_path).cloned();
-                for release in &mut pipe.releases {
-                    release.preloaded_bytes = samples.get(&release.path).cloned();
-                }
+                pipe.assign_preloaded_samples(samples);
             }
         }
     }
@@ -1379,10 +1402,7 @@ impl Organ {
         let mut paths = HashSet::new();
         for rank in self.ranks.values() {
             for pipe in rank.pipes.values() {
-                paths.insert(pipe.attack_sample_path.clone());
-                for release in &pipe.releases {
-                    paths.insert(release.path.clone());
-                }
+                pipe.list_sample_paths(&mut paths);
             }
         }
         paths

@@ -13,11 +13,11 @@ use std::sync::mpsc;
 
 use crate::organ::{
     ConversionTask, CoupleThrough, Coupler, Enclosure, Manual, Organ, Pipe, PipeId, Rank,
-    ReleaseSample, Stop, SwitchFunction, SwitchLogic, parse_length,
+    ReleaseSample, Stop, SwitchFunction, SwitchLogic, Tremulant, TremulantRecording, parse_length,
 };
 use crate::organ_cache;
 use crate::organ_combinations::{
-    CombinationReader, Stage, XmlCombination, XmlCombinationElement, XmlControl,
+    CombinationReader, Stage, XmlCombination, XmlCombinationElement, XmlControl, strip_number,
 };
 use crate::organ_knobs::Knob;
 use crate::organ_microphones::{find_groups, take_microphones};
@@ -168,6 +168,11 @@ struct XmlStopRank {
         default = "default_string"
     )]
     increment: String,
+    /// Plays the other rank while it is on
+    #[serde(rename = "SwitchIDToSwitchToAlternateRank", default)]
+    alternate_switch_id: String,
+    #[serde(rename = "AlternateRankID", default)]
+    alternate_rank_id: String,
 }
 
 impl XmlStopRank {
@@ -278,6 +283,13 @@ struct XmlSwitchLinkage {
     action_code: String,
 }
 
+impl XmlSwitchLinkage {
+    /// Whether the destination is on if the source is.
+    fn turns_on(&self) -> bool {
+        self.link_if_engaged != "N" && matches!(&*self.action_code, "" | "1")
+    }
+}
+
 /// A switch that follows a control, for example to start a stop with a delay.
 #[derive(Debug, Deserialize)]
 struct XmlStageSwitch {
@@ -297,6 +309,18 @@ struct XmlControlLinkage {
     destination_id: String,
     #[serde(rename = "ConditionSwitchID", default)]
     condition_id: String,
+}
+
+#[derive(Debug, Deserialize)]
+struct XmlTremulant {
+    #[serde(rename = "TremulantID", default)]
+    id: String,
+    #[serde(rename = "Name", default)]
+    name: String,
+    #[serde(rename = "ControllingSwitchID", default)]
+    switch_id: String,
+    #[serde(rename = "FrequencyWhenEngagedHz", default)]
+    frequency: String,
 }
 
 /// A control that follows two others.
@@ -611,6 +635,7 @@ pub fn load_hauptwerk(
     let mut xml_control_linkages: Vec<XmlControlLinkage> = Vec::new();
     let mut xml_control_double_linkages: Vec<XmlControlDoubleLinkage> = Vec::new();
     let mut xml_controls: Vec<XmlControl> = Vec::new();
+    let mut xml_tremulants: Vec<XmlTremulant> = Vec::new();
     let mut xml_division_inputs: Vec<XmlDivisionInput> = Vec::new();
     let mut xml_combinations: Vec<XmlCombination> = Vec::new();
     let mut xml_combination_elements: Vec<XmlCombinationElement> = Vec::new();
@@ -807,6 +832,13 @@ pub fn load_hauptwerk(
                             }
                         }
                     }
+                    "Tremulant" if current_object_type == "Tremulant" => {
+                        if let Ok(raw) = read_element_raw(&mut reader, e, tag_name) {
+                            if let Ok(parsed) = parse_snippet(&raw) {
+                                xml_tremulants.push(parsed);
+                            }
+                        }
+                    }
                     "Combination" if current_object_type == "Combination" => {
                         if let Ok(raw) = read_element_raw(&mut reader, e, tag_name) {
                             if let Ok(parsed) = parse_snippet(&raw) {
@@ -855,6 +887,8 @@ pub fn load_hauptwerk(
                                                 first_key: String::new(),
                                                 key_count: String::new(),
                                                 increment: String::new(),
+                                                alternate_switch_id: String::new(),
+                                                alternate_rank_id: String::new(),
                                             })
                                         }
                                     }
@@ -983,6 +1017,8 @@ pub fn load_hauptwerk(
                                             first_key: String::new(),
                                             key_count: String::new(),
                                             increment: String::new(),
+                                            alternate_switch_id: String::new(),
+                                            alternate_rank_id: String::new(),
                                         })
                                     }
                                 }
@@ -1428,6 +1464,7 @@ pub fn load_hauptwerk(
                 pitch_tuning_cents: 0.0,
                 releases,
                 preloaded_bytes: None,
+                with_tremulant: None,
             },
         );
     }
@@ -1446,14 +1483,23 @@ pub fn load_hauptwerk(
     let mut traced_ranks: HashMap<String, Vec<String>> = HashMap::new();
     // Without the parts that are made for single stops
     let named_ranks: Vec<String> = ranks_map.keys().cloned().collect();
-    let stop_to_ranks_map = link_ranks(&xml_stop_ranks, &mut ranks_map);
+    let tremulant_switches = find_tremulant_switches(
+        &xml_tremulants,
+        &xml_switches,
+        &xml_stage_switches,
+        &xml_control_linkages,
+    );
+    let alternate_switches =
+        add_followers(&tremulant_switches, &xml_switches, &xml_switch_linkages);
+    let stop_to_ranks_map = link_ranks(&xml_stop_ranks, &alternate_switches, &mut ranks_map);
     if stop_to_ranks_map.is_empty() {
-        let played = find_played_keys(
+        let (played, shaken) = find_played_keys(
             &xml_stops,
             &xml_pipes,
             &xml_switch_linkages,
             &xml_division_inputs,
             &xml_switches,
+            tremulant_switches,
         );
         let ranks_of_stops: Vec<Vec<&str>> = played
             .values()
@@ -1472,6 +1518,7 @@ pub fn load_hauptwerk(
                 rank.microphone = Some(group);
             }
         }
+        add_tremulant_recordings(&played, &shaken, &mut ranks_map);
         traced_ranks = choose_ranks(&xml_stops, &played, &mut ranks_map);
     }
     // A stop without ranks can still be silent, but then nothing has to be guessed
@@ -1668,10 +1715,11 @@ pub fn load_hauptwerk(
 
     organ.stops = stops;
     organ.ranks = ranks_map;
+    organ.tremulants = read_tremulants(&xml_tremulants, &xml_switches, &organ.ranks);
 
     let mut links: HashMap<&str, Vec<&str>> = HashMap::new();
     for link in &xml_switch_linkages {
-        if link.link_if_engaged != "N" && matches!(link.action_code.as_str(), "" | "1") {
+        if link.turns_on() {
             let destinations = links.entry(&link.source_id).or_default();
             destinations.push(&link.destination_id);
         }
@@ -1954,6 +2002,200 @@ fn score_recording(rank_name: &str) -> i32 {
     }
     score
 }
+/// The keys of each stop that open the pipes of each rank, with the notes of the pipes.
+type PlayedKeys<'a> = HashMap<&'a str, HashMap<&'a str, Vec<(u8, u8)>>>;
+
+/// A pipe that a key of a stop opens only while a tremulant is on.
+#[derive(Debug, PartialEq)]
+struct ShakenPipe<'a> {
+    stop_id: &'a str,
+    key: u8,
+    tremulant_id: &'a str,
+    rank_id: &'a str,
+    note: u8,
+}
+
+/// Switches that are on while one of these tremulants is on, with their IDs.
+type TremulantSwitches<'a> = HashMap<&'a str, Vec<&'a str>>;
+
+/// Finds the switches of the tremulants. The knob often moves a control, so that the recordings
+/// fade into each other, and the control turns on the switch.
+fn find_tremulant_switches<'a>(
+    tremulants: &'a [XmlTremulant],
+    switches: &[XmlSwitch],
+    stage_switches: &'a [XmlStageSwitch],
+    control_linkages: &'a [XmlControlLinkage],
+) -> TremulantSwitches<'a> {
+    let on_by_default = list_on_by_default(switches);
+    let mut found = TremulantSwitches::new();
+    for tremulant in tremulants {
+        // What is normally on plays as if it had no tremulant
+        if tremulant.switch_id.is_empty() || on_by_default.contains(&*tremulant.switch_id) {
+            continue;
+        }
+        let links = control_linkages.iter();
+        let controls: HashSet<&str> = links
+            .filter(|link| link.condition_id == tremulant.switch_id)
+            .map(|link| &*link.destination_id)
+            .collect();
+        let stages = stage_switches.iter();
+        // The one for the pipes without tremulant follows the same knob
+        let stages = stages.filter(|stage| {
+            controls.contains(&*stage.control_id) && !on_by_default.contains(&*stage.switch_id)
+        });
+        let own = std::iter::once(&*tremulant.switch_id);
+        for switch_id in own.chain(stages.map(|stage| &*stage.switch_id)) {
+            let ids = found.entry(switch_id).or_default();
+            if !ids.contains(&&*tremulant.id) {
+                ids.push(&tremulant.id);
+            }
+        }
+    }
+    found
+}
+
+fn list_on_by_default(switches: &[XmlSwitch]) -> HashSet<&str> {
+    let on_by_default = switches.iter().filter(|switch| switch.default_on == "Y");
+    on_by_default.map(|switch| &*switch.id).collect()
+}
+
+/// Adds the switches that these turn on through others.
+fn add_followers<'a>(
+    tremulant_switches: &TremulantSwitches<'a>,
+    switches: &[XmlSwitch],
+    linkages: &'a [XmlSwitchLinkage],
+) -> TremulantSwitches<'a> {
+    let on_by_default = list_on_by_default(switches);
+    let mut followers: HashMap<&str, Vec<&'a str>> = HashMap::new();
+    for link in linkages {
+        let is_follower = link.turns_on()
+            && link.condition_id.is_empty()
+            && !on_by_default.contains(&*link.destination_id);
+        if is_follower {
+            let of_switch = followers.entry(&link.source_id).or_default();
+            of_switch.push(&link.destination_id);
+        }
+    }
+    let mut found = tremulant_switches.clone();
+    let to_pairs = |(switch, ids): (&&'a str, &Vec<&'a str>)| -> Vec<(&'a str, &'a str)> {
+        ids.iter().map(|id| (*switch, *id)).collect()
+    };
+    let mut waiting: Vec<(&str, &str)> = found.iter().flat_map(to_pairs).collect();
+    while let Some((switch_id, tremulant_id)) = waiting.pop() {
+        for follower in followers.get(switch_id).into_iter().flatten() {
+            let ids = found.entry(*follower).or_default();
+            if !ids.contains(&tremulant_id) {
+                ids.push(tremulant_id);
+                waiting.push((*follower, tremulant_id));
+            }
+        }
+    }
+    found
+}
+
+/// How well a recording with tremulant fits a pipe, the lowest is the best.
+type Fit = (bool, i32, u32);
+
+/// Gives pipes the recording that the same key of their stop plays while a tremulant is on.
+fn add_tremulant_recordings(
+    played: &PlayedKeys,
+    shaken: &[ShakenPipe],
+    ranks: &mut HashMap<String, Rank>,
+) {
+    let place_of = |rank: &Rank| score_recording(&rank.name.to_lowercase().replace("trem", ""));
+    let mut candidates: HashMap<(&str, u8), Vec<(Fit, &ShakenPipe)>> = HashMap::new();
+    for recording in shaken {
+        let shaken_rank = ranks.get(recording.rank_id);
+        let has_sample = |rank: &&Rank| rank.pipes.contains_key(&recording.note);
+        let Some(shaken_rank) = shaken_rank.filter(has_sample) else {
+            continue;
+        };
+        let number = recording.rank_id.parse().unwrap_or(u32::MAX);
+        for (rank_id, notes) in played.get(recording.stop_id).into_iter().flatten() {
+            let rank = ranks.get(*rank_id);
+            let Some(rank) = rank.filter(|rank| rank.microphone == shaken_rank.microphone) else {
+                continue;
+            };
+            let of_key = notes.iter().filter(|(key, _)| *key == recording.key);
+            let of_key: BTreeSet<u8> = of_key.map(|(_, note)| *note).collect();
+            // Without known microphones, the names tell which recordings belong together
+            let distance = (place_of(rank) - place_of(shaken_rank)).abs();
+            for note in &of_key {
+                let is_other_note = *note != recording.note;
+                // A key with several pipes has a recording of each
+                if !is_other_note || of_key.len() == 1 {
+                    let of_pipe = candidates.entry((*rank_id, *note)).or_default();
+                    of_pipe.push(((is_other_note, distance, number), recording));
+                }
+            }
+        }
+    }
+    for ((rank_id, note), of_pipe) in candidates {
+        let Some((_, best)) = of_pipe.iter().min_by_key(|(fit, r)| (*fit, r.note)) else {
+            continue;
+        };
+        let same = of_pipe.iter().map(|(_, recording)| recording);
+        let same = same.filter(|r| r.rank_id == best.rank_id && r.note == best.note);
+        let tremulant_ids: BTreeSet<&str> = same.map(|r| r.tremulant_id).collect();
+        let recording = ranks
+            .get(best.rank_id)
+            .and_then(|r| r.pipes.get(&best.note));
+        let recording = recording.map(|pipe| to_recording(pipe, &tremulant_ids));
+        let pipe = ranks.get_mut(rank_id).and_then(|r| r.pipes.get_mut(&note));
+        if let (Some(pipe), Some(recording)) = (pipe, recording) {
+            pipe.with_tremulant = Some(recording);
+        }
+    }
+}
+
+fn to_recording<'a>(
+    pipe: &Pipe,
+    tremulant_ids: impl IntoIterator<Item = &'a &'a str>,
+) -> Box<TremulantRecording> {
+    Box::new(TremulantRecording {
+        tremulant_ids: tremulant_ids.into_iter().map(|id| id.to_string()).collect(),
+        pipe: pipe.clone(),
+    })
+}
+
+/// Returns the tremulants that pipes were recorded with. Calculated ones aren't supported.
+fn read_tremulants(
+    tremulants: &[XmlTremulant],
+    switches: &[XmlSwitch],
+    ranks: &HashMap<String, Rank>,
+) -> HashMap<String, Tremulant> {
+    let mut ranks_of: HashMap<&str, HashSet<String>> = HashMap::new();
+    for rank in ranks.values() {
+        let pipes = rank.pipes.values();
+        for recording in pipes.filter_map(|pipe| pipe.with_tremulant.as_ref()) {
+            for id in &recording.tremulant_ids {
+                let of_tremulant = ranks_of.entry(id).or_default();
+                of_tremulant.insert(rank.id_str.clone());
+            }
+        }
+    }
+    let to_tremulant = |tremulant: &XmlTremulant| {
+        let recorded_rank_ids = ranks_of.remove(&*tremulant.id)?;
+        let knob = switches.iter().find(|s| s.id == tremulant.switch_id);
+        let name = knob.map(|knob| strip_number(&knob.name));
+        let name = name.filter(|name| !name.is_empty());
+        let frequency = tremulant.frequency.trim().parse::<f32>().unwrap_or(0.0);
+        let tremulant = Tremulant {
+            name: name.unwrap_or(strip_number(&tremulant.name)).to_string(),
+            id_str: tremulant.id.clone(),
+            period: if frequency > 0.0 {
+                1000.0 / frequency
+            } else {
+                0.0
+            },
+            switch_ids: vec![tremulant.switch_id.clone()],
+            recorded_rank_ids,
+            ..Default::default()
+        };
+        Some((tremulant.id_str.clone(), tremulant))
+    };
+    tremulants.iter().filter_map(to_tremulant).collect()
+}
 
 /// The keys of each stop with the notes of the pipes that they play, by stop and rank. Found
 /// through the switches of the pipes.
@@ -1963,11 +2205,14 @@ fn find_played_keys<'a>(
     linkages: &'a [XmlSwitchLinkage],
     division_inputs: &'a [XmlDivisionInput],
     switches: &'a [XmlSwitch],
-) -> HashMap<&'a str, HashMap<&'a str, Vec<(u8, u8)>>> {
-    let mut pallets = Pallets::default();
+    tremulant_switches: TremulantSwitches<'a>,
+) -> (PlayedKeys<'a>, Vec<ShakenPipe<'a>>) {
+    let mut pallets = Pallets {
+        tremulants: tremulant_switches,
+        ..Default::default()
+    };
     for link in linkages {
-        let turns_on = link.link_if_engaged != "N" && matches!(&*link.action_code, "" | "1");
-        if turns_on {
+        if link.turns_on() {
             let is_needed = !link.condition_id.is_empty() && link.condition_if_engaged != "N";
             let links = pallets.links.entry(&link.destination_id).or_default();
             links.push(Link {
@@ -1984,29 +2229,39 @@ fn find_played_keys<'a>(
         let of_switch = pallets.keys.entry(&key.switch_id).or_default();
         of_switch.push((&key.division_id, key.midi_note));
     }
-    let on_by_default = switches.iter().filter(|switch| switch.default_on == "Y");
-    pallets.always_on = on_by_default.map(|switch| &*switch.id).collect();
+    pallets.always_on = list_on_by_default(switches);
 
     let mut search = pallets.search();
-    let mut played: HashMap<&str, HashMap<&str, Vec<(u8, u8)>>> = HashMap::new();
-    let mut players_of: HashMap<&str, Vec<(&str, u8)>> = HashMap::new();
+    let mut played: PlayedKeys = HashMap::new();
+    let mut shaken = Vec::new();
+    let mut players_of: HashMap<&str, _> = HashMap::new();
     for pipe in pipes.iter().filter(|pipe| !pipe.pallet_id.is_empty()) {
-        let players = players_of
-            .entry(&pipe.pallet_id)
-            .or_insert_with(|| search.find_players(&pipe.pallet_id));
+        let (players, with_tremulant) = players_of.entry(&pipe.pallet_id).or_insert_with(|| {
+            let players = search.find_players(&pipe.pallet_id);
+            (players, search.find_tremulant_players(&pipe.pallet_id))
+        });
+        let to_shaken = |((stop_id, key), tremulant_id): &((&'a str, u8), &'a str)| ShakenPipe {
+            stop_id: *stop_id,
+            key: *key,
+            tremulant_id: *tremulant_id,
+            rank_id: &pipe.rank_id,
+            note: pipe.midi_note,
+        };
+        shaken.extend(with_tremulant.iter().map(to_shaken));
         for (stop_id, key) in players {
             let ranks = played.entry(stop_id).or_default();
             let notes = ranks.entry(&pipe.rank_id).or_default();
             notes.push((*key, pipe.midi_note));
         }
     }
-    played
+    (played, shaken)
 }
 
 /// Returns the ranks that the organ names for each stop. A stop that plays only some of the pipes,
 /// or plays them with other keys, gets a rank of its own with them.
 fn link_ranks(
     stop_ranks: &[XmlStopRank],
+    tremulant_switches: &TremulantSwitches,
     ranks: &mut HashMap<String, Rank>,
 ) -> HashMap<String, Vec<String>> {
     let mut ranks_of_stop: HashMap<String, Vec<String>> = HashMap::new();
@@ -2015,9 +2270,19 @@ fn link_ranks(
         let mut id = stop_rank.rank_id.clone();
         if let Some(rank) = ranks.get(&id) {
             let note_of_key = stop_rank.map_keys(rank);
-            if !rank.is_whole(&note_of_key) {
+            // Other stops can play the same rank without the tremulant
+            let tremulant_ids = tremulant_switches.get(&*stop_rank.alternate_switch_id);
+            let alternate = ranks.get(&stop_rank.alternate_rank_id);
+            let with_tremulant = tremulant_ids.zip(alternate);
+            if with_tremulant.is_some() || !rank.is_whole(&note_of_key) {
                 id = format!("{} for stop {}, {}", id, stop_rank.stop_id, ids.len() + 1);
-                let borrowed = rank.borrow_pipes(id.clone(), &note_of_key);
+                let mut borrowed = rank.borrow_pipes(id.clone(), &note_of_key);
+                if let Some((tremulant_ids, alternate)) = with_tremulant {
+                    for (key, pipe) in &mut borrowed.pipes {
+                        let recording = alternate.pipes.get(&note_of_key[key]);
+                        pipe.with_tremulant = recording.map(|r| to_recording(r, tremulant_ids));
+                    }
+                }
                 ranks.insert(id.clone(), borrowed);
             }
         }
@@ -2063,7 +2328,7 @@ fn keep_one_recording(
 /// own with them.
 fn choose_ranks(
     stops: &[XmlStop],
-    played: &HashMap<&str, HashMap<&str, Vec<(u8, u8)>>>,
+    played: &PlayedKeys,
     ranks: &mut HashMap<String, Rank>,
 ) -> HashMap<String, Vec<String>> {
     let found: HashSet<&str> = played.values().flat_map(|r| r.keys().copied()).collect();
@@ -2308,7 +2573,7 @@ mod tests {
         ];
         let pipes = [pipe(5, 36), pipe(5, 48), pipe(6, 36), pipe(6, 48)];
         let keys = [key(36), key(48)];
-        let played = find_played_keys(&stops, &pipes, &links, &keys, &[]);
+        let (played, _) = find_played_keys(&stops, &pipes, &links, &keys, &[], HashMap::new());
         let traced = choose_ranks(&stops, &played, &mut ranks);
 
         assert_eq!(traced["1"], ["6"]);
@@ -2329,6 +2594,225 @@ mod tests {
         assert_eq!(paths("1", 36), [Path::new("6 36")]);
         assert_eq!(paths("1", 48), [Path::new("5 48")]);
         assert_eq!(paths("2", 36), [Path::new("5 48")]);
+    }
+
+    fn tremulants() -> [XmlTremulant; 1] {
+        [parse_element(
+            "<Tremulant><TremulantID>1</TremulantID><Name>1. Tremulant</Name>\
+             <ControllingSwitchID>knob</ControllingSwitchID>\
+             <FrequencyWhenEngagedHz>4</FrequencyWhenEngagedHz></Tremulant>",
+        )]
+    }
+
+    fn rank_with_pipes(id: &str, notes: &[u8], microphone: Option<usize>) -> (String, Rank) {
+        let to_pipe = |note: &u8| {
+            let pipe = Pipe {
+                attack_sample_path: format!("{id} {note}").into(),
+                ..Pipe::new_test(*note)
+            };
+            (*note, pipe)
+        };
+        let rank = Rank {
+            id_str: id.into(),
+            pipes: notes.iter().map(to_pipe).collect(),
+            microphone,
+            ..Default::default()
+        };
+        (id.to_string(), rank)
+    }
+
+    fn recording_of(rank: &Rank, note: u8) -> Option<&Path> {
+        let recording = rank.pipes[&note].with_tremulant.as_ref()?;
+        assert_eq!(recording.tremulant_ids, ["1"]);
+        Some(&recording.pipe.attack_sample_path)
+    }
+
+    #[test]
+    fn finds_the_recordings_behind_the_knob_of_a_tremulant() {
+        let switch = |id: &str, name: &str, default_on: &str| -> XmlSwitch {
+            parse_element(&format!(
+                "<Switch><SwitchID>{id}</SwitchID><Name>{name}</Name>\
+                 <DefaultToEngaged>{default_on}</DefaultToEngaged></Switch>"
+            ))
+        };
+        let stage = |control: &str, switch: &str| -> XmlStageSwitch {
+            parse_element(&format!(
+                "<Stage><ContinuousControlID>{control}</ContinuousControlID>\
+                 <ControlledSwitchID>{switch}</ControlledSwitchID></Stage>"
+            ))
+        };
+        let control_link = |to: &str| -> XmlControlLinkage {
+            parse_element(&format!(
+                "<Link><SourceControlID>full</SourceControlID><DestControlID>{to}</DestControlID>\
+                 <ConditionSwitchID>knob</ConditionSwitchID></Link>"
+            ))
+        };
+        let link = |from: &str, to: &str, condition: &str| -> XmlSwitchLinkage {
+            parse_element(&format!(
+                "<SwitchLinkage><SourceSwitchID>{from}</SourceSwitchID>\
+                 <DestSwitchID>{to}</DestSwitchID>\
+                 <ConditionSwitchID>{condition}</ConditionSwitchID></SwitchLinkage>"
+            ))
+        };
+        let pipe = |rank: &str, note: u8, pallet: &str| -> XmlPipe {
+            parse_element(&format!(
+                "<Pipe><PipeID>{rank}{note}</PipeID><RankID>{rank}</RankID>\
+                 <NormalMIDINoteNumber>{note}</NormalMIDINoteNumber>\
+                 <ControllingPalletSwitchID>{pallet} {note}</ControllingPalletSwitchID></Pipe>"
+            ))
+        };
+        let key = |note: u8| -> XmlDivisionInput {
+            parse_element(&format!(
+                "<DivisionInput><DivisionID>1</DivisionID><SwitchID>key {note}</SwitchID>\
+                 <NormalMIDINoteNumber>{note}</NormalMIDINoteNumber></DivisionInput>"
+            ))
+        };
+        let tremulants = tremulants();
+        let switches = [
+            switch("knob", "110. Tremolo II", "N"),
+            switch("shaking", "", "N"),
+            switch("still", "", "Y"),
+        ];
+        let stages = [stage("trem", "shaking"), stage("normal", "still")];
+        let control_links = [control_link("trem"), control_link("normal")];
+        let found = find_tremulant_switches(&tremulants, &switches, &stages, &control_links);
+        let expected = [("knob", vec!["1"]), ("shaking", vec!["1"])];
+        assert_eq!(found, HashMap::from(expected));
+
+        let stops: [XmlStop; 1] = [parse_element(
+            "<Stop><StopID>1</StopID><Name>Oboe 8'</Name><DivisionID>1</DivisionID>\
+             <ControllingSwitchID>stop</ControllingSwitchID></Stop>",
+        )];
+        let links = [
+            link("key 36", "route 36", "stop"),
+            link("key 48", "route 48", "stop"),
+            link("route 36", "pallet 36", "still"),
+            link("route 48", "pallet 48", "still"),
+            link("route 48", "trem pallet 48", "shaking"),
+        ];
+        let pipes = [
+            pipe("close", 36, "pallet"),
+            pipe("close", 48, "pallet"),
+            pipe("rear", 48, "pallet"),
+            pipe("close trem", 48, "trem pallet"),
+            pipe("rear trem", 48, "trem pallet"),
+        ];
+        let keys = [key(36), key(48)];
+        let (played, shaken) = find_played_keys(&stops, &pipes, &links, &keys, &switches, found);
+        let mut ranks = HashMap::from([
+            rank_with_pipes("close", &[36, 48], Some(0)),
+            rank_with_pipes("rear", &[48], Some(1)),
+            rank_with_pipes("close trem", &[48], Some(0)),
+            rank_with_pipes("rear trem", &[48], Some(1)),
+        ]);
+        add_tremulant_recordings(&played, &shaken, &mut ranks);
+        assert_eq!(recording_of(&ranks["close"], 36), None);
+        assert_eq!(
+            recording_of(&ranks["close"], 48),
+            Some(Path::new("close trem 48"))
+        );
+        assert_eq!(
+            recording_of(&ranks["rear"], 48),
+            Some(Path::new("rear trem 48"))
+        );
+        let mut chosen = choose_ranks(&stops, &played, &mut ranks)
+            .remove("1")
+            .unwrap();
+        chosen.sort();
+        assert_eq!(chosen, ["close", "rear"]);
+
+        let tremulants = read_tremulants(&tremulants, &switches, &ranks);
+        assert_eq!(tremulants["1"].name, "Tremolo II");
+        assert_eq!(tremulants["1"].period, 250.0);
+        let recorded = HashSet::from(["close".to_string(), "rear".to_string()]);
+        assert_eq!(tremulants["1"].recorded_rank_ids, recorded);
+        ranks.retain(|id, _| id.ends_with("trem"));
+        assert!(read_tremulants(&self::tremulants(), &switches, &ranks).is_empty());
+    }
+
+    #[test]
+    fn plays_the_alternate_rank_only_for_the_stop_that_names_it() {
+        let stop_rank = |stop: u8, switch: &str| -> XmlStopRank {
+            parse_element(&format!(
+                "<StopRank><StopID>{stop}</StopID><RankID>2</RankID>\
+                 <SwitchIDToSwitchToAlternateRank>{switch}</SwitchIDToSwitchToAlternateRank>\
+                 <AlternateRankID>3</AlternateRankID></StopRank>"
+            ))
+        };
+        let tremulants = tremulants();
+        let linkages = [parse_element(
+            "<SwitchLinkage><SourceSwitchID>knob</SourceSwitchID>\
+             <DestSwitchID>follower</DestSwitchID></SwitchLinkage>",
+        )];
+        let switches = find_tremulant_switches(&tremulants, &[], &[], &[]);
+        let switches = add_followers(&switches, &[], &linkages);
+        let mut ranks = HashMap::from([
+            rank_with_pipes("2", &[36, 48], None),
+            rank_with_pipes("3", &[48], None),
+        ]);
+        let stop_ranks = [
+            stop_rank(1, "follower"),
+            stop_rank(2, "something else"),
+            stop_rank(3, "knob"),
+        ];
+        let linked = link_ranks(&stop_ranks, &switches, &mut ranks);
+        assert_eq!(linked["2"], ["2"]);
+        assert_eq!(recording_of(&ranks["2"], 48), None);
+        for stop in ["1", "3"] {
+            let rank = &ranks[&linked[stop][0]];
+            assert_eq!(recording_of(rank, 36), None);
+            assert_eq!(recording_of(rank, 48), Some(Path::new("3 48")));
+            assert_eq!(rank.pipes[&48].id, ranks["2"].pipes[&48].id);
+        }
+    }
+
+    #[test]
+    fn a_tremulant_that_is_normally_on_changes_nothing() {
+        let switches: [XmlSwitch; 1] = [parse_element(
+            "<Switch><SwitchID>knob</SwitchID><DefaultToEngaged>Y</DefaultToEngaged></Switch>",
+        )];
+        let tremulants = tremulants();
+        assert!(find_tremulant_switches(&tremulants, &switches, &[], &[]).is_empty());
+    }
+
+    #[test]
+    fn gives_each_pipe_the_recording_that_fits_it_best() {
+        let named = |id: &str, name: &str, notes: &[u8]| {
+            let (id, rank) = rank_with_pipes(id, notes, None);
+            let name = name.to_string();
+            (id, Rank { name, ..rank })
+        };
+        let mut ranks = HashMap::from([
+            named("1", "Oboe front", &[36, 43]),
+            named("2", "Oboe rear", &[36, 43]),
+            named("3", "Oboe rear tremmed", &[36, 43]),
+            named("4", "Oboe front tremmed", &[36, 43]),
+        ]);
+        // A key that plays two pipes of the rank
+        let notes = vec![(36, 36), (36, 43)];
+        let of_stop = HashMap::from([("1", notes.clone()), ("2", notes)]);
+        let played = HashMap::from([("stop", of_stop)]);
+        let mut shaken = Vec::new();
+        for (rank_id, note) in [("3", 43), ("3", 36), ("4", 43), ("4", 36)] {
+            for tremulant_id in ["2", "1"] {
+                shaken.push(ShakenPipe {
+                    stop_id: "stop",
+                    key: 36,
+                    tremulant_id,
+                    rank_id,
+                    note,
+                });
+            }
+        }
+        add_tremulant_recordings(&played, &shaken, &mut ranks);
+        for (rank_id, from) in [("1", "4"), ("2", "3")] {
+            for note in [36, 43] {
+                let recording = ranks[rank_id].pipes[&note].with_tremulant.as_ref().unwrap();
+                assert_eq!(recording.tremulant_ids, ["1", "2"]);
+                let path = format!("{from} {note}");
+                assert_eq!(recording.pipe.attack_sample_path, Path::new(&path));
+            }
+        }
     }
 
     #[test]
@@ -2577,7 +3061,7 @@ mod tests {
             stop_rank(3, 1, 36, 56, 12),
             parse_element("<StopRank><StopID>4</StopID><RankID>2</RankID></StopRank>"),
         ];
-        let linked = link_ranks(&links, &mut ranks);
+        let linked = link_ranks(&links, &HashMap::new(), &mut ranks);
 
         assert_eq!(linked["1"], ["1"]);
         assert_eq!(linked["4"], ["2"]);
