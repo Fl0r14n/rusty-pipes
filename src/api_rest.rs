@@ -1597,7 +1597,7 @@ async fn start_stop_midi_recording(
     HttpResponse::Ok().json(serde_json::json!({"status": "success", "recording_midi": active}))
 }
 
-/// Start or Stop Audio Recording, as WAV or FLAC.
+/// Start or Stop Audio Recording, as WAV, FLAC or OGG.
 #[utoipa::path(
     post, path = "/record/audio", tag = "Recording",
     request_body = ChannelUpdateRequest, 

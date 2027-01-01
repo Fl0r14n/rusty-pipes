@@ -436,7 +436,7 @@ web:
   rec_audio_start: "Start Audio Recording"
   rec_audio_stop: "Stop Audio Recording"
   rec_midi_hint: "Records the keys you play on your MIDI keyboards. You can play them again later with other stops."
-  rec_audio_hint_fmt: "Records the sound of the organ as a %{format} file."
+  rec_audio_hint_fmt: "Records the sound of the organ in %{format} format."
   rec_format: "File format"
   recordings_title: "Recordings"
   recordings_none: "No recordings yet."

@@ -2,9 +2,11 @@ use anyhow::{Result, anyhow};
 use flac_codec::encode::{FlacSampleWriter, Options};
 use std::fs::File;
 use std::io::{BufWriter, Write};
+use std::num::{NonZeroU8, NonZeroU32};
 use std::path::PathBuf;
 use std::sync::mpsc;
 use std::thread;
+use vorbis_rs::{VorbisBitrateManagementStrategy, VorbisEncoderBuilder};
 
 use crate::recordings::{RecordingFormat, create_recording_path};
 
@@ -13,6 +15,8 @@ const FLAC_BITS: u32 = 24;
 /// Space for the table that lets players jump. It is only known at the end of the
 /// recording and is left out if it doesn't fit. Enough for 10 hours.
 const FLAC_PADDING: u32 = 64 * 1024;
+/// From -0.2 to 1.0. About 190 kbit/s, where hardly anyone hears a difference.
+const OGG_QUALITY: f32 = 0.6;
 
 pub struct AudioRecorder {
     sender: mpsc::Sender<Vec<f32>>,
@@ -34,6 +38,7 @@ impl AudioRecorder {
             match format {
                 RecordingFormat::Wav => write_wav(file, sample_rate, rx)?,
                 RecordingFormat::Flac => write_flac(file, sample_rate, rx)?,
+                RecordingFormat::Ogg => write_ogg(file, sample_rate, rx)?,
             }
             log::info!("{} recording saved.", format.name());
             Ok(())
@@ -102,6 +107,30 @@ fn write_flac(
     Ok(())
 }
 
+fn write_ogg(
+    file: BufWriter<File>,
+    sample_rate: u32,
+    buffers: mpsc::Receiver<Vec<f32>>,
+) -> Result<()> {
+    let sample_rate = NonZeroU32::new(sample_rate).ok_or_else(|| anyhow!("No sample rate"))?;
+    let channels = const { NonZeroU8::new(CHANNELS).unwrap() };
+    let quality = VorbisBitrateManagementStrategy::QualityVbr {
+        target_quality: OGG_QUALITY,
+    };
+    let mut encoder = VorbisEncoderBuilder::new(sample_rate, channels, file)?
+        .bitrate_management_strategy(quality)
+        .build()?;
+    for buffer in buffers {
+        let (left, right): (Vec<f32>, Vec<f32>) = buffer
+            .chunks_exact(2)
+            .map(|frame| (frame[0], frame[1]))
+            .unzip();
+        encoder.encode_audio_block([left, right])?;
+    }
+    encoder.finish()?.flush()?;
+    Ok(())
+}
+
 /// FLAC only has whole numbers, so what is too loud for them is cut off.
 fn to_flac_sample(sample: f32) -> i32 {
     const MAX: f32 = ((1 << (FLAC_BITS - 1)) - 1) as f32;
@@ -128,7 +157,11 @@ mod tests {
         assert_eq!(hound::WavReader::open(&path).unwrap().duration(), 480);
         std::fs::remove_file(&path).unwrap();
 
-        for format in [RecordingFormat::Wav, RecordingFormat::Flac] {
+        for format in [
+            RecordingFormat::Wav,
+            RecordingFormat::Flac,
+            RecordingFormat::Ogg,
+        ] {
             let missing = path.join("missing").join("a");
             assert!(AudioRecorder::start_file(missing, 48000, format).is_err());
         }
@@ -159,6 +192,34 @@ mod tests {
     }
 
     #[test]
+    fn ogg_sounds_the_same_and_has_the_same_length() {
+        let path = get_test_path("sound.ogg");
+        let mut recorder =
+            AudioRecorder::start_file(path.clone(), 48000, RecordingFormat::Ogg).unwrap();
+        // Another tone on each side
+        let tone = |i: usize, hz: f32| (i as f32 / 48000.0 * hz * std::f32::consts::TAU).sin();
+        let sound: Vec<f32> = (0..150_000)
+            .flat_map(|i| [tone(i, 440.0) * 0.5, tone(i, 660.0) * 0.25])
+            .collect();
+        sound.chunks(512).for_each(|buffer| recorder.push(buffer));
+        recorder.stop().unwrap();
+
+        let mut decoder = vorbis_rs::VorbisDecoder::new(File::open(&path).unwrap()).unwrap();
+        assert_eq!(decoder.sampling_frequency().get(), 48000);
+        let mut decoded = Vec::new();
+        while let Some(block) = decoder.decode_audio_block().unwrap() {
+            let sides = block.samples();
+            decoded.extend(sides[0].iter().zip(sides[1]).flat_map(|(l, r)| [*l, *r]));
+        }
+        assert_eq!(decoded.len(), sound.len());
+        let differences = decoded.iter().zip(&sound).map(|(a, b)| (a - b).powi(2));
+        let difference = (differences.sum::<f32>() / sound.len() as f32).sqrt();
+        assert!(difference < 0.01, "{difference}");
+        assert!(std::fs::metadata(&path).unwrap().len() < sound.len() as u64 / 2);
+        std::fs::remove_file(&path).unwrap();
+    }
+
+    #[test]
     fn players_can_jump_in_long_flac_recordings() {
         let path = get_test_path("long.flac");
         let mut recorder =
@@ -175,7 +236,11 @@ mod tests {
     #[cfg(target_os = "linux")]
     #[test]
     fn a_full_disk_is_reported() {
-        for format in [RecordingFormat::Wav, RecordingFormat::Flac] {
+        for format in [
+            RecordingFormat::Wav,
+            RecordingFormat::Flac,
+            RecordingFormat::Ogg,
+        ] {
             let mut recorder =
                 AudioRecorder::start_file("/dev/full".into(), 48000, format).unwrap();
             for i in 0..200 {

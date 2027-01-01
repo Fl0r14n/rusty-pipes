@@ -9,7 +9,8 @@ import { RecordingList } from './RecordingList'
 
 const FORMATS: Choice<RecordingFormat>[] = [
   { value: 'wav', label: 'WAV (32 bit)' },
-  { value: 'flac', label: 'FLAC (24 bit)' }
+  { value: 'flac', label: 'FLAC (24 bit)' },
+  { value: 'ogg', label: 'OGG (190 kbit/s)' }
 ]
 
 const changeFormat = async (format: RecordingFormat) => {
