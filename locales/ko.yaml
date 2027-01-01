@@ -25,8 +25,8 @@ gui:
   recording_active: "녹음 중"
   rec_midi_start: "⏺ MIDI 녹음"
   rec_midi_stop: "⏹ MIDI 중지"
-  rec_wav_start: "⏺ WAV 녹음"
-  rec_wav_stop: "⏹ WAV 중지"
+  rec_wav_start: "⏺ %{format} 녹음"
+  rec_wav_stop: "⏹ %{format} 중지"
 
   presets_heading: "프리셋"
   recall_label: "불러오기 (F1-F12):"
@@ -278,9 +278,9 @@ tui_midi:
   suffix_editing: "%{val} <편집 중>"
 
 tui:
-  status_rec_midi_wav: " [녹음 MIDI+WAV] "
+  status_rec_midi_wav: " [녹음 MIDI+%{format}] "
   status_rec_midi: " [녹음 MIDI] "
-  status_rec_wav: " [녹음 WAV] "
+  status_rec_wav: " [녹음 %{format}] "
   
   status_bar_fmt: "%{rec}CPU: %{cpu}% | 게인: %{gain}% | 보이스: %{active}/%{poly} | [Q]종료 [P]패닉 +/-:게인 E/R:옥타브 [/]:보이스 F1-12:로드 Shift+F1-12:저장 [I]:MIDI학습 [K]:건반"
   
@@ -405,7 +405,8 @@ web:
   rec_audio_start: "오디오 녹음 시작"
   rec_audio_stop: "오디오 녹음 중지"
   rec_midi_hint: "MIDI 건반에서 연주한 건반을 기록합니다. 나중에 다른 스톱으로 재생할 수 있습니다."
-  rec_audio_hint: "오르간 소리를 WAV 파일로 녹음합니다."
+  rec_audio_hint_fmt: "오르간 소리를 %{format} 파일로 녹음합니다."
+  rec_format: "파일 형식"
   recordings_title: "녹음 목록"
   recordings_none: "아직 녹음이 없습니다."
   recording_untitled: "제목 없는 녹음"

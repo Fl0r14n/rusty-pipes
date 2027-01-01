@@ -32,7 +32,8 @@ use crate::gui_config::build_runtime_config;
 use crate::midi_file::read_midi_file;
 use crate::organ_library::update_organ_library;
 use crate::recordings::{
-    self, RecordingKind, find_recording, get_recordings_dir, list_recordings, set_recording_title,
+    self, RecordingFormat, RecordingKind, find_recording, get_recordings_dir, list_recordings,
+    set_recording_title,
 };
 
 /// A handle that controls the lifecycle of the API Server.
@@ -287,6 +288,8 @@ pub struct AudioSettingsResponse {
     active_reverb_index: Option<usize>,
     is_recording_midi: bool,
     is_recording_audio: bool,
+    /// The kind of file for audio recordings
+    recording_format: RecordingFormat,
     /// Length of the recording that runs
     recording_secs: Option<u64>,
     /// The places where the pipes were recorded. Empty if there is only one.
@@ -323,6 +326,11 @@ pub struct ConcertRequest {
 pub struct MicrophoneRequest {
     /// From 0 (silent) to 127
     level: u8,
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct RecordingFormatRequest {
+    format: RecordingFormat,
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -670,6 +678,7 @@ macro_rules! require_config {
         set_polyphony,
         start_stop_midi_recording,
         start_stop_audio_recording,
+        choose_recording_format,
         get_recordings,
         download_recording,
         rename_recording,
@@ -1410,6 +1419,7 @@ async fn get_audio_settings(data: web::Data<ApiData>) -> impl Responder {
         active_reverb_index: state.selected_reverb_index,
         is_recording_midi: state.is_recording_midi,
         is_recording_audio: state.is_recording_audio,
+        recording_format: state.recording_format,
         recording_secs: state.recording_since.map(|start| start.elapsed().as_secs()),
         microphones: microphones
             .map(|(microphone, &level)| MicrophoneResponse {
@@ -1508,7 +1518,7 @@ async fn start_stop_midi_recording(
     HttpResponse::Ok().json(serde_json::json!({"status": "success", "recording_midi": active}))
 }
 
-/// Start or Stop Audio (WAV) Recording.
+/// Start or Stop Audio Recording, as WAV or FLAC.
 #[utoipa::path(
     post, path = "/record/audio", tag = "Recording",
     request_body = ChannelUpdateRequest, 
@@ -1527,6 +1537,21 @@ async fn start_stop_audio_recording(
         state.add_midi_log(format!("API: {} Audio Recording", change));
     }
     HttpResponse::Ok().json(serde_json::json!({"status": "success", "recording_audio": active}))
+}
+
+/// Choose the kind of file for audio recordings. Refused while one is running.
+#[utoipa::path(
+    post, path = "/record/format", tag = "Recording",
+    request_body = RecordingFormatRequest,
+    responses((status = 200), (status = 400, description = "A recording is running"))
+)]
+async fn choose_recording_format(
+    body: web::Json<RecordingFormatRequest>,
+    data: web::Data<ApiData>,
+) -> impl Responder {
+    let play = require_play!(data);
+    let mut state = play.app_state.lock().unwrap();
+    respond_to(state.set_recording_format(body.format))
 }
 
 /// List the recordings, the latest first.
@@ -3760,6 +3785,7 @@ pub fn start_api_server(
                 // Recording
                 .route("/record/midi", web::post().to(start_stop_midi_recording))
                 .route("/record/audio", web::post().to(start_stop_audio_recording))
+                .route("/record/format", web::post().to(choose_recording_format))
                 .route("/recordings", web::get().to(get_recordings))
                 .route("/recordings/{name}", web::get().to(download_recording))
                 .route("/recordings/{name}", web::post().to(rename_recording))

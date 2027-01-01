@@ -545,9 +545,13 @@ impl EguiApp {
                     ui.separator();
                     ui.add_space(5.0);
 
-                    let (is_rec_midi, is_rec_audio) = {
+                    let (is_rec_midi, is_rec_audio, format) = {
                         let state = self.app_state.lock().unwrap();
-                        (state.is_recording_midi, state.is_recording_audio)
+                        (
+                            state.is_recording_midi,
+                            state.is_recording_audio,
+                            state.recording_format.name(),
+                        )
                     };
 
                     // Use theme's default widget background instead of fixed gray(60)
@@ -555,9 +559,9 @@ impl EguiApp {
 
                     // Audio Record Button
                     let audio_btn_text = if is_rec_audio {
-                        t!("gui.rec_wav_stop")
+                        t!("gui.rec_wav_stop", format = format)
                     } else {
-                        t!("gui.rec_wav_start")
+                        t!("gui.rec_wav_start", format = format)
                     };
                     let audio_btn = egui::Button::new(audio_btn_text).fill(if is_rec_audio {
                         egui::Color32::RED

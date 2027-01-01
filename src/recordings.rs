@@ -1,13 +1,14 @@
 //! The folder with the MIDI and audio recordings.
 
 use anyhow::{Result, anyhow, ensure};
-use chrono::Local;
+use chrono::{Local, NaiveDateTime, TimeDelta};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::UNIX_EPOCH;
+use utoipa::ToSchema;
 
 use crate::midi_file::read_midi_file;
 
@@ -15,6 +16,33 @@ use crate::midi_file::read_midi_file;
 pub enum RecordingKind {
     Midi,
     Audio,
+}
+
+/// The kind of file that the sound is recorded to
+#[derive(Debug, Default, Clone, Copy, PartialEq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum RecordingFormat {
+    /// 32-bit float
+    #[default]
+    Wav,
+    /// 24 bit, compressed without loss
+    Flac,
+}
+
+impl RecordingFormat {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Wav => "WAV",
+            Self::Flac => "FLAC",
+        }
+    }
+
+    pub fn extension(self) -> &'static str {
+        match self {
+            Self::Wav => "wav",
+            Self::Flac => "flac",
+        }
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -53,9 +81,22 @@ pub fn get_recordings_dir() -> Result<PathBuf> {
 pub fn create_recording_path(organ_name: &str, ending: &str) -> Result<PathBuf> {
     let dir = get_recordings_dir()?;
     fs::create_dir_all(&dir)?;
-    let timestamp = Local::now().format("%Y-%m-%d_%H-%M-%S");
     let organ_name = organ_name.replace(['/', '\\', ':', '*', '?', '"', '<', '>', '|'], "_");
-    Ok(dir.join(format!("{}_{}{}", organ_name, timestamp, ending)))
+    let now = Local::now().naive_local();
+    Ok(find_unused_path(&dir, &organ_name, now, ending))
+}
+
+/// Moves the time on if there is a recording of the same second, which may still be written.
+fn find_unused_path(dir: &Path, organ_name: &str, now: NaiveDateTime, ending: &str) -> PathBuf {
+    let mut time = now;
+    loop {
+        let timestamp = time.format("%Y-%m-%d_%H-%M-%S");
+        let path = dir.join(format!("{}_{}{}", organ_name, timestamp, ending));
+        if !path.exists() {
+            return path;
+        }
+        time += TimeDelta::seconds(1);
+    }
 }
 
 /// All recordings in the folder, the latest first.
@@ -143,10 +184,23 @@ fn get_kind(path: &Path) -> Option<RecordingKind> {
     let extension = path.extension()?.to_ascii_lowercase();
     if extension == "mid" {
         Some(RecordingKind::Midi)
-    } else if extension == "wav" {
+    } else if extension == "wav" || extension == "flac" {
         Some(RecordingKind::Audio)
     } else {
         None
+    }
+}
+
+/// Length in seconds
+fn read_audio_duration(path: &Path) -> Option<u32> {
+    if path.extension()?.eq_ignore_ascii_case("flac") {
+        let info = flac_codec::metadata::info(path).ok()?;
+        // Unknown if the recording was never finished
+        let frames = info.total_samples?.get();
+        u32::try_from(frames / u64::from(info.sample_rate.max(1))).ok()
+    } else {
+        let wav = hound::WavReader::open(path).ok()?;
+        Some(wav.duration() / wav.spec().sample_rate.max(1))
     }
 }
 
@@ -155,9 +209,7 @@ fn read_recording(path: &Path) -> Option<Recording> {
     let metadata = fs::metadata(path).ok().filter(|m| m.is_file())?;
     let duration_secs = match kind {
         RecordingKind::Midi => read_midi_file(path).ok().map(|info| info.duration_secs),
-        RecordingKind::Audio => hound::WavReader::open(path)
-            .ok()
-            .map(|wav| wav.duration() / wav.spec().sample_rate.max(1)),
+        RecordingKind::Audio => read_audio_duration(path),
     };
     Some(Recording {
         name: path.file_name()?.to_string_lossy().into_owned(),
@@ -180,6 +232,19 @@ mod tests {
     use super::*;
 
     #[test]
+    fn recordings_of_the_same_second_get_their_own_files() {
+        let dir = std::env::temp_dir().join(format!("rp-names-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let now = "2026-12-31T23:59:59".parse().unwrap();
+        let first = find_unused_path(&dir, "St. Anna", now, ".flac");
+        assert!(first.ends_with("St. Anna_2026-12-31_23-59-59.flac"));
+        fs::write(&first, "x").unwrap();
+        let second = find_unused_path(&dir, "St. Anna", now, ".flac");
+        assert!(second.ends_with("St. Anna_2027-01-01_00-00-00.flac"));
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
     fn lists_only_recordings_and_finds_only_those_in_the_folder() {
         let base = std::env::temp_dir().join(format!("rp-recordings-{}", std::process::id()));
         let dir = base.join("recordings");
@@ -197,6 +262,19 @@ mod tests {
         let mut wav = hound::WavWriter::create(dir.join("sound.wav"), spec).unwrap();
         (0..600).for_each(|_| wav.write_sample(0.0f32).unwrap());
         wav.finalize().unwrap();
+        let options = flac_codec::encode::Options::default();
+        let mut flac = flac_codec::encode::FlacSampleWriter::create(
+            dir.join("b.flac"),
+            options,
+            100,
+            24,
+            2,
+            None,
+        )
+        .unwrap();
+        flac.write(&[0; 800]).unwrap();
+        flac.finalize().unwrap();
+        fs::write(dir.join("cut.flac"), "fLaC").unwrap();
 
         let mut found: Vec<_> = list_recordings(&dir)
             .unwrap()
@@ -207,7 +285,9 @@ mod tests {
         assert_eq!(
             found,
             [
+                ("b.flac".to_string(), RecordingKind::Audio, Some(4)),
                 ("broken.mid".to_string(), RecordingKind::Midi, None),
+                ("cut.flac".to_string(), RecordingKind::Audio, None),
                 ("sound.wav".to_string(), RecordingKind::Audio, Some(3)),
             ]
         );

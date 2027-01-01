@@ -240,7 +240,11 @@ pub fn web_translations() -> Value {
     s.insert("rec_audio_start".into(), t!("web.rec_audio_start").into());
     s.insert("rec_audio_stop".into(), t!("web.rec_audio_stop").into());
     s.insert("rec_midi_hint".into(), t!("web.rec_midi_hint").into());
-    s.insert("rec_audio_hint".into(), t!("web.rec_audio_hint").into());
+    s.insert(
+        "rec_audio_hint_fmt".into(),
+        t!("web.rec_audio_hint_fmt").into(),
+    );
+    s.insert("rec_format".into(), t!("web.rec_format").into());
     s.insert("recordings_title".into(), t!("web.recordings_title").into());
     s.insert("recordings_none".into(), t!("web.recordings_none").into());
     s.insert(

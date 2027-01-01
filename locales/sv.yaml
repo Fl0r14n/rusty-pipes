@@ -25,8 +25,8 @@ gui:
   recording_active: "SPELAR IN"
   rec_midi_start: "⏺ Spela in MIDI"
   rec_midi_stop: "⏹ Stoppa MIDI"
-  rec_wav_start: "⏺ Spela in WAV"
-  rec_wav_stop: "⏹ Stoppa WAV"
+  rec_wav_start: "⏺ Spela in %{format}"
+  rec_wav_stop: "⏹ Stoppa %{format}"
 
   presets_heading: "Förinställningar (Presets)"
   recall_label: "Hämta (F1-F12):"
@@ -278,9 +278,9 @@ tui_midi:
   suffix_editing: "%{val} <Redigerar>"
 
 tui:
-  status_rec_midi_wav: " [REC MIDI+WAV] "
+  status_rec_midi_wav: " [REC MIDI+%{format}] "
   status_rec_midi: " [REC MIDI] "
-  status_rec_wav: " [REC WAV] "
+  status_rec_wav: " [REC %{format}] "
   
   status_bar_fmt: "%{rec}CPU: %{cpu}% | Gain: %{gain}% | Röster: %{active}/%{poly} | [Q]Avsluta [P]anik +/-:Gain E/R:Okt [/]:Poly F1-12:Hämta Shift+F1-12:Spara [I]:MIDI Learn [K]:Klaviaturer"
   
@@ -405,7 +405,8 @@ web:
   rec_audio_start: "Starta ljudinspelning"
   rec_audio_stop: "Stoppa ljudinspelning"
   rec_midi_hint: "Spelar in tangenterna du spelar på dina MIDI-klaviaturer. Du kan spela upp dem senare med andra stämmor."
-  rec_audio_hint: "Spelar in orgelns ljud som en WAV-fil."
+  rec_audio_hint_fmt: "Spelar in orgelns ljud som en %{format}-fil."
+  rec_format: "Filformat"
   recordings_title: "Inspelningar"
   recordings_none: "Inga inspelningar ännu."
   recording_untitled: "Inspelning utan namn"

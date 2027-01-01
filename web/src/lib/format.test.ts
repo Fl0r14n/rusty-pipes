@@ -133,6 +133,7 @@ describe('recordings', () => {
   it('tells the kind, length and organ', () => {
     expect(describeRecording(ours)).toBe('MIDI · 1:05 · St_Anna')
     expect(describeRecording({ ...ours, name: 'My evening.mid' })).toBe('MIDI · 1:05')
+    expect(describeRecording({ ...ours, name: 'St. Anna.flac', kind: 'audio' })).toMatch(/^FLAC, .* · 1:05$/)
   })
 })
 

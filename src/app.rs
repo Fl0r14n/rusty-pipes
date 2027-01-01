@@ -4,6 +4,8 @@ use std::path::PathBuf;
 use std::sync::mpsc::Sender;
 use std::time::Instant;
 
+use crate::recordings::RecordingFormat;
+
 /// Change hints broadcast to connected web clients. The server sends a hint
 /// and the client refetches the relevant REST endpoint, unless the message
 /// carries the new state itself. The REST API stays authoritative.
@@ -114,7 +116,7 @@ pub enum AppMessage {
     SetEnclosureVolume(usize, f32),
     /// Volume of the ranks that some microphones recorded (index of the microphones, volume)
     SetMicrophoneVolume(usize, f32),
-    StartAudioRecording,
+    StartAudioRecording(RecordingFormat),
     StopAudioRecording,
     StartMidiRecording,
     StopMidiRecording,

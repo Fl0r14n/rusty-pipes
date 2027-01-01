@@ -17,11 +17,12 @@ use crate::{
     organ::{Coupler, Enclosure, Microphone, Organ, SwitchLogic},
     organ_couplers::{SoundingPipes, find_wanted_pipes},
     organ_state::{BackgroundWriter, OrganState, SavedStop, get_organ_file_path, load_json},
+    recordings::RecordingFormat,
 };
 
 use tokio::sync::{broadcast, watch};
 
-use anyhow::{Result, anyhow};
+use anyhow::{Result, anyhow, ensure};
 use midir::{MidiInput, MidiInputConnection, MidiInputPort, MidiOutputConnection};
 use rust_i18n::t;
 use serde::Deserialize;
@@ -143,6 +144,8 @@ pub struct AppState {
     /// Start of the recording that runs, the first one if there are two
     pub recording_since: Option<Instant>,
     pub is_recording_audio: bool,
+    /// Of the next audio recording, or of the one that runs
+    pub recording_format: RecordingFormat,
     pub midi_control_map: MidiControlMap,
     /// Tells the MIDI inputs which keyboard they play. Always contains the
     /// keyboards of `midi_control_map`.
@@ -384,6 +387,7 @@ impl AppState {
             is_recording_midi: false,
             recording_since: None,
             is_recording_audio: false,
+            recording_format: RecordingFormat::default(),
             midi_control_map,
             keyboard_router,
             last_midi_event_received: None,
@@ -659,12 +663,14 @@ impl AppState {
         let gain = self.gain;
         let polyphony = self.polyphony;
         let lcd_displays = self.lcd_displays.clone();
+        let recording_format = self.recording_format;
 
         std::thread::spawn(move || {
             let mut settings = load_settings().unwrap_or_default();
             settings.gain = gain;
             settings.polyphony = polyphony;
             settings.lcd_displays = lcd_displays;
+            settings.recording_format = recording_format;
             if let Err(e) = save_settings(&settings) {
                 log::error!("Failed to persist settings: {}", e);
             }
@@ -1943,11 +1949,20 @@ impl AppState {
         }
         self.is_recording_audio = active;
         let _ = audio_tx.send(if active {
-            AppMessage::StartAudioRecording
+            AppMessage::StartAudioRecording(self.recording_format)
         } else {
             AppMessage::StopAudioRecording
         });
         self.update_recording_start();
+    }
+
+    /// Chooses the kind of file for the next audio recording.
+    pub fn set_recording_format(&mut self, format: RecordingFormat) -> Result<()> {
+        ensure!(!self.is_recording_audio, "A recording is running");
+        self.recording_format = format;
+        self.persist_settings();
+        self.ws_broadcast(WsMessage::AudioChanged);
+        Ok(())
     }
 
     fn report_failed_recording(&mut self, reason: String) {

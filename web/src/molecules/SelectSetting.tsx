@@ -12,14 +12,16 @@ interface SelectSettingProps<T> {
   choices: Choice<T>[]
   onSelect: (value: T) => void
   className?: string
+  isDisabled?: boolean
 }
 
 export const SelectSetting = <T,>(props: SelectSettingProps<T>) => {
-  const { label, value, choices, onSelect, className } = props
+  const { label, value, choices, onSelect, className, isDisabled } = props
   const selected = choices.findIndex(choice => choice.value === value)
   return (
     <Select
       value={selected < 0 ? '' : String(selected)}
+      disabled={isDisabled ?? false}
       onValueChange={index => {
         const choice = choices[Number(index)]
         if (index !== '' && choice) onSelect(choice.value)
