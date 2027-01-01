@@ -465,6 +465,7 @@ pub fn process_message(
     ir_request: &mut u64,
     sample_rate: u32,
     buffer_size_frames: usize,
+    pair_count: usize,
     active_notes: &mut HashMap<u8, Vec<ActiveNote>>,
     held_pipes: &mut HeldPipes,
     organ: &Arc<Organ>,
@@ -593,13 +594,12 @@ pub fn process_message(
             *ir_request += 1;
             let request = *ir_request;
             let Some(path) = file else {
-                let none = StereoConvolver::new(buffer_size_frames);
-                let _ = ir_loader_tx.send((request, Ok(none)));
+                let _ = ir_loader_tx.send((request, Ok(Vec::new())));
                 return;
             };
             let tx = ir_loader_tx.clone();
             thread::spawn(move || {
-                let convolver = StereoConvolver::from_file(&path, sample_rate, buffer_size_frames)
+                let convolver = StereoConvolver::from_file(&path, sample_rate, buffer_size_frames, pair_count)
                     .inspect_err(|e| log::error!("The reverb file can't be used: {:#}", e))
                     .map_err(|e| (path, format!("{:#}", e)));
                 let _ = tx.send((request, convolver));

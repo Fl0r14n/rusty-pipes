@@ -189,6 +189,8 @@ export interface AudioSettings {
   /** In milliseconds since 1970, by the clock of this device */
   recording_since: number | null
   microphones: Microphone[]
+  /** Names such as 1+2 */
+  output_pairs: string[]
 }
 
 /** Where the pipes were recorded, with a level from 0 to 127 */
@@ -196,6 +198,9 @@ export interface Microphone {
   id: string
   name: string
   level: number
+  default_level: number
+  /** Index in output_pairs */
+  pair: number
 }
 
 export interface Recording {
@@ -238,11 +243,13 @@ export interface Config {
     organ_file: string | null
     ir_file: string | null
     sample_rate: number
+    output_channels: number
     midi_devices: MidiDevice[]
   }
   available_audio_devices: string[]
   selected_audio_device_name: string | null
   available_sample_rates: number[]
+  available_output_counts: number[]
   available_ir_files: { name: string; path: string }[]
   system_midi_ports: { name: string }[]
   organ_library: { name: string; path: string }[]
@@ -356,7 +363,10 @@ export const api = {
     return { ...audio, recording_since: recording_secs === null ? null : Date.now() - recording_secs * 1000 }
   },
   setGain: (value: number) => post('/audio/gain', { value }),
-  setMicrophoneLevel: (id: string, level: number) => post(`/audio/microphones/${encodeURIComponent(id)}`, { level }),
+  changeMicrophone: (id: string, change: { level: number } | { pair: number }) =>
+    post(`/audio/microphones/${encodeURIComponent(id)}`, change),
+  resetMicrophones: () => post('/audio/microphones/reset'),
+  testOutputs: (pair: number) => post(`/audio/outputs/${pair}/test`),
   setPolyphony: (value: number) => post('/audio/polyphony', { value }),
   reverbs: () => get<Reverb[]>('/audio/reverbs'),
   selectReverb: (index: number) => post('/audio/reverbs/select', { index }),
@@ -382,6 +392,7 @@ export const api = {
   config: () => get<Config>('/config'),
   setAudioDevice: (name: string | null) => post('/config/audio-device', { name }),
   setSampleRate: (rate: number) => post('/config/sample-rate', { rate }),
+  setOutputCount: (count: number) => post('/config/outputs', { count }),
   setIrFile: (path: string | null) => post('/config/ir-file', { path }),
   setOrgan: (path: string) => post('/config/organ', { path }),
   setAudioConfig: (settings: Partial<AudioConfig>) => post('/config/audio-settings', settings),

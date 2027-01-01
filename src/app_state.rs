@@ -1,5 +1,6 @@
 use crate::{
     app::{AppMessage, TuiMessage, WsMessage},
+    audio_outputs::default_pair,
     combinations::{Combination, Combinations, ConsoleButton, MAX_NUMBER, TypedNumber},
     concerts::{Concerts, Place},
     config::{LcdDisplayConfig, MidiDeviceConfig, MidiEventSpec, load_settings, save_settings},
@@ -140,6 +141,10 @@ pub struct AppState {
     pub enclosure_positions: Vec<u8>,
     /// Levels of the microphones from 0 to 127
     pub microphone_levels: Vec<u8>,
+    /// Chosen pairs of outputs, kept even if the current device doesn't have them
+    microphone_pairs: Vec<Option<usize>>,
+    /// How many pairs of outputs the audio device has
+    pub output_pair_count: usize,
     /// Set of currently active tremulant IDs
     pub active_tremulants: BTreeSet<String>,
     pub is_recording_midi: bool,
@@ -344,7 +349,8 @@ impl AppState {
         let keyboard_router = SharedKeyboardRouter::default();
         let enclosure_positions = organ.enclosures.iter().map(first_position_of).collect();
         let microphones = organ.microphones.iter();
-        let microphone_levels = microphones.map(|m| m.default_level).collect();
+        let microphone_levels: Vec<u8> = microphones.map(|m| m.default_level).collect();
+        let microphone_pairs = vec![None; microphone_levels.len()];
         let organ_state_writer = BackgroundWriter::start(OrganState::get_file_path(organ_id));
         let mut midi_log = VecDeque::with_capacity(MIDI_LOG_CAPACITY);
         // Initialize with empty lines
@@ -388,6 +394,8 @@ impl AppState {
             sounding_pipes: SoundingPipes::default(),
             enclosure_positions,
             microphone_levels,
+            microphone_pairs,
+            output_pair_count: 1,
             active_tremulants: BTreeSet::new(),
             is_recording_midi: false,
             recording_since: None,
@@ -426,6 +434,15 @@ impl AppState {
     /// Switches the stops, couplers and tremulants on that were on when this organ was last used.
     pub fn restore_organ_state(&mut self, audio_tx: &Sender<AppMessage>) -> Result<()> {
         let saved = OrganState::load(&OrganState::get_file_path(&self.organ_id));
+        // First, as every other change saves the state
+        for (index, microphone) in Arc::clone(&self.organ).microphones.iter().enumerate() {
+            let pair = saved.microphone_pairs.get(&microphone.id_str).copied();
+            self.microphone_pairs[index] = pair;
+            if pair.is_some_and(|pair| pair < self.output_pair_count) {
+                let pair = self.microphone_pair(index);
+                audio_tx.send(AppMessage::SetMicrophonePair(index, pair))?;
+            }
+        }
         for stop in &saved.stops {
             let Some(index) = stop.find_in(&self.organ, saved.stop_count) else {
                 log::warn!("Could not find the saved stop '{}'", stop.name);
@@ -462,6 +479,10 @@ impl AppState {
         let microphones = self.organ.microphones.iter().zip(&self.microphone_levels);
         state.microphones = microphones
             .map(|(microphone, &level)| (microphone.id_str.clone(), level))
+            .collect();
+        let microphones = self.organ.microphones.iter().zip(&self.microphone_pairs);
+        state.microphone_pairs = microphones
+            .filter_map(|(microphone, pair)| Some((microphone.id_str.clone(), (*pair)?)))
             .collect();
         self.organ_state_writer.save(state);
         if self.find_changed_buttons() != self.changed_buttons {
@@ -1609,6 +1630,42 @@ impl AppState {
             self.ws_broadcast(WsMessage::AudioChanged);
             self.save_organ_state();
         }
+        Ok(())
+    }
+
+    /// Sets the microphones to the levels that the organ came with. Their outputs stay, as those
+    /// depend on the speakers.
+    pub fn reset_microphone_levels(&mut self, audio_tx: &Sender<AppMessage>) -> Result<()> {
+        for (index, microphone) in Arc::clone(&self.organ).microphones.iter().enumerate() {
+            self.set_microphone_level(index, microphone.default_level, audio_tx)?;
+        }
+        Ok(())
+    }
+
+    /// The pair of outputs that plays what these microphones recorded.
+    pub fn microphone_pair(&self, index: usize) -> usize {
+        let chosen = self.microphone_pairs.get(index).copied().flatten();
+        chosen
+            .filter(|pair| *pair < self.output_pair_count)
+            .unwrap_or_else(|| default_pair(index, self.output_pair_count))
+    }
+
+    pub fn set_microphone_pair(
+        &mut self,
+        index: usize,
+        pair: usize,
+        audio_tx: &Sender<AppMessage>,
+    ) -> Result<()> {
+        if pair >= self.output_pair_count {
+            return Err(anyhow!("The audio device has no such outputs"));
+        }
+        let Some(chosen) = self.microphone_pairs.get_mut(index) else {
+            return Ok(());
+        };
+        *chosen = Some(pair);
+        audio_tx.send(AppMessage::SetMicrophonePair(index, pair))?;
+        self.ws_broadcast(WsMessage::AudioChanged);
+        self.save_organ_state();
         Ok(())
     }
 

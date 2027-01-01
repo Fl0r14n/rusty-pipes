@@ -14,6 +14,7 @@ use crate::{
     app::MainLoopAction,
     app::{AppMessage, TuiMessage},
     app_state::{AppState, describe_file_channel},
+    audio_outputs::pair_name,
     combinations::preset_button,
     config::MidiEventSpec, // Import the new Enum
     control_learning::find_preset_slot,
@@ -1067,9 +1068,43 @@ impl EguiApp {
         if organ.microphones.is_empty() {
             return;
         }
-        ui.label(t!("gui.microphones_label"));
+        let pair_count = app_state.output_pair_count;
+        ui.horizontal(|ui| {
+            ui.label(t!("gui.microphones_label"));
+            let levels = app_state.microphone_levels.iter();
+            let is_default = levels.eq(organ.microphones.iter().map(|m| &m.default_level));
+            let reset = egui::Button::new(t!("web.microphones_reset"));
+            if ui.add_enabled(!is_default, reset).clicked() {
+                if let Err(e) = app_state.reset_microphone_levels(&self.audio_tx) {
+                    app_state.add_midi_log(format!("ERROR: {}", e));
+                }
+            }
+        });
         for (index, microphone) in organ.microphones.iter().enumerate() {
-            ui.label(&microphone.name);
+            ui.horizontal(|ui| {
+                ui.label(&microphone.name);
+                if pair_count < 2 {
+                    return;
+                }
+                let current = app_state.microphone_pair(index);
+                let mut pair = current;
+                egui::ComboBox::from_id_salt(("microphone_pair", index))
+                    .selected_text(pair_name(pair))
+                    .width(60.0)
+                    .show_ui(ui, |ui| {
+                        for other in 0..pair_count {
+                            ui.selectable_value(&mut pair, other, pair_name(other));
+                        }
+                    });
+                if pair != current {
+                    if let Err(e) = app_state.set_microphone_pair(index, pair, &self.audio_tx) {
+                        app_state.add_midi_log(format!("ERROR: {}", e));
+                    }
+                }
+                if ui.button(t!("web.outputs_test")).clicked() {
+                    let _ = self.audio_tx.send(AppMessage::TestOutputPair(pair));
+                }
+            });
             let mut level = app_state.microphone_levels[index];
             let slider = egui::Slider::new(&mut level, 0..=127)
                 .custom_formatter(|level, _| format!("{:.0}%", level / 1.27))

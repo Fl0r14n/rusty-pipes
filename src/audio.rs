@@ -23,6 +23,7 @@ use crate::audio_event::{
     start_switches,
 };
 use crate::audio_loader::LoaderPool;
+use crate::audio_outputs::{OutputMixer, choose_channels};
 use crate::audio_pipes::HeldPipes;
 use crate::audio_recorder::AudioRecorder;
 use crate::voice::{CHANNEL_COUNT, ENCLOSURE_TRAVEL_TIME, TREMULANT_AM_BOOST, TremulantLfo, Voice};
@@ -32,6 +33,8 @@ use crate::voice::{CHANNEL_COUNT, ENCLOSURE_TRAVEL_TIME, TREMULANT_AM_BOOST, Tre
 pub struct AudioHandle {
     stream: Stream,
     stop_signal: Arc<AtomicBool>,
+    /// How many pairs of outputs the device has for us
+    pub pair_count: usize,
 }
 
 // When main.rs drops this handle, we signal the thread to quit
@@ -216,6 +219,15 @@ pub fn get_supported_sample_rates(device_name: Option<String>) -> Result<Vec<u32
     Ok(available_rates)
 }
 
+/// Returns how many outputs of a device can be used with a sample rate.
+pub fn get_most_outputs(device_name: Option<String>, sample_rate: u32) -> Result<u16> {
+    let (device, _) = get_device_by_name(device_name)?;
+    let configs = device.supported_output_configs()?;
+    let usable =
+        configs.filter(|c| (c.min_sample_rate()..=c.max_sample_rate()).contains(&sample_rate));
+    Ok(usable.map(|c| c.channels()).max().unwrap_or(2))
+}
+
 /// Returns a list of all devices across all available hosts.
 /// Format: "[HostID] DeviceName/DeviceID"
 pub fn get_audio_device_names() -> Result<Vec<String>> {
@@ -281,6 +293,7 @@ fn spawn_audio_processing_thread<P>(
     organ: Arc<Organ>,
     sample_rate: u32,
     buffer_size_frames: usize,
+    pair_count: usize,
     mut system_gain: f32,
     mut polyphony: usize,
     max_new_voices_per_block: usize,
@@ -311,14 +324,22 @@ fn spawn_audio_processing_thread<P>(
         let mut voices: HashMap<u64, Voice> = HashMap::with_capacity(128);
         let mut voice_counter: u64 = 0;
 
-        let mut mix_buffer: Vec<f32> = vec![0.0; buffer_size_frames * CHANNEL_COUNT];
+        let mut outputs = OutputMixer::new(
+            pair_count,
+            organ.microphones.len(),
+            buffer_size_frames,
+            sample_rate,
+        );
+        let mut stereo_buffer: Vec<f32> = vec![0.0; buffer_size_frames * CHANNEL_COUNT];
+        let mut output_buffer: Vec<f32> = vec![0.0; buffer_size_frames * pair_count * 2];
         // Scratch buffers for Reverb
         let mut reverb_dry_l: Vec<f32> = vec![0.0; buffer_size_frames];
         let mut reverb_dry_r: Vec<f32> = vec![0.0; buffer_size_frames];
         let mut wet_buffer_l: Vec<f32> = vec![0.0; buffer_size_frames];
         let mut wet_buffer_r: Vec<f32> = vec![0.0; buffer_size_frames];
 
-        let mut convolver = StereoConvolver::new(buffer_size_frames);
+        // One for each pair of outputs, or none without reverb
+        let mut convolvers: Vec<StereoConvolver> = Vec::new();
         let mut wet_dry_ratio: f32 = 0.0;
         let mut ir_request = 0;
 
@@ -385,6 +406,8 @@ fn spawn_audio_processing_thread<P>(
                             }
                         }
                     }
+                    AppMessage::SetMicrophonePair(index, pair) => outputs.set_pair(index, pair),
+                    AppMessage::TestOutputPair(pair) => outputs.start_test_tone(pair),
                     _ => process_message(
                         msg,
                         &mut wet_dry_ratio,
@@ -394,6 +417,7 @@ fn spawn_audio_processing_thread<P>(
                         &mut ir_request,
                         sample_rate,
                         buffer_size_frames,
+                        pair_count,
                         &mut active_notes,
                         &mut held_pipes,
                         &organ,
@@ -458,21 +482,29 @@ fn spawn_audio_processing_thread<P>(
             if let Ok((request, loaded)) = ir_loader_rx.try_recv()
                 && request == ir_request
             {
-                convolver = loaded.unwrap_or_else(|(path, reason)| {
+                convolvers = loaded.unwrap_or_else(|(path, reason)| {
                     let _ = tui_tx.send(TuiMessage::ReverbFailed(path, reason));
-                    StereoConvolver::new(buffer_size_frames)
+                    Vec::new()
                 });
             }
 
-            mix_buffer.fill(0.0);
+            outputs.clear();
             enforce_voice_limit(&mut voices, sample_rate, polyphony);
 
             // Update swell pedals and microphones
             prev_enclosure_volumes.copy_from_slice(&enclosure_volumes);
             prev_microphone_volumes.copy_from_slice(&microphone_volumes);
             let enclosures = enclosure_volumes.iter_mut().zip(&enclosure_targets);
-            let microphones = microphone_volumes.iter_mut().zip(&microphone_targets);
-            for (volume, target) in enclosures.chain(microphones) {
+            for (volume, target) in enclosures {
+                *volume += (target - *volume).clamp(-max_enclosure_step, max_enclosure_step);
+            }
+            for (index, volume) in microphone_volumes.iter_mut().enumerate() {
+                let is_settled = outputs.is_settled(index, *volume);
+                let target = if is_settled {
+                    microphone_targets[index]
+                } else {
+                    0.0
+                };
                 *volume += (target - *volume).clamp(-max_enclosure_step, max_enclosure_step);
             }
 
@@ -655,6 +687,7 @@ fn spawn_audio_processing_thread<P>(
                 let gain_delta = (gain_end - gain_start) / buffer_size_frames as f32;
                 let mut current_gain_scalar = gain_start * voice.gain;
 
+                let mix_buffer = outputs.buffer_of(voice.microphone);
                 let mix_chunks = mix_buffer.chunks_exact_mut(CHANNEL_COUNT);
                 let is_fast_path = (avg_pitch - 1.0).abs() < 0.00001;
 
@@ -747,34 +780,39 @@ fn spawn_audio_processing_thread<P>(
             }
 
             // Apply Reverb & Global Gain
-            let apply_reverb = wet_dry_ratio > 0.0 && convolver.is_loaded;
+            let apply_reverb = wet_dry_ratio > 0.0 && !convolvers.is_empty();
             if apply_reverb {
-                for i in 0..buffer_size_frames {
-                    reverb_dry_l[i] = mix_buffer[i * 2];
-                    reverb_dry_r[i] = mix_buffer[i * 2 + 1];
-                }
-                convolver.process(
-                    &reverb_dry_l,
-                    &reverb_dry_r,
-                    &mut wet_buffer_l,
-                    &mut wet_buffer_r,
-                );
                 let dl = (1.0 - wet_dry_ratio) * system_gain;
                 let wl = wet_dry_ratio * system_gain;
-                for i in 0..buffer_size_frames {
-                    mix_buffer[i * 2] = (mix_buffer[i * 2] * dl) + (wet_buffer_l[i] * wl);
-                    mix_buffer[i * 2 + 1] = (mix_buffer[i * 2 + 1] * dl) + (wet_buffer_r[i] * wl);
+                for (mix_buffer, convolver) in outputs.buffers().zip(&mut convolvers) {
+                    for i in 0..buffer_size_frames {
+                        reverb_dry_l[i] = mix_buffer[i * 2];
+                        reverb_dry_r[i] = mix_buffer[i * 2 + 1];
+                    }
+                    convolver.process(
+                        &reverb_dry_l,
+                        &reverb_dry_r,
+                        &mut wet_buffer_l,
+                        &mut wet_buffer_r,
+                    );
+                    for i in 0..buffer_size_frames {
+                        mix_buffer[i * 2] = (mix_buffer[i * 2] * dl) + (wet_buffer_l[i] * wl);
+                        mix_buffer[i * 2 + 1] =
+                            (mix_buffer[i * 2 + 1] * dl) + (wet_buffer_r[i] * wl);
+                    }
                 }
             } else {
-                for s in mix_buffer.iter_mut() {
+                for s in outputs.buffers().flatten() {
                     *s *= system_gain;
                 }
             }
 
             // Recording & Monitoring
             if let Some(rec) = &mut audio_recorder {
-                rec.push(&mix_buffer);
+                outputs.write_stereo(&mut stereo_buffer);
+                rec.push(&stereo_buffer);
             }
+            outputs.add_test_tone();
 
             let duration = start_time.elapsed();
             let load = duration.as_secs_f32() / buffer_duration_secs;
@@ -795,13 +833,14 @@ fn spawn_audio_processing_thread<P>(
 
             // Push to Audio Driver
             let mut offset = 0;
-            let needed = mix_buffer.len();
+            outputs.interleave(&mut output_buffer);
+            let needed = output_buffer.len();
             while offset < needed {
                 if stop_signal.load(Ordering::Relaxed) {
                     log::info!("[AudioThread] Stop signal received. Exiting.");
                     break;
                 }
-                let pushed = producer.push_slice(&mix_buffer[offset..needed]);
+                let pushed = producer.push_slice(&output_buffer[offset..needed]);
                 offset += pushed;
                 if offset < needed {
                     thread::sleep(Duration::from_millis(1));
@@ -819,6 +858,7 @@ pub fn start_audio_playback(
     polyphony: usize,
     max_new_voices_per_block: usize,
     audio_device_name: Option<String>,
+    output_channels: u16,
     sample_rate: u32,
     tui_tx: mpsc::Sender<TuiMessage>,
     shared_midi_recorder: Arc<Mutex<Option<MidiRecorder>>>,
@@ -840,18 +880,28 @@ pub fn start_audio_playback(
         })
         .collect();
 
-    if valid_configs.is_empty() {
+    let available: Vec<u16> = valid_configs.iter().map(|c| c.channels()).collect();
+    let channels = choose_channels(output_channels, stream_config.channels, &available);
+    let Some((device_channels, used_channels)) = channels else {
         return Err(anyhow!(
             "No supported config found for {}Hz with 2+ channels",
             sample_rate
         ));
+    };
+    if used_channels < output_channels {
+        log::warn!(
+            "[Audio] The device has only {} outputs instead of {}",
+            used_channels,
+            output_channels
+        );
     }
+    stream_config.channels = device_channels;
 
     // Prefer the channel count the stream is opened with, as limits can differ between them
     valid_configs.sort_by_key(|c| {
         (
+            c.channels() != device_channels,
             c.sample_format() != SampleFormat::F32,
-            c.channels() != stream_config.channels,
         )
     });
 
@@ -860,7 +910,7 @@ pub fn start_audio_playback(
 
     stream_config.sample_rate = sample_rate;
 
-    let mix_channels = 2;
+    let mix_channels = used_channels as usize;
     let stop_signal = Arc::new(AtomicBool::new(false));
     let err_callback = |err: cpal::Error| log::error!("[Stream Error] {}", err);
     let device_channels = stream_config.channels as usize;
@@ -888,6 +938,7 @@ pub fn start_audio_playback(
                 stream_config,
                 consumer,
                 device_channels,
+                mix_channels,
                 tui_tx.clone(),
                 err_callback,
             ),
@@ -896,6 +947,7 @@ pub fn start_audio_playback(
                 stream_config,
                 consumer,
                 device_channels,
+                mix_channels,
                 tui_tx.clone(),
                 err_callback,
             ),
@@ -904,6 +956,7 @@ pub fn start_audio_playback(
                 stream_config,
                 consumer,
                 device_channels,
+                mix_channels,
                 tui_tx.clone(),
                 err_callback,
             ),
@@ -912,6 +965,7 @@ pub fn start_audio_playback(
                 stream_config,
                 consumer,
                 device_channels,
+                mix_channels,
                 tui_tx.clone(),
                 err_callback,
             ),
@@ -945,6 +999,7 @@ pub fn start_audio_playback(
         organ,
         stream_config.sample_rate,
         actual_buffer_frames,
+        mix_channels / 2,
         gain,
         polyphony,
         max_new_voices_per_block,
@@ -957,6 +1012,7 @@ pub fn start_audio_playback(
     Ok(AudioHandle {
         stream,
         stop_signal,
+        pair_count: mix_channels / 2,
     })
 }
 
@@ -966,45 +1022,36 @@ fn build_stream<T>(
     config: StreamConfig,
     mut consumer: impl Consumer<Item = f32> + Send + 'static,
     device_channels: usize,
+    in_channels: usize,
     tui_tx: mpsc::Sender<TuiMessage>,
     err_fn: impl Fn(cpal::Error) + Send + 'static,
 ) -> Result<Stream, cpal::Error>
 where
     T: SizedSample + FromSample<f32> + Send + 'static,
 {
-    let mut stereo_read_buffer: Vec<f32> = Vec::with_capacity(1024);
+    let mut read_buffer: Vec<f32> = Vec::with_capacity(512 * in_channels);
 
     let stream = device.build_output_stream(
         config,
         move |output: &mut [T], _: &cpal::OutputCallbackInfo| {
             let out_channels = device_channels;
-            let in_channels = 2;
             let frames_to_write = output.len() / out_channels;
             let samples_to_read = frames_to_write * in_channels;
 
-            if stereo_read_buffer.len() < samples_to_read {
-                stereo_read_buffer.resize(samples_to_read, 0.0);
+            if read_buffer.len() < samples_to_read {
+                read_buffer.resize(samples_to_read, 0.0);
             }
 
-            let read_count = consumer.pop_slice(&mut stereo_read_buffer[..samples_to_read]);
+            let read_count = consumer.pop_slice(&mut read_buffer[..samples_to_read]);
             let frames_processed = read_count / in_channels;
 
-            let mut in_idx = 0;
-            let mut out_idx = 0;
-
-            for _ in 0..frames_processed {
-                let l_f32 = stereo_read_buffer[in_idx + 0];
-                let r_f32 = stereo_read_buffer[in_idx + 1];
-
-                output[out_idx + 0] = T::from_sample(l_f32);
-                output[out_idx + 1] = T::from_sample(r_f32);
-
-                for ch in 2..out_channels {
-                    output[out_idx + ch] = T::from_sample(0.0f32);
+            let frames = read_buffer[..read_count].chunks_exact(in_channels);
+            for (out_frame, in_frame) in output.chunks_exact_mut(out_channels).zip(frames) {
+                let (used, unused) = out_frame.split_at_mut(in_channels);
+                for (out, sample) in used.iter_mut().zip(in_frame) {
+                    *out = T::from_sample(*sample);
                 }
-
-                in_idx += in_channels;
-                out_idx += out_channels;
+                unused.fill(T::from_sample(0.0f32));
             }
 
             if frames_processed < frames_to_write {

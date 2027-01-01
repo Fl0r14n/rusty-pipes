@@ -1,7 +1,7 @@
 import { toast } from 'sonner'
-import { api, type AudioConfig, type MidiDevice } from './api'
+import { api, type AudioConfig, type AudioSettings, type MidiDevice } from './api'
 import { t } from './i18n'
-import { patchConfig, refresh } from './queries'
+import { patchAudio, patchConfig, refresh } from './queries'
 
 export const notify = (message: string) => toast(message)
 
@@ -21,6 +21,11 @@ export const attempt = async (action: () => Promise<unknown>, errorKey: string, 
 export const changeSetting = async (settings: Partial<AudioConfig>, errorKey: string) => {
   patchConfig(settings)
   if (!(await attempt(() => api.setAudioConfig(settings), errorKey))) await refresh('config')
+}
+
+export const changeAudio = async (settings: Partial<AudioSettings>, save: () => Promise<unknown>, errorKey: string) => {
+  patchAudio(settings)
+  if (!(await attempt(save, errorKey))) await refresh('audio')
 }
 
 export const updateMidiDevice = (device: Partial<MidiDevice> & { name: string }) =>

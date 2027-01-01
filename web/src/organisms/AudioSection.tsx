@@ -1,25 +1,11 @@
-import { attempt } from '../lib/actions'
-import { api, type AudioSettings, type Microphone } from '../lib/api'
+import { changeAudio } from '../lib/actions'
+import { api } from '../lib/api'
 import { t } from '../lib/i18n'
-import { patchAudio, refresh, useAudio, useReverbs } from '../lib/queries'
+import { useAudio, useReverbs } from '../lib/queries'
 import { Card } from '../molecules/Card'
 import { type Choice, SelectSetting } from '../molecules/SelectSetting'
 import { SliderSetting } from '../molecules/SliderSetting'
-
-const change = async (settings: Partial<AudioSettings>, save: () => Promise<unknown>, errorKey: string) => {
-  patchAudio(settings)
-  if (!(await attempt(save, errorKey))) await refresh('audio')
-}
-
-const toPercent = (level: number) => Math.round(level / 1.27)
-const toLevel = (percent: number) => Math.round(percent * 1.27)
-
-const changeMicrophone = (microphones: Microphone[], id: string, level: number) =>
-  change(
-    { microphones: microphones.map(microphone => (microphone.id === id ? { ...microphone, level } : microphone)) },
-    () => api.setMicrophoneLevel(id, level),
-    'err_gain_fmt'
-  )
+import { MicrophonesCard } from './MicrophonesCard'
 
 export const AudioSection = () => {
   const { data: audio } = useAudio()
@@ -40,31 +26,10 @@ export const AudioSection = () => {
           max={2}
           step={0.01}
           decimals={2}
-          onCommit={gain => void change({ gain }, () => api.setGain(gain), 'err_gain_fmt')}
+          onCommit={gain => void changeAudio({ gain }, () => api.setGain(gain), 'err_gain_fmt')}
         />
       </Card>
-      {audio.microphones.length > 0 && (
-        <Card title={t('audio_microphones')}>
-          <div className="grid gap-3">
-            {audio.microphones.map(({ id, name, level }) => (
-              <div key={id} className="flex items-center gap-3">
-                <span className="min-w-20">{name}</span>
-                <div className="flex-1">
-                  <SliderSetting
-                    label={name}
-                    value={toPercent(level)}
-                    min={0}
-                    max={100}
-                    step={1}
-                    unit="%"
-                    onCommit={percent => void changeMicrophone(audio.microphones, id, toLevel(percent))}
-                  />
-                </div>
-              </div>
-            ))}
-          </div>
-        </Card>
-      )}
+      {audio.microphones.length > 0 && <MicrophonesCard microphones={audio.microphones} outputPairs={audio.output_pairs} />}
       <Card title={t('audio_polyphony')}>
         <SliderSetting
           label={t('audio_polyphony')}
@@ -72,7 +37,7 @@ export const AudioSection = () => {
           min={16}
           max={512}
           step={16}
-          onCommit={polyphony => void change({ polyphony }, () => api.setPolyphony(polyphony), 'err_polyphony_fmt')}
+          onCommit={polyphony => void changeAudio({ polyphony }, () => api.setPolyphony(polyphony), 'err_polyphony_fmt')}
         />
       </Card>
       <Card title={t('audio_reverb_heading')}>
@@ -83,7 +48,7 @@ export const AudioSection = () => {
             className="flex-1"
             value={audio.active_reverb_index}
             choices={reverbChoices}
-            onSelect={index => void change({ active_reverb_index: index }, () => api.selectReverb(index ?? -1), 'err_reverb_fmt')}
+            onSelect={index => void changeAudio({ active_reverb_index: index }, () => api.selectReverb(index ?? -1), 'err_reverb_fmt')}
           />
         </div>
         <div className="flex items-center gap-3">
@@ -96,7 +61,7 @@ export const AudioSection = () => {
               max={1}
               step={0.01}
               decimals={2}
-              onCommit={mix => void change({ reverb_mix: mix }, () => api.setReverbMix(mix), 'err_mix_fmt')}
+              onCommit={mix => void changeAudio({ reverb_mix: mix }, () => api.setReverbMix(mix), 'err_mix_fmt')}
             />
           </div>
         </div>
