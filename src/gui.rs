@@ -41,7 +41,6 @@ pub struct EguiApp {
     preset_save_slot: usize,
     preset_save_name: String,
     reverb_files: Vec<(String, PathBuf)>,
-    selected_reverb_index: Option<usize>,
     midi_learn_state: MidiLearnState,
 
     // Organ Manager
@@ -70,8 +69,6 @@ pub fn run_gui_loop(
     organ: Arc<Organ>,
     gui_ctx_tx: Sender<egui::Context>,
     reverb_files: Vec<(String, PathBuf)>,
-    initial_ir_file: Option<PathBuf>,
-    initial_mix: f32,
     gui_is_running: Arc<AtomicBool>,
     exit_action: Arc<Mutex<MainLoopAction>>,
 ) -> Result<MainLoopAction> {
@@ -80,17 +77,6 @@ pub fn run_gui_loop(
     } else {
         None
     };
-
-    let selected_reverb_index = initial_ir_file
-        .as_ref()
-        .and_then(|path| reverb_files.iter().position(|(_, p)| p == path));
-
-    // Limit scope to reduce lock time
-    {
-        let mut state = app_state.lock().unwrap();
-        state.reverb_mix = initial_mix;
-        state.selected_reverb_index = selected_reverb_index;
-    }
 
     let egui_app = EguiApp {
         app_state,
@@ -104,7 +90,6 @@ pub fn run_gui_loop(
         preset_save_slot: 0,
         preset_save_name: String::new(),
         reverb_files,
-        selected_reverb_index,
         midi_learn_state: MidiLearnState::default(),
         organ_manager: OrganManagerUi::new(),
         keyboards: KeyboardsUi::default(),
@@ -759,14 +744,14 @@ impl EguiApp {
                         ui.add_space(5.0);
 
                         // Get current values
-                        let (mut gain, polyphony, selected_reverb_index, mut reverb_mix) = {
+                        let (mut gain, polyphony, reverb_file, mut reverb_mix) = {
                             let state = self.app_state.lock().unwrap();
-                        (state.gain, state.polyphony, state.selected_reverb_index, state.reverb_mix)
+                        (state.gain, state.polyphony, state.reverb_file.clone(), state.reverb_mix)
                         };
 
                         ui.label(t!("gui.reverb_label"));
-                        let current_name: String = selected_reverb_index
-                            .and_then(|i| self.reverb_files.get(i))
+                        let chosen = self.reverb_files.iter().find(|(_, path)| Some(path) == reverb_file.as_ref());
+                        let current_name: String = chosen
                             .map(|(n, _)| n.clone())
                             .unwrap_or_else(|| t!("gui.no_reverb").to_string());
 
@@ -774,20 +759,13 @@ impl EguiApp {
                             .width(ui.available_width()) 
                             .selected_text(current_name)
                             .show_ui(ui, |ui| {
-                                if ui.selectable_label(selected_reverb_index.is_none(), t!("gui.no_reverb")).clicked() {
-                                    let _ = self.audio_tx.send(AppMessage::SetReverbWetDry(0.0));
-                                    let mut state = self.app_state.lock().unwrap();
-                                    state.selected_reverb_index = None;
-                                    state.reverb_mix = 0.0;
-                                    state.persist_settings();
+                                if ui.selectable_label(reverb_file.is_none(), t!("gui.no_reverb")).clicked() {
+                                    self.app_state.lock().unwrap().select_reverb(None, &self.audio_tx);
                                 }
 
-                                for (i, (name, path)) in self.reverb_files.iter().enumerate() {
-                                    if ui.selectable_label(selected_reverb_index == Some(i), name).clicked() {
-                                        let _ = self.audio_tx.send(AppMessage::SetReverbIr(path.clone()));
-                                        let mut state = self.app_state.lock().unwrap();
-                                        state.selected_reverb_index = Some(i);
-                                        state.persist_settings();
+                                for (name, path) in &self.reverb_files {
+                                    if ui.selectable_label(reverb_file.as_ref() == Some(path), name).clicked() {
+                                        self.app_state.lock().unwrap().select_reverb(Some(path.clone()), &self.audio_tx);
                                     }
                                 }
                             });

@@ -21,6 +21,7 @@ type ServerMessage =
   | { type: 'RecordingsChanged' }
   | { type: 'RecordingDone'; name: string | null }
   | { type: 'RecordingFailed'; reason: string }
+  | { type: 'ReverbFailed'; reason: string }
   | { type: 'MidiFileChanged' }
   | ({ type: 'MidiFileProgress' } & PlayerProgress)
   | { type: 'NotesChanged'; notes: Record<string, number[]> }
@@ -219,6 +220,9 @@ const handleMessage = (message: ServerMessage) => {
       break
     case 'RecordingFailed':
       notifyError('err_recording_fmt', message.reason)
+      break
+    case 'ReverbFailed':
+      notifyError('err_reverb_fmt', message.reason)
       break
     case 'RecordingDone':
       notify(
