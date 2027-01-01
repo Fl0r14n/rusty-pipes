@@ -217,7 +217,7 @@ impl Default for AppSettings {
             original_tuning: false,
             tui_mode: false, // Default to GUI
             gain: 0.4,       // Conservative default gain
-            polyphony: 128,
+            polyphony: 512,
             max_new_voices_per_block: default_max_new_voices_per_block(),
             audio_device_name: None,
             sample_rate: 48000,
