@@ -407,6 +407,7 @@ web:
   audio_ir_label: "Impulsrespons:"
   audio_mix_label: "Miks:"
   reverb_disabled: "(deaktivert)"
+  reverb_empty: "Ingen klangfiler ennå. Legg impulsresponser (WAV, FLAC eller MP3) i denne mappen:"
 
   rec_midi_start: "Start MIDI-opptak"
   rec_midi_stop: "Stopp MIDI-opptak"

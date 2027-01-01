@@ -407,6 +407,7 @@ web:
   audio_ir_label: "Resposta a l'impuls:"
   audio_mix_label: "Mescla:"
   reverb_disabled: "(desactivada)"
+  reverb_empty: "Encara no hi ha fitxers de reverberació. Posa respostes a l'impuls (WAV, FLAC o MP3) en aquesta carpeta:"
 
   rec_midi_start: "Iniciar gravació MIDI"
   rec_midi_stop: "Aturar gravació MIDI"

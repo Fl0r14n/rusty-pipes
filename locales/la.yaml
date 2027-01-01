@@ -407,6 +407,7 @@ web:
   audio_ir_label: "Responsio Impulsus:"
   audio_mix_label: "Mixtura:"
   reverb_disabled: "(deactivata)"
+  reverb_empty: "Nondum sunt tabellae resonantiae. Responsa impulsus (WAV, FLAC vel MP3) in hunc indicem pone:"
 
   rec_midi_start: "Inceptio inscriptionis MIDI"
   rec_midi_stop: "Cessatio inscriptionis MIDI"

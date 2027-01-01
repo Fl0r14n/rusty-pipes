@@ -407,6 +407,7 @@ web:
   audio_ir_label: "Risposta all'impulso:"
   audio_mix_label: "Mix:"
   reverb_disabled: "(disattivato)"
+  reverb_empty: "Ancora nessun file di riverbero. Metti le risposte all'impulso (WAV, FLAC o MP3) in questa cartella:"
 
   rec_midi_start: "Avvia registrazione MIDI"
   rec_midi_stop: "Arresta registrazione MIDI"

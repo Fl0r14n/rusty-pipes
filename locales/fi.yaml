@@ -407,6 +407,7 @@ web:
   audio_ir_label: "Impulssivaste:"
   audio_mix_label: "Sekoitus:"
   reverb_disabled: "(pois käytöstä)"
+  reverb_empty: "Kaikutiedostoja ei vielä ole. Laita impulssivasteita (WAV, FLAC tai MP3) tähän kansioon:"
 
   rec_midi_start: "Aloita MIDI-tallennus"
   rec_midi_stop: "Pysäytä MIDI-tallennus"

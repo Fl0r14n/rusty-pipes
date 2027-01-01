@@ -407,6 +407,7 @@ web:
   audio_ir_label: "IR Hap:"
   audio_mix_label: "DuD:"
   reverb_disabled: "(qulwI')"
+  reverb_empty: "wej pa' QoylaH teywI'mey. naDev teywI'mey yIlan (WAV, FLAC, MP3):"
 
   rec_midi_start: "MIDI ghItlh tagh"
   rec_midi_stop: "MIDI ghItlh mev"

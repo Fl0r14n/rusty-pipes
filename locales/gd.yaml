@@ -407,6 +407,7 @@ web:
   audio_ir_label: "Freagairt buill:"
   audio_mix_label: "Measgachadh:"
   reverb_disabled: "(à comas)"
+  reverb_empty: "Chan eil faidhlichean ath-fhuaim ann fhathast. Cuir freagairtean impulse (WAV, FLAC no MP3) sa phasgan seo:"
 
   rec_midi_start: "Tòisich clàradh MIDI"
   rec_midi_stop: "Sguir de chlàradh MIDI"

@@ -407,6 +407,7 @@ web:
   audio_ir_label: "Răspuns la impuls:"
   audio_mix_label: "Mix:"
   reverb_disabled: "(dezactivat)"
+  reverb_empty: "Încă nu există fișiere de reverberație. Pune răspunsuri la impuls (WAV, FLAC sau MP3) în acest dosar:"
 
   rec_midi_start: "Începe înregistrarea MIDI"
   rec_midi_stop: "Oprește înregistrarea MIDI"

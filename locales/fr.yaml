@@ -407,6 +407,7 @@ web:
   audio_ir_label: "Réponse impulsionnelle :"
   audio_mix_label: "Mix :"
   reverb_disabled: "(désactivée)"
+  reverb_empty: "Pas encore de fichiers de réverbération. Placez des réponses impulsionnelles (WAV, FLAC ou MP3) dans ce dossier :"
 
   rec_midi_start: "Démarrer l'enregistrement MIDI"
   rec_midi_stop: "Arrêter l'enregistrement MIDI"

@@ -407,6 +407,7 @@ web:
   audio_ir_label: "脉冲响应:"
   audio_mix_label: "混音:"
   reverb_disabled: "(已禁用)"
+  reverb_empty: "还没有混响文件。请将脉冲响应（WAV、FLAC 或 MP3）放入此文件夹："
 
   rec_midi_start: "开始MIDI录制"
   rec_midi_stop: "停止MIDI录制"

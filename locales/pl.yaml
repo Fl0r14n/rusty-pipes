@@ -407,6 +407,7 @@ web:
   audio_ir_label: "Odpowiedź impulsowa:"
   audio_mix_label: "Mix:"
   reverb_disabled: "(wyłączony)"
+  reverb_empty: "Nie ma jeszcze plików pogłosu. Umieść odpowiedzi impulsowe (WAV, FLAC lub MP3) w tym folderze:"
 
   rec_midi_start: "Rozpocznij nagrywanie MIDI"
   rec_midi_stop: "Zatrzymaj nagrywanie MIDI"

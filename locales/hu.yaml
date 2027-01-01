@@ -407,6 +407,7 @@ web:
   audio_ir_label: "Impulzusválasz:"
   audio_mix_label: "Keverés:"
   reverb_disabled: "(letiltva)"
+  reverb_empty: "Még nincsenek zengetőfájlok. Tegyél impulzusválaszokat (WAV, FLAC vagy MP3) ebbe a mappába:"
 
   rec_midi_start: "MIDI felvétel indítása"
   rec_midi_stop: "MIDI felvétel leállítása"

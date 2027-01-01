@@ -407,6 +407,7 @@ web:
   audio_ir_label: "Impulsa Respondo:"
   audio_mix_label: "Miksado:"
   reverb_disabled: "(malŝaltita)"
+  reverb_empty: "Ankoraŭ neniuj resonaj dosieroj. Metu impulsajn respondojn (WAV, FLAC aŭ MP3) en ĉi tiun dosierujon:"
 
   rec_midi_start: "Komenci MIDI-registradon"
   rec_midi_stop: "Halti MIDI-registradon"
