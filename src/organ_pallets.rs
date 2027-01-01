@@ -14,8 +14,14 @@ pub type StopOfDivision<'a> = (&'a str, &'a str);
 /// The ID of the division and the MIDI note.
 pub type Key<'a> = (&'a str, u8);
 
-/// What has to be on for a switch to be on. Neither if it always is.
-type Need<'a> = (Option<StopOfDivision<'a>>, Option<Key<'a>>);
+/// What has to be on for a switch to be on. Nothing if it always is.
+#[derive(Default, Clone, Copy, PartialEq, Eq, Hash)]
+struct Need<'a> {
+    stop: Option<StopOfDivision<'a>>,
+    key: Option<Key<'a>>,
+    /// By its ID
+    tremulant: Option<&'a str>,
+}
 
 /// The switches between the keys and the pipes of a Hauptwerk organ. Some organs have no
 /// list of the ranks of their stops, but open each pipe with a switch of its own.
@@ -25,6 +31,8 @@ pub struct Pallets<'a> {
     pub links: HashMap<&'a str, Vec<Link<'a>>>,
     pub stops: HashMap<&'a str, Vec<StopOfDivision<'a>>>,
     pub keys: HashMap<&'a str, Vec<Key<'a>>>,
+    /// Switches that are only on while one of these tremulants is on, with their IDs
+    pub tremulants: HashMap<&'a str, Vec<&'a str>>,
     /// Switches that are on unless the player turns them off
     pub always_on: HashSet<&'a str>,
 }
@@ -50,8 +58,34 @@ pub struct PlayerSearch<'p, 'a> {
 impl<'a> PlayerSearch<'_, 'a> {
     /// The stops with their keys that open the pipe of a switch.
     pub fn find_players(&mut self, switch_id: &'a str) -> Vec<(&'a str, u8)> {
+        self.find_players_with(switch_id, |need| need.tremulant.is_none())
+    }
+
+    /// The same for pipes that only sound while a tremulant is on, with its ID.
+    pub fn find_tremulant_players(&mut self, switch_id: &'a str) -> Vec<((&'a str, u8), &'a str)> {
+        let always = self.find_players(switch_id);
         let (needs, _) = self.find_needs(switch_id);
-        let to_player = |need: &Need<'a>| match *need {
+        let mut tremulants: Vec<&str> = needs.iter().filter_map(|need| need.tremulant).collect();
+        tremulants.sort_unstable();
+        tremulants.dedup();
+        let mut found = Vec::new();
+        for id in tremulants {
+            let players = self.find_players_with(switch_id, |need| need.tremulant == Some(id));
+            let players = players
+                .into_iter()
+                .filter(|player| !always.contains(player));
+            found.extend(players.map(|player| (player, id)));
+        }
+        found
+    }
+
+    fn find_players_with(
+        &mut self,
+        switch_id: &'a str,
+        is_wanted: impl Fn(&Need<'a>) -> bool,
+    ) -> Vec<(&'a str, u8)> {
+        let (needs, _) = self.find_needs(switch_id);
+        let to_player = |need: &Need<'a>| match (need.stop, need.key) {
             // A stop has the keys of its division, others come from couplers
             (Some((stop_id, stop_division)), Some((division, note)))
                 if stop_division == division =>
@@ -60,7 +94,8 @@ impl<'a> PlayerSearch<'_, 'a> {
             }
             _ => None,
         };
-        let mut players: Vec<_> = needs.iter().filter_map(to_player).collect();
+        let needs = needs.iter().filter(|need| is_wanted(need));
+        let mut players: Vec<_> = needs.filter_map(to_player).collect();
         players.sort_unstable();
         players.dedup();
         players
@@ -78,11 +113,25 @@ impl<'a> PlayerSearch<'_, 'a> {
         let pallets = self.pallets;
         let stops = pallets.stops.get(switch_id).into_iter().flatten();
         let keys = pallets.keys.get(switch_id).into_iter().flatten();
-        let mut needs: HashSet<Need> = stops.map(|stop| (Some(*stop), None)).collect();
-        needs.extend(keys.map(|key| (None, Some(*key))));
+        let of_stop = |stop: &StopOfDivision<'a>| Need {
+            stop: Some(*stop),
+            ..Default::default()
+        };
+        let of_key = |key: &Key<'a>| Need {
+            key: Some(*key),
+            ..Default::default()
+        };
+        let of_tremulant = |id: &&'a str| Need {
+            tremulant: Some(*id),
+            ..Default::default()
+        };
+        let mut needs: HashSet<Need> = stops.map(of_stop).collect();
+        needs.extend(keys.map(of_key));
+        let tremulants = pallets.tremulants.get(switch_id).into_iter().flatten();
+        needs.extend(tremulants.map(of_tremulant));
         let is_end = !needs.is_empty();
         if pallets.always_on.contains(switch_id) && !is_end {
-            needs.insert((None, None));
+            needs.insert(Need::default());
         }
 
         let own_place = self.path.len();
@@ -113,11 +162,17 @@ impl<'a> PlayerSearch<'_, 'a> {
     }
 }
 
-/// None if they need two different stops or keys.
+/// None if they need two different stops, keys or tremulants.
 fn join<'a>(a: Need<'a>, b: Need<'a>) -> Option<Need<'a>> {
-    let fits_stop = a.0.is_none() || b.0.is_none() || a.0 == b.0;
-    let fits_key = a.1.is_none() || b.1.is_none() || a.1 == b.1;
-    (fits_stop && fits_key).then(|| (a.0.or(b.0), a.1.or(b.1)))
+    fn fits<T: PartialEq>(a: Option<T>, b: Option<T>) -> bool {
+        a.is_none() || b.is_none() || a == b
+    }
+    let fits_all = fits(a.stop, b.stop) && fits(a.key, b.key) && fits(a.tremulant, b.tremulant);
+    fits_all.then(|| Need {
+        stop: a.stop.or(b.stop),
+        key: a.key.or(b.key),
+        tremulant: a.tremulant.or(b.tremulant),
+    })
 }
 
 /// Which pipe of a rank sounds for each key, as the notes of both. A key can play several pipes,
@@ -198,6 +253,30 @@ mod tests {
         ]);
         assert_eq!(pallets.search().find_players("pipe"), [("1", 60)]);
         assert_eq!(pallets.search().find_players("trem pipe"), []);
+    }
+
+    #[test]
+    fn finds_pipes_that_need_a_tremulant() {
+        let mut pallets = pallets();
+        pallets.tremulants.insert("shaking", vec!["1"]);
+        pallets.always_on.insert("still");
+        pallets.links = HashMap::from([
+            ("route", vec![link("key c1", "8'")]),
+            ("still pipe", vec![link("route", "still")]),
+            ("trem pipe", vec![link("route", "shaking")]),
+            (
+                "any pipe",
+                vec![link("route", "still"), link("route", "shaking")],
+            ),
+        ]);
+        let mut search = pallets.search();
+        assert_eq!(search.find_players("still pipe"), [("1", 48)]);
+        assert_eq!(search.find_tremulant_players("still pipe"), []);
+        assert_eq!(search.find_players("trem pipe"), []);
+        let found = search.find_tremulant_players("trem pipe");
+        assert_eq!(found, [(("1", 48), "1")]);
+        assert_eq!(search.find_players("any pipe"), [("1", 48)]);
+        assert_eq!(search.find_tremulant_players("any pipe"), []);
     }
 
     #[test]

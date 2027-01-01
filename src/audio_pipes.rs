@@ -41,6 +41,14 @@ impl HeldPipes {
         self.pipes.insert(pipe, held);
     }
 
+    /// Another recording of a pipe takes over while it is held.
+    pub fn replace_voice(&mut self, pipe: PipeId, old_id: u64, new_id: u64) {
+        let held = self.pipes.get_mut(&pipe);
+        if let Some(held) = held.filter(|held| held.voice_id == old_id) {
+            held.voice_id = new_id;
+        }
+    }
+
     /// Returns whether the voice has to end, because nothing else holds it.
     pub fn let_go(&mut self, pipe: PipeId, voice_id: u64) -> bool {
         // The pipe may have been started again with another voice

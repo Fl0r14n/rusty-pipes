@@ -634,6 +634,7 @@ where
                     stop_rate,
                     amp_mod_depth,
                     switch_ids,
+                    recorded_rank_ids: HashSet::new(),
                 },
             );
         }
@@ -940,6 +941,7 @@ where
                         pitch_tuning_cents: 0.0,
                         releases,
                         preloaded_bytes: None,
+                        with_tremulant: None,
                     },
                 );
             }

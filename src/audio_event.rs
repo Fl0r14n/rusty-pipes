@@ -10,7 +10,7 @@ use crate::audio_loader::LoaderPool;
 use crate::audio_pipes::HeldPipes;
 use crate::audio_recorder::AudioRecorder;
 use crate::midi_recorder::MidiRecorder;
-use crate::organ::Organ;
+use crate::organ::{Organ, Pipe, Rank};
 use crate::voice::{VOICE_STEALING_FADE_TIME, Voice};
 
 /// If voice limit is exceeded, this finds the oldest *release* samples
@@ -51,6 +51,200 @@ pub fn enforce_voice_limit(voices: &mut HashMap<u64, Voice>, sample_rate: u32, p
     }
 }
 
+/// Returns the voices of a pipe that is released, which are several while it changes its recording.
+/// They stay as loud as they are until the release sample is ready.
+fn end_switch(voice_id: u64, voices: &mut HashMap<u64, Voice>, sample_rate: u32) -> Vec<u64> {
+    let replaced = voices.get_mut(&voice_id);
+    let replaced = replaced.and_then(|voice| voice.replaced_voice_id.take());
+    let ids: Vec<u64> = replaced.into_iter().chain([voice_id]).collect();
+    for id in &ids {
+        if let Some(voice) = voices.get_mut(id).filter(|voice| voice.is_switching()) {
+            voice.end_switch(sample_rate);
+        }
+    }
+    ids
+}
+
+/// The recording of a pipe that fits the tremulants, and whether it is the one with tremulant.
+fn choose_recording<'a>(
+    pipe: &'a Pipe,
+    active_tremulants: &HashMap<String, bool>,
+) -> (&'a Pipe, bool) {
+    let recording = pipe.with_tremulant.as_ref();
+    let is_on = |id: &String| active_tremulants.get(id) == Some(&true);
+    match recording.filter(|recording| recording.tremulant_ids.iter().any(is_on)) {
+        Some(recording) => (&recording.pipe, true),
+        None => (pipe, false),
+    }
+}
+
+fn start_attack(
+    rank: &Rank,
+    (pipe, is_tremmed): (&Pipe, bool),
+    sample_rate: u32,
+    loader_pool: &LoaderPool,
+) -> anyhow::Result<Voice> {
+    let mut voice = Voice::new(
+        &pipe.attack_sample_path,
+        sample_rate,
+        rank.gain_db + pipe.gain_db,
+        false,
+        true,
+        Instant::now(),
+        pipe.preloaded_bytes.clone(),
+        loader_pool,
+        rank.windchest_group_id.clone(),
+        rank.enclosures.clone(),
+        rank.microphone,
+    )?;
+    voice.is_tremmed = is_tremmed;
+    Ok(voice)
+}
+
+/// Loads the recordings with or without tremulant that the held pipes need now, but at most
+/// `limit` of them. Returns whether that were all.
+pub fn prepare_switches(
+    active_tremulants: &HashMap<String, bool>,
+    active_notes: &mut HashMap<u8, Vec<ActiveNote>>,
+    held_pipes: &mut HeldPipes,
+    organ: &Organ,
+    voices: &mut HashMap<u64, Voice>,
+    voice_counter: &mut u64,
+    sample_rate: u32,
+    loader_pool: &LoaderPool,
+    limit: usize,
+) -> bool {
+    let to_waiting = |(id, voice): (&u64, &Voice)| Some((voice.waits_to_replace?, *id));
+    let mut waiting: HashMap<u64, u64> = voices.iter().filter_map(to_waiting).collect();
+    let mut count = 0;
+    let mut is_done = true;
+    let mut returning: HashMap<u64, u64> = HashMap::new();
+    for held in active_notes.values().flatten() {
+        let Some(rank) = organ.ranks.get(&held.rank_id) else {
+            continue;
+        };
+        // A bell doesn't sound again without being struck
+        let pipe = rank.pipes.get(&held.note).filter(|_| !rank.is_percussive);
+        let (Some(pipe), Some(voice)) = (pipe, voices.get(&held.voice_id)) else {
+            continue;
+        };
+        let recording = choose_recording(pipe, active_tremulants);
+        let is_right = voice.is_tremmed == recording.1;
+        // The other one still fades out if the tremulant was just switched
+        let other_id = voice.replaced_voice_id;
+        if let Some(next) = waiting
+            .get(&held.voice_id)
+            .and_then(|id| voices.get_mut(id))
+        {
+            if next.is_tremmed == recording.1 {
+                continue;
+            }
+            // The tremulant was switched back before it was ready
+            discard(next);
+            waiting.remove(&held.voice_id);
+        }
+        if is_right {
+            continue;
+        }
+        if let Some(other_id) = other_id.filter(|id| voices.contains_key(id)) {
+            returning.insert(held.voice_id, other_id);
+            continue;
+        }
+        if count == limit {
+            is_done = false;
+            continue;
+        }
+        match start_attack(rank, recording, sample_rate, loader_pool) {
+            Ok(mut next) => {
+                next.fade_level = 0.0;
+                next.waits_to_replace = Some(held.voice_id);
+                // Other keys can hold the same pipe
+                waiting.insert(held.voice_id, *voice_counter);
+                voices.insert(*voice_counter, next);
+                *voice_counter += 1;
+                count += 1;
+            }
+            Err(e) => log::error!("Error changing to another recording: {}", e),
+        }
+    }
+    for (old_id, new_id) in &returning {
+        exchange(*old_id, *new_id, voices, sample_rate);
+    }
+    replace_held_voices(&returning, active_notes, held_pipes, organ);
+    is_done
+}
+
+/// Lets two recordings of a pipe fade into each other.
+fn exchange(old_id: u64, new_id: u64, voices: &mut HashMap<u64, Voice>, sample_rate: u32) {
+    if let Some(old) = voices.get_mut(&old_id) {
+        old.switch_out(sample_rate);
+    }
+    if let Some(new) = voices.get_mut(&new_id) {
+        new.switch_in(old_id, sample_rate);
+    }
+}
+
+fn replace_held_voices(
+    new_ids: &HashMap<u64, u64>,
+    active_notes: &mut HashMap<u8, Vec<ActiveNote>>,
+    held_pipes: &mut HeldPipes,
+    organ: &Organ,
+) {
+    if new_ids.is_empty() {
+        return;
+    }
+    for held in active_notes.values_mut().flatten() {
+        let Some(new_id) = new_ids.get(&held.voice_id) else {
+            continue;
+        };
+        let rank = organ.ranks.get(&held.rank_id);
+        if let Some(pipe) = rank.and_then(|rank| rank.pipes.get(&held.note)) {
+            held_pipes.replace_voice(pipe.id, held.voice_id, *new_id);
+        }
+        held.voice_id = *new_id;
+    }
+}
+
+/// Lets a voice that was never heard be removed.
+fn discard(voice: &mut Voice) {
+    voice.waits_to_replace = None;
+    voice.fade_level = 0.0;
+    voice.is_fading_out = true;
+}
+
+/// Lets recordings take the place of others as soon as they have data.
+pub fn start_switches(
+    active_notes: &mut HashMap<u8, Vec<ActiveNote>>,
+    held_pipes: &mut HeldPipes,
+    organ: &Organ,
+    voices: &mut HashMap<u64, Voice>,
+    sample_rate: u32,
+    buffer_size_frames: usize,
+) {
+    let to_waiting = |(id, voice): (&u64, &Voice)| Some((voice.waits_to_replace?, *id));
+    let waiting: Vec<(u64, u64)> = voices.iter().filter_map(to_waiting).collect();
+    let mut new_ids: HashMap<u64, u64> = HashMap::new();
+    for (old_id, new_id) in waiting {
+        let old = voices.get(&old_id);
+        let is_held = old.is_some_and(|v| !v.is_fading_out && !v.is_awaiting_release_sample);
+        let Some(new) = voices.get_mut(&new_id) else {
+            continue;
+        };
+        // Check for the end first, as data can arrive in between
+        let is_finished = new.is_stream_finished();
+        let is_ready = new.has_frames(buffer_size_frames + 1);
+        if !is_held || (is_finished && !is_ready) {
+            discard(new);
+            continue;
+        }
+        if is_ready {
+            exchange(old_id, new_id, voices, sample_rate);
+            new_ids.insert(old_id, new_id);
+        }
+    }
+    replace_held_voices(&new_ids, active_notes, held_pipes, organ);
+}
+
 pub fn trigger_note_release(
     stopped_note: ActiveNote,
     held_pipes: &mut HeldPipes,
@@ -68,18 +262,28 @@ pub fn trigger_note_release(
             if !held_pipes.let_go(pipe.id, stopped_note.voice_id) {
                 return;
             }
-            let release_sample = pipe
-                .releases
+            let attack_ids = end_switch(stopped_note.voice_id, voices, sample_rate);
+            let voice = voices.get(&stopped_note.voice_id);
+            let recording = match &pipe.with_tremulant {
+                Some(recording) if voice.is_some_and(|voice| voice.is_tremmed) => &recording.pipe,
+                _ => pipe,
+            };
+            let releases = if recording.releases.is_empty() {
+                &pipe.releases
+            } else {
+                &recording.releases
+            };
+            let release_sample = releases
                 .iter()
                 .find(|r| {
                     r.max_key_press_time_ms == -1 || press_duration <= r.max_key_press_time_ms
                 })
-                .or_else(|| pipe.releases.last());
+                .or_else(|| releases.last());
 
             let mut release_created = false;
 
             if let Some(release) = release_sample {
-                let total_gain = rank.gain_db + pipe.gain_db;
+                let total_gain = rank.gain_db + recording.gain_db;
                 match Voice::new(
                     &release.path,
                     sample_rate,
@@ -99,14 +303,17 @@ pub fn trigger_note_release(
                         *voice_counter += 1;
                         voices.insert(release_voice_id, voice);
 
-                        if let Some(attack_voice) = voices.get_mut(&stopped_note.voice_id) {
-                            attack_voice.cancel_stream();
-                            attack_voice.is_awaiting_release_sample = true;
-                            attack_voice.release_voice_id = Some(release_voice_id);
-                        } else {
-                            if let Some(rv) = voices.get_mut(&release_voice_id) {
-                                rv.is_fading_in = true;
+                        let mut has_attack = false;
+                        for id in &attack_ids {
+                            if let Some(attack_voice) = voices.get_mut(id) {
+                                attack_voice.cancel_stream();
+                                attack_voice.is_awaiting_release_sample = true;
+                                attack_voice.release_voice_id = Some(release_voice_id);
+                                has_attack = true;
                             }
+                        }
+                        if !has_attack && let Some(rv) = voices.get_mut(&release_voice_id) {
+                            rv.is_fading_in = true;
                         }
                         release_created = true;
                     }
@@ -115,9 +322,11 @@ pub fn trigger_note_release(
             }
 
             if !release_created {
-                if let Some(voice) = voices.get_mut(&stopped_note.voice_id) {
-                    voice.cancel_stream();
-                    voice.is_fading_out = true;
+                for id in &attack_ids {
+                    if let Some(voice) = voices.get_mut(id) {
+                        voice.cancel_stream();
+                        voice.is_fading_out = true;
+                    }
                 }
             }
         }
@@ -160,6 +369,7 @@ pub fn process_note_on(
     sample_rate: u32,
     loader_pool: &LoaderPool,
     microphone_volumes: &[f32],
+    active_tremulants: &HashMap<String, bool>,
 ) -> usize {
     let mut voice_count = 0;
     if let AppMessage::NoteOn(note, _vel, stop_name) = msg {
@@ -199,20 +409,8 @@ pub fn process_note_on(
                             });
                             continue;
                         }
-                        let total_gain = rank.gain_db + pipe.gain_db;
-                        match Voice::new(
-                            &pipe.attack_sample_path,
-                            sample_rate,
-                            total_gain,
-                            false,
-                            true,
-                            note_on_time,
-                            pipe.preloaded_bytes.clone(),
-                            loader_pool,
-                            rank.windchest_group_id.clone(),
-                            rank.enclosures.clone(),
-                            rank.microphone,
-                        ) {
+                        let recording = choose_recording(pipe, active_tremulants);
+                        match start_attack(rank, recording, sample_rate, loader_pool) {
                             Ok(voice) => {
                                 let voice_id = *voice_counter;
                                 *voice_counter += 1;
@@ -421,7 +619,7 @@ pub fn process_message(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::organ::{Pipe, Rank, Stop};
+    use crate::organ::{PreloadedSample, Stop, TremulantRecording};
 
     struct Player {
         organ: Arc<Organ>,
@@ -431,13 +629,39 @@ mod tests {
         voices: HashMap<u64, Voice>,
         voice_counter: u64,
         loader_pool: LoaderPool,
+        active_tremulants: HashMap<String, bool>,
     }
 
     impl Player {
         /// A manual stop, and a pedal stop that plays its pipes an octave lower
         fn new(is_percussive: bool) -> Self {
-            let own: HashMap<u8, Pipe> =
-                (36..=72).map(|note| (note, Pipe::new_test(note))).collect();
+            Self::with_samples(is_percussive, true)
+        }
+
+        /// The samples with the tremulant can be missing
+        fn with_samples(is_percussive: bool, has_tremmed: bool) -> Self {
+            let silence = Arc::new(vec![0.0; 2048]);
+            let silence = PreloadedSample::new(silence, 2, 1024, Some((0, 1023)));
+            let silence = Arc::new(silence);
+            // The lowest octave has no recording with the tremulant
+            let to_pipe = |note| {
+                let recording = (note >= 48).then(|| {
+                    Box::new(TremulantRecording {
+                        tremulant_ids: vec!["1".into()],
+                        pipe: Pipe {
+                            preloaded_bytes: has_tremmed.then(|| Arc::clone(&silence)),
+                            ..Pipe::new_test(note)
+                        },
+                    })
+                });
+                let pipe = Pipe {
+                    with_tremulant: recording,
+                    preloaded_bytes: Some(Arc::clone(&silence)),
+                    ..Pipe::new_test(note)
+                };
+                (note, pipe)
+            };
+            let own: HashMap<u8, Pipe> = (36..=72).map(to_pipe).collect();
             let borrowed = own.iter().filter(|(note, _)| **note >= 48);
             let borrowed = borrowed
                 .map(|(note, pipe)| (note - 12, pipe.clone()))
@@ -479,6 +703,7 @@ mod tests {
                 voices: HashMap::new(),
                 voice_counter: 0,
                 loader_pool: LoaderPool::new(),
+                active_tremulants: HashMap::new(),
             }
         }
 
@@ -495,6 +720,7 @@ mod tests {
                 48_000,
                 &self.loader_pool,
                 &[],
+                &self.active_tremulants,
             )
         }
 
@@ -509,6 +735,45 @@ mod tests {
                 &mut self.voice_counter,
                 &self.loader_pool,
             )
+        }
+
+        fn set_tremulant(&mut self, is_on: bool) {
+            self.active_tremulants.insert("1".into(), is_on);
+            while !self.prepare_switches(1) {}
+            self.start_switches();
+        }
+
+        fn prepare_switches(&mut self, limit: usize) -> bool {
+            prepare_switches(
+                &self.active_tremulants,
+                &mut self.active_notes,
+                &mut self.held_pipes,
+                &self.organ,
+                &mut self.voices,
+                &mut self.voice_counter,
+                48_000,
+                &self.loader_pool,
+                limit,
+            )
+        }
+
+        fn start_switches(&mut self) {
+            start_switches(
+                &mut self.active_notes,
+                &mut self.held_pipes,
+                &self.organ,
+                &mut self.voices,
+                48_000,
+                256,
+            )
+        }
+
+        /// Whether each of the pipes that go on sounding is the recording with the tremulant
+        fn list_recordings(&self) -> Vec<bool> {
+            let sounding = self.voices.values().filter(|v| !v.is_fading_out);
+            let mut recordings: Vec<bool> = sounding.map(|v| v.is_tremmed).collect();
+            recordings.sort_unstable();
+            recordings
         }
 
         fn count_sounding(&self) -> usize {
@@ -547,10 +812,118 @@ mod tests {
     }
 
     #[test]
+    fn a_tremulant_chooses_the_recording() {
+        let mut player = Player::new(false);
+        player.set_tremulant(true);
+        player.press(40, "Violon");
+        assert_eq!(player.list_recordings(), [false]);
+        player.press(60, "Violon");
+        assert_eq!(player.list_recordings(), [false, true]);
+    }
+
+    #[test]
+    fn a_held_pipe_changes_its_recording_with_the_tremulant() {
+        let mut player = Player::new(false);
+        player.press(40, "Violon");
+        player.press(60, "Violon");
+        player.press(48, "Cello");
+        player.set_tremulant(true);
+        assert_eq!(player.list_recordings(), [false, true]);
+        assert_eq!(player.voices.len(), 3);
+        // Nothing to do the second time
+        player.set_tremulant(true);
+        assert_eq!(player.voices.len(), 3);
+
+        // Both keys hold the new voice of the shared pipe
+        player.release(60);
+        assert_eq!(player.list_recordings(), [false, true]);
+        player.set_tremulant(false);
+        assert_eq!(player.list_recordings(), [false, false]);
+        player.release(48);
+        player.release(40);
+        assert_eq!(player.count_sounding(), 0);
+        assert!(player.voices.values().all(|voice| !voice.is_switching()));
+    }
+
+    #[test]
+    fn a_tremulant_switched_back_brings_back_the_same_recording() {
+        let mut player = Player::new(false);
+        player.press(60, "Violon");
+        player.set_tremulant(true);
+        let level = |player: &Player, id| player.voices[&id].fade_gain().powi(2);
+        for (id, part) in [(0, 0.7), (1, 0.3)] {
+            player.voices.get_mut(&id).unwrap().fade_level = part;
+        }
+        player.set_tremulant(false);
+        assert_eq!(player.voices.len(), 2);
+        assert_eq!(player.list_recordings(), [false]);
+        // Without a jump
+        assert!((level(&player, 0) - 0.7).abs() < 0.001);
+        assert!((level(&player, 1) - 0.3).abs() < 0.001);
+
+        player.release(60);
+        assert!(player.voices.values().all(|voice| voice.is_fading_out));
+        assert!(player.voices.values().all(|voice| !voice.is_switching()));
+        assert!((level(&player, 0) - 0.7).abs() < 0.001);
+    }
+
+    #[test]
+    fn a_large_chord_changes_its_recordings_in_steps() {
+        let mut player = Player::new(false);
+        for note in 50..60 {
+            player.press(note, "Violon");
+        }
+        player.active_tremulants.insert("1".into(), true);
+        for count in [4, 8] {
+            assert!(!player.prepare_switches(4));
+            assert_eq!(player.voices.len(), 10 + count);
+        }
+        assert!(player.prepare_switches(4));
+        assert_eq!(player.voices.len(), 20);
+
+        // Switched back before any of them was heard
+        player.active_tremulants.insert("1".into(), false);
+        assert!(player.prepare_switches(4));
+        player.start_switches();
+        assert_eq!(player.list_recordings(), [false; 10]);
+    }
+
+    #[test]
+    fn a_pipe_goes_on_if_its_other_recording_has_no_data() {
+        let mut player = Player::with_samples(false, false);
+        player.press(60, "Violon");
+        player.active_tremulants.insert("1".into(), true);
+        assert!(player.prepare_switches(4));
+        // Until the loader gives up
+        while player.voices.values().any(|v| v.waits_to_replace.is_some()) {
+            assert!(!player.voices[&0].is_fading_out);
+            player.start_switches();
+            std::thread::yield_now();
+        }
+        assert_eq!(player.list_recordings(), [false]);
+        player.release(60);
+        assert_eq!(player.count_sounding(), 0);
+    }
+
+    #[test]
+    fn a_key_released_early_discards_the_other_recording() {
+        let mut player = Player::new(false);
+        player.press(60, "Violon");
+        player.active_tremulants.insert("1".into(), true);
+        player.prepare_switches(4);
+        player.release(60);
+        player.start_switches();
+        assert_eq!(player.count_sounding(), 0);
+    }
+
+    #[test]
     fn a_bell_is_struck_by_every_key() {
         let mut player = Player::new(true);
         assert_eq!(player.press(60, "Violon"), 1);
         assert_eq!(player.press(48, "Cello"), 1);
+        // It isn't struck again by the tremulant
+        player.set_tremulant(true);
+        assert_eq!(player.list_recordings(), [false, false]);
         player.release(60);
         assert_eq!(player.count_sounding(), 1);
         player.release(48);

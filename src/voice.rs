@@ -14,6 +14,8 @@ use crate::organ::PreloadedSample;
 pub const CHANNEL_COUNT: usize = 2;
 pub const VOICE_BUFFER_FRAMES: usize = 14400;
 pub const CROSSFADE_TIME: f32 = 0.10;
+/// How long a held pipe takes to change to its recording with or without tremulant, in seconds
+const SWITCH_TIME: f32 = 1.0;
 pub const VOICE_STEALING_FADE_TIME: f32 = 1.00;
 /// Seconds that a swell box takes to open, at least
 pub const ENCLOSURE_TRAVEL_TIME: f32 = 0.10;
@@ -59,6 +61,15 @@ pub struct Voice {
     pub windchest_group_id: Option<String>,
     pub enclosures: Arc<[usize]>,
     pub microphone: Option<usize>,
+
+    /// Whether the pipe was recorded with its tremulant on
+    pub is_tremmed: bool,
+    /// Changes places with another recording of the same pipe, so that both together stay as loud
+    is_switching: bool,
+    /// The voice that it takes the place of as soon as it has data
+    pub waits_to_replace: Option<u64>,
+    /// The other recording, which fades out meanwhile
+    pub replaced_voice_id: Option<u64>,
 
     pub input_buffer: Vec<f32>,
     pub buffer_start_idx: usize,
@@ -126,10 +137,59 @@ impl Voice {
             windchest_group_id,
             enclosures,
             microphone,
+            is_tremmed: false,
+            is_switching: false,
+            waits_to_replace: None,
+            replaced_voice_id: None,
             input_buffer: Vec::new(),
             buffer_start_idx: 0,
             cursor_pos: 0.0,
         })
+    }
+
+    /// Takes the place of another recording of the same pipe, from the volume that it has now.
+    pub fn switch_in(&mut self, replaced_voice_id: u64, sample_rate: u32) {
+        self.is_fading_in = true;
+        self.is_fading_out = false;
+        self.is_switching = true;
+        self.fade_increment = 1.0 / (sample_rate as f32 * SWITCH_TIME);
+        self.waits_to_replace = None;
+        self.replaced_voice_id = Some(replaced_voice_id);
+    }
+
+    /// Ends slowly, because another recording of the same pipe takes its place.
+    pub fn switch_out(&mut self, sample_rate: u32) {
+        // The other one may just have been on its way in
+        let level = self.fade_gain();
+        self.is_fading_in = false;
+        self.is_fading_out = true;
+        self.is_switching = true;
+        self.replaced_voice_id = None;
+        self.fade_level = level * level;
+        self.fade_increment = 1.0 / (sample_rate as f32 * SWITCH_TIME);
+    }
+
+    /// Stays at the volume that it has reached, and fades as usual from now on.
+    pub fn end_switch(&mut self, sample_rate: u32) {
+        self.fade_level = self.fade_gain();
+        self.is_fading_in = false;
+        self.is_fading_out = false;
+        self.is_switching = false;
+        self.fade_increment = 1.0 / (sample_rate as f32 * CROSSFADE_TIME);
+    }
+
+    pub fn is_switching(&self) -> bool {
+        self.is_switching
+    }
+
+    /// The volume for the fade level. Two recordings never vibrate in step, so their powers add up
+    /// and not their amplitudes.
+    pub fn fade_gain(&self) -> f32 {
+        if self.is_switching {
+            self.fade_level.sqrt()
+        } else {
+            self.fade_level
+        }
     }
 
     /// Stops loading the rest of the sample. What is already in memory can still be played.
