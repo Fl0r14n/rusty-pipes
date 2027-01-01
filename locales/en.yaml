@@ -24,8 +24,8 @@ gui:
   recording_active: "RECORDING"
   rec_midi_start: "⏺ Rec MIDI"
   rec_midi_stop: "⏹ Stop MIDI Rec"
-  rec_wav_start: "⏺ Rec WAV"
-  rec_wav_stop: "⏹ Stop WAV Rec"
+  rec_wav_start: "⏺ Rec %{format}"
+  rec_wav_stop: "⏹ Stop %{format} Rec"
 
   presets_heading: "Presets"
   recall_label: "Recall (F1-F12):"
@@ -292,9 +292,9 @@ tui_midi:
   suffix_editing: "%{val} <Editing>"
 
 tui:
-  status_rec_midi_wav: " [REC MIDI+WAV] "
+  status_rec_midi_wav: " [REC MIDI+%{format}] "
   status_rec_midi: " [REC MIDI] "
-  status_rec_wav: " [REC WAV] "
+  status_rec_wav: " [REC %{format}] "
   
   # Status bar format: %{rec} is recording status, %{cpu} is CPU load, etc.
   status_bar_fmt: "%{rec}CPU: %{cpu}% | Gain: %{gain}% | Voices: %{active}/%{poly} | [Q]uit [P]anic +/-:Gain E/R:Octave [/]:Poly F1-12:Recall Shift+F1-12:Save [I]:MIDI Learn [K]:Keyboards"
@@ -428,7 +428,8 @@ web:
   rec_audio_start: "Start Audio Recording"
   rec_audio_stop: "Stop Audio Recording"
   rec_midi_hint: "Records the keys you play on your MIDI keyboards. You can play them again later with other stops."
-  rec_audio_hint: "Records the sound of the organ as a WAV file."
+  rec_audio_hint_fmt: "Records the sound of the organ as a %{format} file."
+  rec_format: "File format"
   recordings_title: "Recordings"
   recordings_none: "No recordings yet."
   recording_untitled: "Untitled recording"

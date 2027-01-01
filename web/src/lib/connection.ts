@@ -183,7 +183,7 @@ const handleMessage = (message: ServerMessage) => {
       break
     case 'RecordingDone':
       notify(
-        t(message.name === null ? 'recording_nothing' : message.name.endsWith('.wav') ? 'toast_rec_audio_saved' : 'toast_rec_midi_saved')
+        t(message.name === null ? 'recording_nothing' : message.name.endsWith('.mid') ? 'toast_rec_midi_saved' : 'toast_rec_audio_saved')
       )
       break
     case 'MidiLearn':

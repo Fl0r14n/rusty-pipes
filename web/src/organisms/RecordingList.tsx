@@ -4,7 +4,7 @@ import { Button } from '../atoms/button'
 import { Empty } from '../atoms/Empty'
 import { attempt } from '../lib/actions'
 import { api, type Recording } from '../lib/api'
-import { describeRecording, formatDate, titleOf } from '../lib/format'
+import { describeRecording, extensionOf, formatDate, titleOf } from '../lib/format'
 import { t } from '../lib/i18n'
 import { refresh, useRecordings } from '../lib/queries'
 import { ConfirmDialog } from './ConfirmDialog'
@@ -75,7 +75,7 @@ export const RecordingList = () => {
                 <Button asChild variant="ghost" size="icon">
                   <a
                     href={api.recordingUrl(name)}
-                    download={title ? `${title}.${kind === 'midi' ? 'mid' : 'wav'}` : name}
+                    download={title ? `${title}${extensionOf(recording)}` : name}
                     aria-label={t('recording_download')}
                     title={t('recording_download')}>
                     <DownloadIcon />

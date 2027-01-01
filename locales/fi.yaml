@@ -25,8 +25,8 @@ gui:
   recording_active: "TALLENNETAAN"
   rec_midi_start: "⏺ Tallenna MIDI"
   rec_midi_stop: "⏹ Pysäytä MIDI"
-  rec_wav_start: "⏺ Tallenna WAV"
-  rec_wav_stop: "⏹ Pysäytä WAV"
+  rec_wav_start: "⏺ Tallenna %{format}"
+  rec_wav_stop: "⏹ Pysäytä %{format}"
 
   presets_heading: "Esiasetukset (Presets)"
   recall_label: "Lataa (F1-F12):"
@@ -278,9 +278,9 @@ tui_midi:
   suffix_editing: "%{val} <Muokataan>"
 
 tui:
-  status_rec_midi_wav: " [REC MIDI+WAV] "
+  status_rec_midi_wav: " [REC MIDI+%{format}] "
   status_rec_midi: " [REC MIDI] "
-  status_rec_wav: " [REC WAV] "
+  status_rec_wav: " [REC %{format}] "
   
   status_bar_fmt: "%{rec}CPU: %{cpu}% | Gain: %{gain}% | Äänet: %{active}/%{poly} | [Q]Lopeta [P]aniikki +/-:Gain E/R:Okt [/]:Poly F1-12:Lataa Shift+F1-12:Tall [I]:MIDI Learn [K]:Koskettimistot"
   
@@ -405,7 +405,8 @@ web:
   rec_audio_start: "Aloita äänitallennus"
   rec_audio_stop: "Pysäytä äänitallennus"
   rec_midi_hint: "Tallentaa MIDI-koskettimistoilla soittamasi koskettimet. Voit toistaa ne myöhemmin muilla äänikerroilla."
-  rec_audio_hint: "Tallentaa urkujen äänen WAV-tiedostona."
+  rec_audio_hint_fmt: "Tallentaa urkujen äänen %{format}-tiedostona."
+  rec_format: "Tiedostomuoto"
   recordings_title: "Tallenteet"
   recordings_none: "Ei vielä tallenteita."
   recording_untitled: "Nimetön tallenne"

@@ -457,6 +457,8 @@ fn main() -> Result<()> {
         return Err(anyhow::anyhow!("No organ file specified. Use --organ-file or run without --auto-start to select one."));
     }
 
+    let mut recording_format = settings.recording_format;
+
     // --- Save Final Settings (excluding runtime options) ---
     let settings_to_save = AppSettings {
         organ_file: Some(config.organ_file.clone()),
@@ -475,6 +477,7 @@ fn main() -> Result<()> {
         max_new_voices_per_block: config.max_new_voices_per_block,
         audio_device_name: config.audio_device_name.clone(),
         sample_rate: config.sample_rate,
+        recording_format,
         tui_mode,
         keyboard_layout: active_layout,
         lcd_displays: config.lcd_displays.clone(),
@@ -737,6 +740,7 @@ fn main() -> Result<()> {
         // presets, tremulants, audio) to connected web clients.
         app_state.lock().unwrap().ws_broadcaster = Some(ws_broadcaster.clone());
         app_state.lock().unwrap().midi_recorder = Arc::clone(&shared_midi_recorder);
+        app_state.lock().unwrap().recording_format = recording_format;
         // No key of the previous organ is held any more
         notes_tx.send_replace(Default::default());
         app_state.lock().unwrap().notes_tx = Some(notes_tx.clone());
@@ -911,6 +915,8 @@ fn main() -> Result<()> {
         gui_is_running.store(false, Ordering::SeqCst);
         drop(midi_device_watcher);
         app_state.lock().unwrap().flush_organ_state();
+        // May have been changed while this organ was loaded
+        recording_format = app_state.lock().unwrap().recording_format;
 
         match loop_action {
             app::MainLoopAction::ReloadOrgan { file } => {

@@ -25,8 +25,8 @@ gui:
   recording_active: "ENREGISTRANT"
   rec_midi_start: "⏺ Enr. MIDI"
   rec_midi_stop: "⏹ Stop MIDI"
-  rec_wav_start: "⏺ Enr. WAV"
-  rec_wav_stop: "⏹ Stop WAV"
+  rec_wav_start: "⏺ Enr. %{format}"
+  rec_wav_stop: "⏹ Stop %{format}"
 
   presets_heading: "Preestablerts"
   recall_label: "Carregar (F1-F12):"
@@ -278,9 +278,9 @@ tui_midi:
   suffix_editing: "%{val} <Editant>"
 
 tui:
-  status_rec_midi_wav: " [REC MIDI+WAV] "
+  status_rec_midi_wav: " [REC MIDI+%{format}] "
   status_rec_midi: " [REC MIDI] "
-  status_rec_wav: " [REC WAV] "
+  status_rec_wav: " [REC %{format}] "
   
   status_bar_fmt: "%{rec}CPU: %{cpu}% | Guany: %{gain}% | Veus: %{active}/%{poly} | [Q]Sortir [P]ànic +/-:Guany E/R:Oct [/]:Poli F1-12:Carregar Shift+F1-12:Desar [I]:MIDI Learn [K]:Teclats"
   
@@ -405,7 +405,8 @@ web:
   rec_audio_start: "Iniciar gravació d'àudio"
   rec_audio_stop: "Aturar gravació d'àudio"
   rec_midi_hint: "Enregistra les tecles que toqueu als teclats MIDI. Després les podeu reproduir amb altres registres."
-  rec_audio_hint: "Enregistra el so de l'orgue en un fitxer WAV."
+  rec_audio_hint_fmt: "Enregistra el so de l'orgue en un fitxer %{format}."
+  rec_format: "Format del fitxer"
   recordings_title: "Enregistraments"
   recordings_none: "Encara no hi ha enregistraments."
   recording_untitled: "Enregistrament sense títol"

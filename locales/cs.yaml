@@ -25,8 +25,8 @@ gui:
   recording_active: "NÁHRÁVÁNÍ"
   rec_midi_start: "⏺ Rec MIDI"
   rec_midi_stop: "⏹ Stop MIDI"
-  rec_wav_start: "⏺ Rec WAV"
-  rec_wav_stop: "⏹ Stop WAV"
+  rec_wav_start: "⏺ Rec %{format}"
+  rec_wav_stop: "⏹ Stop %{format}"
 
   presets_heading: "Předvolby (Presets)"
   recall_label: "Načíst (F1-F12):"
@@ -278,9 +278,9 @@ tui_midi:
   suffix_editing: "%{val} <Úprava>"
 
 tui:
-  status_rec_midi_wav: " [REC MIDI+WAV] "
+  status_rec_midi_wav: " [REC MIDI+%{format}] "
   status_rec_midi: " [REC MIDI] "
-  status_rec_wav: " [REC WAV] "
+  status_rec_wav: " [REC %{format}] "
   
   status_bar_fmt: "%{rec}CPU: %{cpu}% | Gain: %{gain}% | Hlasy: %{active}/%{poly} | [Q]Ukončit [P]anika +/-:Gain E/R:Okt [/]:Poly F1-12:Načíst Shift+F1-12:Uložit [I]:MIDI Learn [K]:Klaviatury"
   
@@ -405,7 +405,8 @@ web:
   rec_audio_start: "Spustit nahrávání zvuku"
   rec_audio_stop: "Zastavit nahrávání zvuku"
   rec_midi_hint: "Nahrává klávesy, které hrajete na MIDI klaviaturách. Později je můžete přehrát s jinými rejstříky."
-  rec_audio_hint: "Nahrává zvuk varhan do souboru WAV."
+  rec_audio_hint_fmt: "Nahrává zvuk varhan do souboru %{format}."
+  rec_format: "Formát souboru"
   recordings_title: "Nahrávky"
   recordings_none: "Zatím žádné nahrávky."
   recording_untitled: "Nahrávka bez názvu"

@@ -159,6 +159,8 @@ export interface OrganEntry {
   is_current: boolean
 }
 
+export type RecordingFormat = 'wav' | 'flac'
+
 export interface AudioSettings {
   gain: number
   polyphony: number
@@ -166,6 +168,7 @@ export interface AudioSettings {
   active_reverb_index: number | null
   is_recording_midi: boolean
   is_recording_audio: boolean
+  recording_format: RecordingFormat
   /** In milliseconds since 1970, by the clock of this device */
   recording_since: number | null
   microphones: Microphone[]
@@ -345,6 +348,7 @@ export const api = {
   setReverbMix: (mix: number) => post('/audio/reverbs/mix', { mix }),
   recordMidi: (active: boolean) => post('/record/midi', { active }),
   recordAudio: (active: boolean) => post('/record/audio', { active }),
+  setRecordingFormat: (format: RecordingFormat) => post('/record/format', { format }),
   recordings: () => get<Recording[]>('/recordings'),
   recordingUrl: (name: string) => `/recordings/${encodeURIComponent(name)}`,
   renameRecording: (name: string, title: string) => post(`/recordings/${encodeURIComponent(name)}`, { title }),

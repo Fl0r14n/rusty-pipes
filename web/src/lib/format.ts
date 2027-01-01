@@ -115,13 +115,16 @@ export const formatDate = (seconds: number) =>
 
 const OUR_NAME = /_\d{4}-\d\d-\d\d_\d\d-\d\d-\d\d(_virtual)?\.\w+$/
 
+/** With the dot */
+export const extensionOf = ({ name }: Pick<Recording, 'name'>) => name.slice(name.lastIndexOf('.'))
+
 /** The name of the user, or else the name of a file that we didn't make */
 export const titleOf = ({ name, title }: Pick<Recording, 'name' | 'title'>) =>
   title || (OUR_NAME.test(name) ? t('recording_untitled') : name.replace(/\.\w+$/, ''))
 
 export const describeRecording = ({ name, kind, size, duration }: Recording) =>
   [
-    kind === 'midi' ? 'MIDI' : `WAV, ${formatFileSize(size)}`,
+    kind === 'midi' ? 'MIDI' : `${extensionOf({ name }).slice(1).toUpperCase()}, ${formatFileSize(size)}`,
     duration !== null && formatTime(duration),
     OUR_NAME.test(name) && name.replace(OUR_NAME, '')
   ]

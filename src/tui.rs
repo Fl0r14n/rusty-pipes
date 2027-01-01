@@ -1020,12 +1020,13 @@ fn draw_main_app_ui(frame: &mut Frame, app_state: &mut AppState, tui_state: &mut
 
     // --- Footer Help Text / Error ---
 
+    let format = app_state.recording_format.name();
     let rec_status = if app_state.is_recording_midi && app_state.is_recording_audio {
-        t!("tui.status_rec_midi_wav").to_string()
+        t!("tui.status_rec_midi_wav", format = format).to_string()
     } else if app_state.is_recording_midi {
         t!("tui.status_rec_midi").to_string()
     } else if app_state.is_recording_audio {
-        t!("tui.status_rec_wav").to_string()
+        t!("tui.status_rec_wav", format = format).to_string()
     } else {
         "".to_string()
     };

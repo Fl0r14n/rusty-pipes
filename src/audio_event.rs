@@ -310,8 +310,8 @@ pub fn process_message(
         AppMessage::SetTremulantActive(id, active) => {
             active_tremulants.insert(id, active);
         }
-        AppMessage::StartAudioRecording => {
-            match AudioRecorder::start(organ.name.clone(), sample_rate) {
+        AppMessage::StartAudioRecording(format) => {
+            match AudioRecorder::start(organ.name.clone(), sample_rate, format) {
                 Ok(rec) => {
                     *audio_recorder = Some(rec);
                     let _ = tui_tx.send(TuiMessage::MidiLog("Audio Recording Started".into()));
@@ -323,9 +323,13 @@ pub fn process_message(
         }
         AppMessage::StopAudioRecording => {
             if let Some(rec) = audio_recorder.take() {
-                let _ = tui_tx.send(match rec.stop() {
-                    Ok(path) => TuiMessage::RecordingSaved(path),
-                    Err(e) => TuiMessage::RecordingFailed(e.to_string()),
+                let tui_tx = tui_tx.clone();
+                // Waiting for the file here would interrupt the sound
+                thread::spawn(move || {
+                    let _ = tui_tx.send(match rec.stop() {
+                        Ok(path) => TuiMessage::RecordingSaved(path),
+                        Err(e) => TuiMessage::RecordingFailed(e.to_string()),
+                    });
                 });
             }
         }
