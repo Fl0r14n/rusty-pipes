@@ -21,6 +21,7 @@ use crate::app_state::{
     describe_pedal_input,
 };
 use crate::audio::get_supported_sample_rates;
+use crate::audio_outputs::pair_name;
 use crate::combinations::{ConsoleButton, MAX_BUTTONS, MAX_NUMBER};
 use crate::concerts::{Concert, Concerts, Piece, Place, ProgramEntry, Section};
 use crate::config::{
@@ -296,6 +297,8 @@ pub struct AudioSettingsResponse {
     recording_secs: Option<u64>,
     /// The places where the pipes were recorded. Empty if there is only one.
     microphones: Vec<MicrophoneResponse>,
+    /// Names of the pairs of outputs, such as "1+2"
+    output_pairs: Vec<String>,
 }
 
 #[derive(Serialize, Clone, ToSchema)]
@@ -304,6 +307,10 @@ pub struct MicrophoneResponse {
     name: String,
     /// From 0 to 127
     level: u8,
+    /// Level that the organ came with
+    default_level: u8,
+    /// Index in `output_pairs`
+    pair: usize,
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -327,7 +334,9 @@ pub struct ConcertRequest {
 #[derive(Deserialize, ToSchema)]
 pub struct MicrophoneRequest {
     /// From 0 (silent) to 127
-    level: u8,
+    level: Option<u8>,
+    /// Index in `output_pairs`
+    pair: Option<usize>,
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -684,7 +693,9 @@ macro_rules! require_config {
         delete_combination,
         get_audio_settings,
         set_gain,
-        set_microphone_level,
+        change_microphone,
+        reset_microphones,
+        test_outputs,
         set_polyphony,
         start_stop_midi_recording,
         start_stop_audio_recording,
@@ -1449,12 +1460,16 @@ async fn get_audio_settings(data: web::Data<ApiData>) -> impl Responder {
         recording_format: state.recording_format,
         recording_secs: state.recording_since.map(|start| start.elapsed().as_secs()),
         microphones: microphones
-            .map(|(microphone, &level)| MicrophoneResponse {
+            .enumerate()
+            .map(|(index, (microphone, &level))| MicrophoneResponse {
                 id: microphone.id_str.clone(),
                 name: microphone.name.clone(),
                 level,
+                default_level: microphone.default_level,
+                pair: state.microphone_pair(index),
             })
             .collect(),
+        output_pairs: (0..state.output_pair_count).map(pair_name).collect(),
     };
     HttpResponse::Ok().json(resp)
 }
@@ -1478,14 +1493,14 @@ async fn set_gain(body: web::Json<ValueRequest>, data: web::Data<ApiData>) -> im
     HttpResponse::Ok().json(serde_json::json!({"status": "success", "gain": gain}))
 }
 
-/// Set how loud the recordings of some microphones are.
+/// Set how loud the recordings of some microphones are, and which outputs play them.
 #[utoipa::path(
     post, path = "/audio/microphones/{id}", tag = "Audio",
     params(("id" = String, Path, description = "ID from /audio/settings")),
     request_body = MicrophoneRequest,
-    responses((status = 200), (status = 404))
+    responses((status = 200), (status = 400), (status = 404))
 )]
-async fn set_microphone_level(
+async fn change_microphone(
     path: web::Path<String>,
     body: web::Json<MicrophoneRequest>,
     data: web::Data<ApiData>,
@@ -1497,10 +1512,47 @@ async fn set_microphone_level(
     let Some(index) = microphones.position(|microphone| microphone.id_str == id) else {
         return HttpResponse::NotFound().body("Microphones not found");
     };
-    match state.set_microphone_level(index, body.level, &play.audio_tx) {
+    if let Some(pair) = body.pair
+        && let Err(e) = state.set_microphone_pair(index, pair, &play.audio_tx)
+    {
+        return HttpResponse::BadRequest().body(e.to_string());
+    }
+    if let Some(level) = body.level
+        && let Err(e) = state.set_microphone_level(index, level, &play.audio_tx)
+    {
+        return HttpResponse::InternalServerError().body(e.to_string());
+    }
+    HttpResponse::Ok().json(serde_json::json!({"status": "success"}))
+}
+
+/// Set the microphones to the levels that the organ came with.
+#[utoipa::path(
+    post, path = "/audio/microphones/reset", tag = "Audio",
+    responses((status = 200))
+)]
+async fn reset_microphones(data: web::Data<ApiData>) -> impl Responder {
+    let play = require_play!(data);
+    let mut state = play.app_state.lock().unwrap();
+    match state.reset_microphone_levels(&play.audio_tx) {
         Ok(()) => HttpResponse::Ok().json(serde_json::json!({"status": "success"})),
         Err(e) => HttpResponse::InternalServerError().body(e.to_string()),
     }
+}
+
+/// Play a short sound on a pair of outputs, first left and then right.
+#[utoipa::path(
+    post, path = "/audio/outputs/{pair}/test", tag = "Audio",
+    params(("pair" = usize, Path, description = "Index in `output_pairs` of /audio/settings")),
+    responses((status = 200), (status = 404))
+)]
+async fn test_outputs(path: web::Path<usize>, data: web::Data<ApiData>) -> impl Responder {
+    let play = require_play!(data);
+    let pair = path.into_inner();
+    if pair >= play.app_state.lock().unwrap().output_pair_count {
+        return HttpResponse::NotFound().body("Outputs not found");
+    }
+    let _ = play.audio_tx.send(AppMessage::TestOutputPair(pair));
+    HttpResponse::Ok().json(serde_json::json!({"status": "success"}))
 }
 
 /// Set Polyphony limit (minimum 1).
@@ -2916,6 +2968,7 @@ struct ConfigStateResponse {
     available_audio_devices: Vec<String>,
     selected_audio_device_name: Option<String>,
     available_sample_rates: Vec<u32>,
+    available_output_counts: Vec<u16>,
     available_ir_files: Vec<ConfigIrFileEntry>,
     system_midi_ports: Vec<ConfigMidiPortEntry>,
     organ_library: Vec<ConfigOrganLibraryEntry>,
@@ -2948,6 +3001,11 @@ struct ConfigAudioDeviceRequest {
 #[derive(Deserialize)]
 struct ConfigSampleRateRequest {
     rate: u32,
+}
+
+#[derive(Deserialize)]
+struct ConfigOutputsRequest {
+    count: u16,
 }
 
 #[derive(Deserialize)]
@@ -3128,6 +3186,7 @@ async fn get_config_state(data: web::Data<ApiData>) -> impl Responder {
         available_audio_devices: st.available_audio_devices.clone(),
         selected_audio_device_name: st.selected_audio_device_name.clone(),
         available_sample_rates: st.available_sample_rates.clone(),
+        available_output_counts: st.available_output_counts.clone(),
         available_ir_files: st
             .available_ir_files
             .iter()
@@ -3173,6 +3232,7 @@ async fn config_set_audio_device(
             }
         }
     }
+    st.refresh_output_counts();
     s.revision = s.revision.wrapping_add(1);
     drop(s);
     broadcast(&data, WsMessage::Refetch);
@@ -3189,6 +3249,23 @@ async fn config_set_sample_rate(
         return HttpResponse::BadRequest().body("Unsupported sample rate for selected device");
     }
     s.state.settings.sample_rate = body.rate;
+    s.state.refresh_output_counts();
+    s.revision = s.revision.wrapping_add(1);
+    drop(s);
+    broadcast(&data, WsMessage::Refetch);
+    HttpResponse::Ok().json(serde_json::json!({"status": "ok"}))
+}
+
+async fn config_set_outputs(
+    body: web::Json<ConfigOutputsRequest>,
+    data: web::Data<ApiData>,
+) -> impl Responder {
+    let cfg = require_config!(data);
+    let mut s = cfg.lock().unwrap();
+    if !s.state.available_output_counts.contains(&body.count) {
+        return HttpResponse::BadRequest().body("The selected device has fewer outputs");
+    }
+    s.state.settings.output_channels = body.count;
     s.revision = s.revision.wrapping_add(1);
     drop(s);
     broadcast(&data, WsMessage::Refetch);
@@ -3982,9 +4059,11 @@ pub fn start_api_server(
                 .route("/audio/settings", web::get().to(get_audio_settings))
                 .route("/audio/gain", web::post().to(set_gain))
                 .route(
-                    "/audio/microphones/{id}",
-                    web::post().to(set_microphone_level),
+                    "/audio/microphones/reset",
+                    web::post().to(reset_microphones),
                 )
+                .route("/audio/microphones/{id}", web::post().to(change_microphone))
+                .route("/audio/outputs/{pair}/test", web::post().to(test_outputs))
                 .route("/audio/polyphony", web::post().to(set_polyphony))
                 .route("/audio/reverbs", web::get().to(get_reverbs))
                 .route("/audio/reverbs/select", web::post().to(set_reverb))
@@ -4071,6 +4150,7 @@ pub fn start_api_server(
                 .route("/config", web::get().to(get_config_state))
                 .route("/config/audio-device", web::post().to(config_set_audio_device))
                 .route("/config/sample-rate", web::post().to(config_set_sample_rate))
+                .route("/config/outputs", web::post().to(config_set_outputs))
                 .route("/config/ir-file", web::post().to(config_set_ir_file))
                 .route("/config/organ", web::post().to(config_set_organ))
                 .route(

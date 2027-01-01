@@ -22,6 +22,9 @@ pub struct OrganState {
     /// Levels of the microphones, which aren't part of a combination
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub microphones: BTreeMap<String, u8>,
+    /// Pairs of outputs that were chosen for the microphones
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub microphone_pairs: BTreeMap<String, usize>,
     pub tremulants: BTreeSet<String>,
 }
 
@@ -217,6 +220,7 @@ mod tests {
             couplers: BTreeSet::from(["002".to_string()]),
             enclosures: BTreeMap::from([("001".to_string(), 64)]),
             microphones: BTreeMap::from([("1000".to_string(), 39)]),
+            microphone_pairs: BTreeMap::from([("1000".to_string(), 2)]),
             tremulants: BTreeSet::from(["001".to_string()]),
         };
         save_json(&state, &path).unwrap();

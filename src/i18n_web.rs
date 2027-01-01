@@ -234,6 +234,11 @@ pub fn web_translations() -> Value {
         "audio_microphones".into(),
         t!("web.audio_microphones").into(),
     );
+    s.insert(
+        "microphones_reset".into(),
+        t!("web.microphones_reset").into(),
+    );
+    s.insert("outputs_test".into(), t!("web.outputs_test").into());
     s.insert("audio_ir_label".into(), t!("web.audio_ir_label").into());
     s.insert("audio_mix_label".into(), t!("web.audio_mix_label").into());
     s.insert("reverb_disabled".into(), t!("web.reverb_disabled").into());
@@ -382,6 +387,14 @@ pub fn web_translations() -> Value {
     s.insert(
         "config_sample_rate_hint".into(),
         t!("web.config_sample_rate_hint").into(),
+    );
+    s.insert(
+        "config_outputs_heading".into(),
+        t!("web.config_outputs_heading").into(),
+    );
+    s.insert(
+        "config_outputs_hint".into(),
+        t!("web.config_outputs_hint").into(),
     );
     s.insert(
         "config_reverb_heading".into(),

@@ -143,8 +143,8 @@ pub struct StereoConvolver {
     block_size: usize,
 }
 
-/// A reverb that is ready to use, or the file that can't be used with the reason.
-pub type LoadedReverb = Result<StereoConvolver, (PathBuf, String)>;
+/// A reverb that is ready to use, with one part for each pair of outputs, or the file that can't be used with the reason.
+pub type LoadedReverb = Result<Vec<StereoConvolver>, (PathBuf, String)>;
 
 impl StereoConvolver {
     pub fn new(block_size: usize) -> Self {
@@ -156,7 +156,12 @@ impl StereoConvolver {
         }
     }
 
-    pub fn from_file(path: &Path, sample_rate: u32, block_size: usize) -> Result<Self> {
+    pub fn from_file(
+        path: &Path,
+        sample_rate: u32,
+        block_size: usize,
+        pair_count: usize,
+    ) -> Result<Vec<Self>> {
         log::info!("[Convolver] Loading IR from {:?}", path);
 
         let ir = read_impulse_response(path)
@@ -225,20 +230,18 @@ impl StereoConvolver {
             log::warn!("[Convolver] IR appears to be silent.");
         }
 
-        let mut convolver_l = FFTConvolver::<f32>::default();
-        let mut convolver_r = FFTConvolver::<f32>::default();
-
-        let _ = convolver_l.init(block_size, &ir_l);
-        let _ = convolver_r.init(block_size, &ir_r);
+        let to_convolver = |_| {
+            let mut convolver = Self::new(block_size);
+            let _ = convolver.convolver_l.init(block_size, &ir_l);
+            let _ = convolver.convolver_r.init(block_size, &ir_r);
+            convolver.is_loaded = true;
+            convolver
+        };
+        let convolvers = (0..pair_count).map(to_convolver).collect();
 
         log::info!("[Convolver] Successfully prepared IR.");
 
-        Ok(Self {
-            convolver_l,
-            convolver_r,
-            is_loaded: true,
-            block_size,
-        })
+        Ok(convolvers)
     }
 
     pub fn process(&mut self, dry_l: &[f32], dry_r: &[f32], wet_l: &mut [f32], wet_r: &mut [f32]) {
@@ -302,9 +305,10 @@ mod tests {
         let pairs = a.samples.iter().zip(&b.samples);
         assert!(pairs.into_iter().all(|(a, b)| (a - b).abs() < 1e-6));
         assert!(
-            StereoConvolver::from_file(&flac, 48_000, 256)
+            StereoConvolver::from_file(&flac, 48_000, 256, 3)
                 .unwrap()
-                .is_loaded
+                .iter()
+                .all(|convolver| convolver.is_loaded)
         );
 
         // A file that was cut off is a bit shorter
@@ -315,7 +319,7 @@ mod tests {
         assert!(cut == b.samples[..cut.len()]);
 
         std::fs::write(&flac, "no sound").unwrap();
-        assert!(StereoConvolver::from_file(&flac, 48_000, 256).is_err());
+        assert!(StereoConvolver::from_file(&flac, 48_000, 256, 3).is_err());
         std::fs::remove_file(wav).unwrap();
         std::fs::remove_file(flac).unwrap();
     }

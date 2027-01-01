@@ -132,6 +132,10 @@ pub enum AppMessage {
     SetEnclosureVolume(usize, f32),
     /// Volume of the ranks that some microphones recorded (index of the microphones, volume)
     SetMicrophoneVolume(usize, f32),
+    /// The pair of outputs for these ranks (index of the microphones, index of the pair)
+    SetMicrophonePair(usize, usize),
+    /// Play a sound on a pair of outputs, to find its speakers
+    TestOutputPair(usize),
     StartAudioRecording(RecordingFormat),
     StopAudioRecording,
     StartMidiRecording,

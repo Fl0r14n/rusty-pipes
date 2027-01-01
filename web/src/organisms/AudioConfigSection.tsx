@@ -51,6 +51,17 @@ export const AudioConfigSection = ({ config }: { config: Config }) => {
           <span className="text-sm text-muted-foreground">{t('config_sample_rate_hint')}</span>
         </div>
       </Card>
+      <Card title={t('config_outputs_heading')}>
+        <div className="flex flex-wrap items-center gap-3">
+          <SelectSetting
+            label={t('config_outputs_heading')}
+            value={settings.output_channels}
+            choices={config.available_output_counts.map(count => ({ value: count, label: String(count) }))}
+            onSelect={count => void attempt(() => api.setOutputCount(count), 'err_audio_device_fmt')}
+          />
+          <span className="text-sm text-muted-foreground">{t('config_outputs_hint')}</span>
+        </div>
+      </Card>
       <Card title={t('config_reverb_heading')}>
         <div className="mb-3 flex items-center gap-3">
           <SelectSetting
