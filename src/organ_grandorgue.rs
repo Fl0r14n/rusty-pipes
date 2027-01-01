@@ -2,7 +2,7 @@ use anyhow::{Result, anyhow};
 use flate2::read::GzDecoder;
 use ini::inistr;
 use rust_i18n::t;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs::{self, canonicalize};
 use std::io::{Cursor, Read};
 use std::path::{Component, Path, PathBuf};
@@ -692,6 +692,8 @@ where
     }
 
     // Build Ranks
+    let console = PipeConsole::new(&conf);
+    let mut references: Vec<(String, u8, String)> = Vec::new();
     for (section_name, props) in conf.iter() {
         let section_lower = section_name.to_lowercase();
 
@@ -717,29 +719,24 @@ where
 
         let is_percussive = get_prop("Percussive", "percussive", "N").eq_ignore_ascii_case("Y");
 
+        let number = section_lower
+            .trim_start_matches("rank")
+            .trim_start_matches("stop");
         let id_str = if is_explicit_rank {
-            section_name
-                .trim_start_matches("rank")
-                .trim_start_matches("Rank")
-                .to_string()
+            number.to_string()
         } else {
-            section_name
-                .trim_start_matches("stop")
-                .trim_start_matches("Stop")
-                .to_string()
+            to_own_rank_id(number)
         };
 
         let name = get_prop("Name", "name", "");
-        let first_midi_note: u8 = get_prop(
-            "FirstAccessiblePipeLogicalKeyNumber",
-            "firstaccessiblepipelogicalkeynumber",
-            "1",
-        )
-        .parse()
-        .unwrap_or(1)
-        .max(1)
-            - 1
-            + 36;
+        let first_midi_note = read_number(
+            props,
+            "FirstMidiNoteNumber",
+            match is_explicit_rank {
+                true => 36,
+                false => console.find_first_note(number, props),
+            },
+        );
 
         let pipe_count: usize = get_prop("NumberOfLogicalPipes", "numberoflogicalpipes", "0")
             .parse()
@@ -769,12 +766,15 @@ where
         for i in 1..=pipe_count {
             let pipe_key_prefix_upper = format!("Pipe{:03}", i);
             let pipe_key_prefix_lower = format!("pipe{:03}", i);
-            let midi_note = first_midi_note + (i as u8 - 1);
+            let Ok(midi_note) = u8::try_from(usize::from(first_midi_note) + i - 1) else {
+                break;
+            };
 
             if let Some(attack_path_str) =
                 get_prop(&pipe_key_prefix_upper, &pipe_key_prefix_lower, "").non_empty_or(None)
             {
-                if attack_path_str.starts_with("REF:") {
+                if let Some(reference) = attack_path_str.strip_prefix("REF:") {
+                    references.push((id_str.clone(), midi_note, reference.to_string()));
                     continue;
                 }
 
@@ -1019,6 +1019,8 @@ where
         }
     }
 
+    let lent_ranks = console.resolve_references(references, &mut ranks_map);
+
     // Build Stops
     for (section_name, props) in conf.iter() {
         let get_prop = |key_upper: &str, key_lower: &str, default: &str| {
@@ -1044,35 +1046,25 @@ where
                 continue;
             }
 
-            let rank_count: usize = get_prop("NumberOfRanks", "numberofranks", "0")
-                .parse()
-                .unwrap_or(0);
             let mut rank_ids = Vec::new();
-            for i in 1..=rank_count {
-                if let Some(rank_id) =
-                    get_prop(&format!("Rank{:03}", i), &format!("rank{:03}", i), "")
-                        .non_empty_or(None)
-                {
-                    rank_ids.push(rank_id.to_string());
-                }
-            }
-
-            let rank_count: usize = get_prop("NumberOfRanks", "numberofranks", "0")
-                .parse()
-                .unwrap_or(0);
-            let mut rank_ids = Vec::new();
-            for i in 1..=rank_count {
-                if let Some(rank_id) =
-                    get_prop(&format!("Rank{:03}", i), &format!("rank{:03}", i), "")
-                        .non_empty_or(None)
-                {
-                    rank_ids.push(rank_id.to_string());
-                }
-            }
-
-            if rank_ids.is_empty() {
-                if ranks_map.contains_key(&id_str) {
-                    rank_ids.push(id_str.clone());
+            for part in console.list_rank_parts(&id_str, props) {
+                // The release noises were merged into another rank
+                let Some(own_rank) = ranks_map.get(&part.rank_id) else {
+                    continue;
+                };
+                let (first_note, pipe_count) = (own_rank.first_midi_note, own_rank.pipe_count);
+                let lent = lent_ranks.get(&part.rank_id).into_iter().flatten();
+                for id in std::iter::once(&part.rank_id).chain(lent) {
+                    let rank = &ranks_map[id];
+                    let note_of_key = part.map_keys(first_note, pipe_count, rank);
+                    if rank.is_whole(&note_of_key) {
+                        rank_ids.push(id.clone());
+                        continue;
+                    }
+                    let borrowed_id = format!("{} for stop {}, {}", id, id_str, rank_ids.len() + 1);
+                    let borrowed = rank.borrow_pipes(borrowed_id.clone(), &note_of_key);
+                    ranks_map.insert(borrowed_id.clone(), borrowed);
+                    rank_ids.push(borrowed_id);
                 }
             }
 
@@ -1149,6 +1141,179 @@ fn read_id_list(props: &IniProps, count_key: &str, prefix: &str) -> Vec<String> 
     (1..=read_number(props, count_key, 0usize))
         .filter_map(|i| read_id(props, &format!("{}{:03}", prefix, i)))
         .collect()
+}
+
+/// The ID of a rank that is defined inside of a stop. Its number could also be that of another rank.
+fn to_own_rank_id(stop_number: &str) -> String {
+    format!("Stop{}", stop_number)
+}
+
+/// The pipes of a rank that a stop plays, and the keys that play them.
+struct RankPart {
+    rank_id: String,
+    /// Counted from 1
+    first_pipe: usize,
+    pipe_count: Option<usize>,
+    first_key: i32,
+    key_count: usize,
+}
+
+impl RankPart {
+    /// The note of the pipe that each key plays, if the rank has it. The numbers of the pipes
+    /// start at the first note, also in a rank with pipes that are lent to this one.
+    fn map_keys(&self, first_note: u8, pipe_count: usize, rank: &Rank) -> BTreeMap<u8, u8> {
+        let count = self.pipe_count.unwrap_or(pipe_count).min(self.key_count);
+        let first_note = usize::from(first_note) + self.first_pipe.max(1) - 1;
+        let notes = (0..count).filter_map(|i| {
+            let key = u8::try_from(self.first_key + i as i32).ok()?;
+            Some((key, u8::try_from(first_note + i).ok()?))
+        });
+        notes
+            .filter(|(_, note)| rank.pipes.contains_key(note))
+            .collect()
+    }
+}
+
+/// What the manuals and stops say about the place of the pipes.
+struct PipeConsole<'a> {
+    stops: HashMap<String, &'a IniProps>,
+    stops_of_manual: HashMap<usize, Vec<String>>,
+    /// The note of logical key 1 on the manual of each stop
+    first_note_of_stop: HashMap<String, i32>,
+}
+
+impl<'a> PipeConsole<'a> {
+    fn new(conf: &'a HashMap<String, IniProps>) -> Self {
+        let mut stops_of_manual = HashMap::new();
+        let mut first_note_of_stop = HashMap::new();
+        for (manual_id, props) in numbered_sections(conf, "manual") {
+            let first_note: i32 = read_number(props, "FirstAccessibleKeyMIDINoteNumber", 36);
+            let first_key: i32 = read_number(props, "FirstAccessibleKeyLogicalKeyNumber", 1);
+            let stop_ids = read_id_list(props, "NumberOfStops", "Stop");
+            for stop_id in &stop_ids {
+                first_note_of_stop
+                    .entry(stop_id.clone())
+                    .or_insert(first_note - first_key + 1);
+            }
+            stops_of_manual.insert(manual_id.parse().unwrap_or(0), stop_ids);
+        }
+        Self {
+            stops: numbered_sections(conf, "stop").into_iter().collect(),
+            stops_of_manual,
+            first_note_of_stop,
+        }
+    }
+
+    /// The note of the first key that the stop has a pipe for.
+    fn find_first_key(&self, stop_id: &str, props: &IniProps) -> i32 {
+        let first_note = self.first_note_of_stop.get(stop_id).copied().unwrap_or(36);
+        first_note + read_number(props, "FirstAccessiblePipeLogicalKeyNumber", 1) - 1
+    }
+
+    /// The note of the first pipe in a stop with a rank of its own, which may not say it.
+    fn find_first_note(&self, stop_id: &str, props: &IniProps) -> u8 {
+        let first_pipe = read_number(props, "FirstAccessiblePipeLogicalPipeNumber", 1);
+        let note = self.find_first_key(stop_id, props) - first_pipe + 1;
+        note.clamp(0, 127) as u8
+    }
+
+    fn list_rank_parts(&self, stop_id: &str, props: &IniProps) -> Vec<RankPart> {
+        let first_key = self.find_first_key(stop_id, props);
+        let key_count = read_number(props, "NumberOfAccessiblePipes", 192);
+        let rank_count = read_number(props, "NumberOfRanks", 0usize);
+        if rank_count == 0 {
+            if !is_rank(props) {
+                return Vec::new();
+            }
+            return vec![RankPart {
+                rank_id: to_own_rank_id(stop_id),
+                first_pipe: read_number(props, "FirstAccessiblePipeLogicalPipeNumber", 1),
+                pipe_count: None,
+                first_key,
+                key_count,
+            }];
+        }
+        let parts = (1..=rank_count).filter_map(|i| {
+            let read = |name: &str| {
+                read_prop(props, &format!("Rank{:03}{}", i, name))?
+                    .parse()
+                    .ok()
+            };
+            let skipped = read("FirstAccessibleKeyNumber").unwrap_or(1usize).max(1) - 1;
+            Some(RankPart {
+                rank_id: read_id(props, &format!("Rank{:03}", i))?,
+                first_pipe: read("FirstPipeNumber").unwrap_or(1),
+                pipe_count: read("PipeCount"),
+                first_key: first_key + skipped as i32,
+                key_count: key_count.saturating_sub(skipped),
+            })
+        });
+        parts.collect()
+    }
+
+    /// Finds the pipe that is meant by e.g. "1:5:13": pipe 13 of the fifth stop of manual 1.
+    /// Returns its rank and its number, counted from 1.
+    fn find_reference(&self, reference: &str) -> Option<(String, usize)> {
+        let mut numbers = reference.split(':').map(|n| n.trim().parse::<usize>().ok());
+        let (manual, stop, pipe) = (numbers.next()??, numbers.next()??, numbers.next()??);
+        let stop_id = self
+            .stops_of_manual
+            .get(&manual)?
+            .get(stop.checked_sub(1)?)?;
+        let parts = self.list_rank_parts(stop_id, self.stops.get(stop_id)?);
+        Some((parts.into_iter().next()?.rank_id, pipe))
+    }
+
+    /// Finds the pipes that ranks take from others: the rank, the note and the reference. They
+    /// keep their own volume and swell box, so they get ranks of their own. Returns their IDs for
+    /// each rank that takes pipes.
+    fn resolve_references(
+        &self,
+        references: Vec<(String, u8, String)>,
+        ranks: &mut HashMap<String, Rank>,
+    ) -> HashMap<String, Vec<String>> {
+        let mut links: HashMap<(String, u8), (String, u8)> = HashMap::new();
+        for (rank_id, note, reference) in references {
+            let source = self.find_reference(&reference).and_then(|(id, number)| {
+                let first_note = usize::from(ranks.get(&id)?.first_midi_note);
+                let source_note = first_note + number.checked_sub(1)?;
+                Some((id, u8::try_from(source_note).ok()?))
+            });
+            if let Some(source) = source {
+                links.insert((rank_id, note), source);
+            } else {
+                log::warn!(
+                    "GrandOrgue: Rank {} refers to missing pipe {}",
+                    rank_id,
+                    reference
+                );
+            }
+        }
+
+        let mut taken: BTreeMap<(&str, &str), BTreeMap<u8, u8>> = BTreeMap::new();
+        for ((rank_id, note), source) in &links {
+            // A reference can lead to another one, or in a circle
+            let sources = std::iter::successors(Some(source), |source| links.get(*source));
+            let has_pipe = |(id, note): &&(String, u8)| ranks[id].pipes.contains_key(note);
+            if let Some((id, source_note)) = sources.take(links.len()).find(has_pipe) {
+                let notes = taken.entry((rank_id, id)).or_default();
+                notes.insert(*note, *source_note);
+            }
+        }
+        let mut lent: HashMap<String, Vec<String>> = HashMap::new();
+        for ((rank_id, source_id), notes) in taken {
+            let id = format!("{} for {}", source_id, rank_id);
+            let rank = ranks[source_id].borrow_pipes(id.clone(), &notes);
+            ranks.insert(id.clone(), rank);
+            lent.entry(rank_id.to_string()).or_default().push(id);
+        }
+        lent
+    }
+}
+
+/// Whether a section has pipes of its own.
+fn is_rank(props: &IniProps) -> bool {
+    props.contains_key("Pipe001") || props.contains_key("pipe001")
 }
 
 /// Returns the sections called `<kind><number>` with their IDs, sorted by ID.
@@ -1591,5 +1756,144 @@ PositionY=59
                 above_manuals
             ]
         );
+    }
+
+    #[test]
+    fn a_stop_plays_its_pipes_with_the_right_keys() {
+        let conf = inistr!(
+            r#"
+[Manual001]
+FirstAccessibleKeyMIDINoteNumber=36
+FirstAccessibleKeyLogicalKeyNumber=1
+NumberOfStops=4
+Stop001=001
+Stop002=002
+Stop003=003
+Stop004=004
+[Stop001]
+Name=Aeoline
+FirstAccessiblePipeLogicalKeyNumber=1
+NumberOfAccessiblePipes=56
+NumberOfRanks=1
+Rank001=001
+[Stop002]
+Name=Vox coelestis with the lowest octave of the Aeoline
+FirstAccessiblePipeLogicalKeyNumber=1
+NumberOfAccessiblePipes=56
+NumberOfRanks=2
+Rank001=001
+Rank001FirstPipeNumber=1
+Rank001PipeCount=12
+Rank001FirstAccessibleKeyNumber=1
+Rank002=002
+Rank002FirstPipeNumber=1
+Rank002PipeCount=44
+Rank002FirstAccessibleKeyNumber=13
+[Stop003]
+Name=Octave of the Aeoline, without the last pipes
+FirstAccessiblePipeLogicalKeyNumber=1
+NumberOfAccessiblePipes=40
+NumberOfRanks=1
+Rank001=001
+Rank001FirstPipeNumber=13
+[Stop004]
+Name=From the second octave
+FirstAccessiblePipeLogicalKeyNumber=13
+FirstAccessiblePipeLogicalPipeNumber=1
+NumberOfAccessiblePipes=44
+NumberOfLogicalPipes=44
+Pipe001=REF:1:2:1
+"#
+        );
+        let console = PipeConsole::new(&conf);
+        let sections: HashMap<String, &IniProps> =
+            numbered_sections(&conf, "stop").into_iter().collect();
+        let rank = |first_note: u8, count: u8| Rank {
+            first_midi_note: first_note,
+            pipe_count: count.into(),
+            pipes: (first_note..first_note + count)
+                .map(|note| (note, Pipe::new_test(note)))
+                .collect(),
+            ..Default::default()
+        };
+        let keys = |stop: &str, part: usize, rank: &Rank| {
+            console.list_rank_parts(stop, sections[stop])[part].map_keys(
+                rank.first_midi_note,
+                rank.pipe_count,
+                rank,
+            )
+        };
+        let (aeoline, celeste) = (rank(36, 56), rank(48, 44));
+
+        assert!(aeoline.is_whole(&keys("001", 0, &aeoline)));
+        let lowest = keys("002", 0, &aeoline);
+        assert_eq!(lowest, (36..48).map(|key| (key, key)).collect());
+        assert!(celeste.is_whole(&keys("002", 1, &celeste)));
+        let octave = keys("003", 0, &aeoline);
+        assert_eq!(octave, (36..76).map(|key| (key, key + 12)).collect());
+
+        assert_eq!(console.find_first_note("004", sections["004"]), 48);
+        assert!(celeste.is_whole(&keys("004", 0, &celeste)));
+    }
+
+    #[test]
+    fn finds_the_pipes_that_ranks_share() {
+        let conf = inistr!(
+            r#"
+[Manual000]
+NumberOfStops=1
+Stop001=003
+[Manual001]
+NumberOfStops=2
+Stop001=001
+Stop002=002
+[Stop001]
+NumberOfRanks=1
+Rank001=007
+[Stop002]
+Pipe001=REF:001:001:013
+[Stop003]
+Pipe001=REF:001:002:001
+"#
+        );
+        let own = |first_note: u8| Rank {
+            first_midi_note: first_note,
+            ..Default::default()
+        };
+        let principal = Rank {
+            pipes: HashMap::from([(48, Pipe::new_test(48))]),
+            gain_db: -6.0,
+            windchest_group_id: Some("002".into()),
+            ..own(36)
+        };
+        let id = principal.pipes[&48].id;
+        let mut ranks = HashMap::from([
+            ("007".to_string(), principal),
+            ("Stop002".to_string(), own(36)),
+            ("Stop003".to_string(), own(36)),
+        ]);
+        // The first one leads to the second one
+        let references = [
+            ("Stop003", 36, "001:002:001"),
+            ("Stop002", 36, "001:001:013"),
+            ("Stop002", 37, "001:009:001"),
+            ("Stop002", 38, "001:001:000"),
+            // A circle
+            ("Stop002", 39, "000:001:005"),
+            ("Stop003", 40, "001:002:004"),
+        ];
+        let references =
+            references.map(|(rank, note, to)| (rank.to_string(), note, to.to_string()));
+        let lent = PipeConsole::new(&conf).resolve_references(references.into(), &mut ranks);
+
+        assert_eq!(lent["Stop002"], ["007 for Stop002"]);
+        assert_eq!(lent["Stop003"], ["007 for Stop003"]);
+        for rank_id in ["007 for Stop002", "007 for Stop003"] {
+            let rank = &ranks[rank_id];
+            assert_eq!(rank.pipes.len(), 1);
+            assert_eq!(rank.pipes[&36].id, id);
+            assert_eq!(rank.gain_db, -6.0);
+            assert_eq!(rank.windchest_group_id.as_deref(), Some("002"));
+        }
     }
 }

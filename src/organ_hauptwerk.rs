@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 use std::fs::{self, canonicalize};
 use std::io::BufRead;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, mpsc};
+use std::sync::mpsc;
 
 use crate::organ::{
     ConversionTask, CoupleThrough, Coupler, Enclosure, Manual, Organ, Pipe, PipeId, Rank,
@@ -153,6 +153,37 @@ struct XmlStopRank {
     stop_id: String,
     #[serde(rename = "RankID")]
     rank_id: String,
+    #[serde(
+        rename = "MIDINoteNumOfFirstMappedDivisionInputNode",
+        default = "default_string"
+    )]
+    first_key: String,
+    #[serde(
+        rename = "NumberOfMappedDivisionInputNodes",
+        default = "default_string"
+    )]
+    key_count: String,
+    #[serde(
+        rename = "MIDINoteNumIncrementFromDivisionToRank",
+        default = "default_string"
+    )]
+    increment: String,
+}
+
+impl XmlStopRank {
+    /// The note of the pipe that each key plays.
+    fn map_keys(&self, rank: &Rank) -> BTreeMap<u8, u8> {
+        let increment: i16 = self.increment.trim().parse().unwrap_or(0);
+        let first_key: i16 = self.first_key.trim().parse().unwrap_or(0);
+        let key_count: i16 = self.key_count.trim().parse().unwrap_or(128);
+        let keys = first_key..first_key.saturating_add(key_count);
+        let notes = rank.pipes.keys().copied();
+        let notes = notes.map(|note| (i16::from(note) - increment, note));
+        let notes = notes.filter(|(key, _)| keys.contains(key));
+        notes
+            .filter_map(|(key, note)| Some((u8::try_from(key).ok()?, note)))
+            .collect()
+    }
 }
 
 #[derive(Debug, Deserialize, PartialEq)]
@@ -820,6 +851,10 @@ pub fn load_hauptwerk(
                                             xml_stop_ranks.push(XmlStopRank {
                                                 stop_id: sid,
                                                 rank_id: rid,
+                                                // Which letters have the keys is not known
+                                                first_key: String::new(),
+                                                key_count: String::new(),
+                                                increment: String::new(),
                                             })
                                         }
                                     }
@@ -944,6 +979,10 @@ pub fn load_hauptwerk(
                                         xml_stop_ranks.push(XmlStopRank {
                                             stop_id: sid,
                                             rank_id: rid,
+                                            // Which letters have the keys is not known
+                                            first_key: String::new(),
+                                            key_count: String::new(),
+                                            increment: String::new(),
                                         })
                                     }
                                 }
@@ -1071,14 +1110,6 @@ pub fn load_hauptwerk(
         &xml_stage_switches,
         &xml_control_linkages,
     );
-
-    let mut stop_to_ranks_map: HashMap<String, Vec<String>> = HashMap::new();
-    for sr in xml_stop_ranks {
-        stop_to_ranks_map
-            .entry(sr.stop_id)
-            .or_default()
-            .push(sr.rank_id);
-    }
 
     let mut ranks_map: HashMap<String, Rank> = HashMap::new();
     for xr in xml_ranks {
@@ -1413,6 +1444,9 @@ pub fn load_hauptwerk(
 
     // Organs without a list of the ranks of their stops
     let mut traced_ranks: HashMap<String, Vec<String>> = HashMap::new();
+    // Without the parts that are made for single stops
+    let named_ranks: Vec<String> = ranks_map.keys().cloned().collect();
+    let stop_to_ranks_map = link_ranks(&xml_stop_ranks, &mut ranks_map);
     if stop_to_ranks_map.is_empty() {
         let played = find_played_keys(
             &xml_stops,
@@ -1506,7 +1540,7 @@ pub fn load_hauptwerk(
             let mut best_id_match = String::new();
             let mut min_distance = i32::MAX;
 
-            for rank in ranks_map.values() {
+            for rank in named_ranks.iter().filter_map(|id| ranks_map.get(id)) {
                 if rank.pipes.is_empty() {
                     continue;
                 }
@@ -1570,13 +1604,7 @@ pub fn load_hauptwerk(
         }
 
         if !is_traced && rank_ids.len() > 1 {
-            let name_of = |id: &String| ranks_map.get(id).map(|rank| rank.name.as_str());
-            let score_of = |id: &String| name_of(id).map_or(-9999, score_recording);
-            rank_ids.sort_by_key(|id| std::cmp::Reverse(score_of(id)));
-
-            if let Some(winner) = rank_ids.first().cloned() {
-                rank_ids = vec![winner];
-            }
+            rank_ids = keep_one_recording(rank_ids, &xs.id, &mut ranks_map);
         }
 
         let final_has_pipes = rank_ids.iter().any(|rid| {
@@ -1975,6 +2003,62 @@ fn find_played_keys<'a>(
     played
 }
 
+/// Returns the ranks that the organ names for each stop. A stop that plays only some of the pipes,
+/// or plays them with other keys, gets a rank of its own with them.
+fn link_ranks(
+    stop_ranks: &[XmlStopRank],
+    ranks: &mut HashMap<String, Rank>,
+) -> HashMap<String, Vec<String>> {
+    let mut ranks_of_stop: HashMap<String, Vec<String>> = HashMap::new();
+    for stop_rank in stop_ranks {
+        let ids = ranks_of_stop.entry(stop_rank.stop_id.clone()).or_default();
+        let mut id = stop_rank.rank_id.clone();
+        if let Some(rank) = ranks.get(&id) {
+            let note_of_key = stop_rank.map_keys(rank);
+            if !rank.is_whole(&note_of_key) {
+                id = format!("{} for stop {}, {}", id, stop_rank.stop_id, ids.len() + 1);
+                let borrowed = rank.borrow_pipes(id.clone(), &note_of_key);
+                ranks.insert(id.clone(), borrowed);
+            }
+        }
+        ids.push(id);
+    }
+    ranks_of_stop
+}
+
+/// Keeps the best recording for each key. Ranks that are played by the same keys are usually
+/// recordings of the same pipes from other places.
+fn keep_one_recording(
+    mut rank_ids: Vec<String>,
+    stop_id: &str,
+    ranks: &mut HashMap<String, Rank>,
+) -> Vec<String> {
+    let name_of = |id: &String| ranks.get(id).map(|rank| rank.name.as_str());
+    let score_of = |id: &String| name_of(id).map_or(-9999, score_recording);
+    rank_ids.sort_by_key(|id| std::cmp::Reverse(score_of(id)));
+
+    let mut covered: HashSet<u8> = HashSet::new();
+    let mut kept = Vec::new();
+    for mut id in rank_ids {
+        let Some(rank) = ranks.get(&id) else {
+            continue;
+        };
+        let keys = rank.pipes.keys().filter(|key| !covered.contains(key));
+        let note_of_key: BTreeMap<u8, u8> = keys.map(|key| (*key, *key)).collect();
+        if note_of_key.is_empty() {
+            continue;
+        }
+        covered.extend(note_of_key.keys());
+        if !rank.is_whole(&note_of_key) {
+            id = format!("{} for other keys of stop {}", id, stop_id);
+            let rest = rank.borrow_pipes(id.clone(), &note_of_key);
+            ranks.insert(id.clone(), rest);
+        }
+        kept.push(id);
+    }
+    kept
+}
+
 /// Chooses the ranks of the stops. A stop that borrows pipes of another one gets a rank of its
 /// own with them.
 fn choose_ranks(
@@ -2018,52 +2102,20 @@ fn choose_ranks(
             notes.retain(|(key, note)| !covered.contains(key) && rank.pipes.contains_key(note));
             covered.extend(notes.iter().map(|(key, _)| *key));
             let lists = split_by_key(&notes);
-            let is_whole = |notes: &BTreeMap<u8, u8>| {
-                notes.len() == rank.pipes.len() && notes.iter().all(|(key, note)| key == note)
-            };
-            if lists.len() == 1 && is_whole(&lists[0]) {
+            if lists.len() == 1 && rank.is_whole(&lists[0]) {
                 ids.push(rank.id_str.clone());
                 continue;
             }
             for (number, notes) in lists.iter().enumerate() {
-                let to_pipe = |(key, note): (&u8, &u8)| Some((*key, rank.pipes.get(note)?.clone()));
-                let pipes: HashMap<u8, Pipe> = notes.iter().filter_map(to_pipe).collect();
-                // The same pipes sound like a 4' if the keys are an octave lower
-                let shift = f32::from(find_usual_shift(notes));
                 let id = format!("{} for stop {}, {}", rank.id_str, stop.id, number + 1);
                 ids.push(id.clone());
-                borrowed.push(Rank {
-                    name: rank.name.clone(),
-                    id_str: id,
-                    division_id: rank.division_id.clone(),
-                    first_midi_note: pipes.keys().min().copied().unwrap_or(0),
-                    pipe_count: pipes.len(),
-                    windchest_group_id: rank.windchest_group_id.clone(),
-                    enclosures: Arc::clone(&rank.enclosures),
-                    pipes,
-                    length: rank.length.map(|length| length * 2f32.powf(shift / 12.0)),
-                    probes: Default::default(),
-                    ..*rank
-                });
+                borrowed.push(rank.borrow_pipes(id, notes));
             }
         }
         ranks_of_stop.insert(stop.id.clone(), ids);
         ranks.extend(borrowed.into_iter().map(|rank| (rank.id_str.clone(), rank)));
     }
     ranks_of_stop
-}
-
-/// How many keys most pipes are played above their own one. Some differ, such as a lowest octave
-/// that repeats the one above.
-fn find_usual_shift(notes: &BTreeMap<u8, u8>) -> i16 {
-    let mut counts: BTreeMap<i16, usize> = BTreeMap::new();
-    for (key, note) in notes {
-        *counts
-            .entry(i16::from(*key) - i16::from(*note))
-            .or_default() += 1;
-    }
-    let most = counts.into_iter().max_by_key(|(_, count)| *count);
-    most.map_or(0, |(shift, _)| shift)
 }
 
 /// Returns the playable keyboards, the pedal first, and the keyboard of each division.
@@ -2228,12 +2280,8 @@ mod tests {
         let rank = |id: &str, name: &str| {
             let to_pipe = |note| {
                 let pipe = Pipe {
-                    id: PipeId::new(),
                     attack_sample_path: format!("{id} {note}").into(),
-                    gain_db: 0.0,
-                    pitch_tuning_cents: 0.0,
-                    releases: Vec::new(),
-                    preloaded_bytes: None,
+                    ..Pipe::new_test(note)
                 };
                 (note, pipe)
             };
@@ -2501,12 +2549,55 @@ mod tests {
     }
 
     #[test]
-    fn ignores_a_repeated_octave_for_the_length() {
-        let repeated: BTreeMap<u8, u8> = (36..=96)
-            .map(|k| (k, k.max(48) + 12 * u8::from(k < 48)))
-            .collect();
-        assert_eq!(find_usual_shift(&repeated), 0);
-        let lower: BTreeMap<u8, u8> = (48..=67).map(|key| (key, key - 12)).collect();
-        assert_eq!(find_usual_shift(&lower), 12);
+    fn a_stop_plays_the_named_part_of_a_rank() {
+        let stop_rank = |stop: u8, rank: u8, first_key: u8, key_count: u8, increment: i8| {
+            parse_element::<XmlStopRank>(&format!(
+                "<StopRank><StopID>{stop}</StopID><RankID>{rank}</RankID>\
+                 <MIDINoteNumOfFirstMappedDivisionInputNode>{first_key}\
+                 </MIDINoteNumOfFirstMappedDivisionInputNode>\
+                 <NumberOfMappedDivisionInputNodes>{key_count}\
+                 </NumberOfMappedDivisionInputNodes>\
+                 <MIDINoteNumIncrementFromDivisionToRank>{increment}\
+                 </MIDINoteNumIncrementFromDivisionToRank></StopRank>"
+            ))
+        };
+        let rank = |id: &str, notes: std::ops::RangeInclusive<u8>| {
+            let rank = Rank {
+                id_str: id.into(),
+                pipes: notes.map(|note| (note, Pipe::new_test(note))).collect(),
+                ..Default::default()
+            };
+            (id.to_string(), rank)
+        };
+        let mut ranks = HashMap::from([rank("1", 36..=91), rank("2", 48..=91)]);
+        let links = [
+            stop_rank(1, 1, 36, 56, 0),
+            stop_rank(2, 1, 36, 12, 0),
+            stop_rank(2, 2, 48, 44, 0),
+            stop_rank(3, 1, 36, 56, 12),
+            parse_element("<StopRank><StopID>4</StopID><RankID>2</RankID></StopRank>"),
+        ];
+        let linked = link_ranks(&links, &mut ranks);
+
+        assert_eq!(linked["1"], ["1"]);
+        assert_eq!(linked["4"], ["2"]);
+        assert_eq!(linked["2"][1], "2");
+        let lowest = &ranks[&linked["2"][0]];
+        assert_eq!(lowest.pipes.len(), 12);
+        assert_eq!(lowest.pipes[&47].id, ranks["1"].pipes[&47].id);
+        let octave = &ranks[&linked["3"][0]];
+        assert_eq!(octave.pipes[&36].id, ranks["1"].pipes[&48].id);
+        assert!(!octave.pipes.contains_key(&80));
+
+        ranks.extend([rank("rear", 48..=91), rank("higher", 90..=96)]);
+        ranks.get_mut("rear").unwrap().name = "Vox coelestis (rear)".into();
+        let ids = ["1 for stop 2, 1", "2", "rear", "higher"].map(String::from);
+        let kept = keep_one_recording(ids.into(), "2", &mut ranks);
+        assert_eq!(kept[..2], ["1 for stop 2, 1", "2"]);
+        assert_eq!(kept.len(), 3);
+        // Only the keys that the others don't have
+        let mut keys: Vec<u8> = ranks[&kept[2]].pipes.keys().copied().collect();
+        keys.sort();
+        assert_eq!(keys, [92, 93, 94, 95, 96]);
     }
 }
